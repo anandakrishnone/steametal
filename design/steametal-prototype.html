@@ -8280,22 +8280,22 @@
       </div>`;
     }
 
-    // 1:1 Photo-Verified Nintendo Switch Pro Controller CAD (measured pixel-for-pixel from dead-straight front & top photos, viewBox 60 56 824 590, cx = 472.0, aspect 1.394:1!)
+    // 1:1 Photo-Verified Nintendo Switch Pro Controller CAD (true sleek horizontal real-life stance, viewBox 38 58 868 576, cx = 472.0, aspect 1.51:1!)
     const SWITCH_PRO_PATHS = {
-      shell: "M 340 80 C 406 76 538 76 604 80 C 668 82 730 92 772 124 C 806 154 824 196 832 246 C 846 324 862 414 866 502 C 868 564 854 612 818 629 C 790 641 756 626 734 584 C 712 540 692 486 672 454 C 664 443 652 440 632 440 L 312 440 C 292 440 280 443 272 454 C 252 486 232 540 210 584 C 188 626 154 641 126 629 C 90 612 76 564 78 502 C 82 414 98 324 112 246 C 120 196 138 154 172 124 C 214 92 276 82 340 80 Z",
-      lBmp:  "M 168 124 C 194 94 236 74 286 69 C 314 66 332 72 344 80 C 282 82 216 92 168 124 Z",
-      rBmp:  "M 776 124 C 750 94 708 74 658 69 C 630 66 612 72 600 80 C 662 82 728 92 776 124 Z",
-      gripL: "M 114 238 C 166 312 218 386 270 456 C 250 488 230 540 210 584 C 188 626 154 641 126 629 C 90 612 76 564 78 502 C 82 414 98 324 114 238 Z",
-      gripR: "M 830 238 C 778 312 726 386 674 456 C 694 488 714 540 734 584 C 756 626 790 641 818 629 C 854 612 868 564 866 502 C 862 414 846 324 830 238 Z",
-      seamL: "M 114 238 C 166 312 218 386 270 456",
-      seamR: "M 830 238 C 778 312 726 386 674 456",
-      dpad:  "M 328 262 L 356 262 C 361 262 364 265 364 270 L 364 304 L 398 304 C 403 304 406 307 406 312 L 406 340 C 406 345 403 348 398 348 L 364 348 L 364 382 C 364 387 361 390 356 390 L 328 390 C 323 390 320 387 320 382 L 320 348 L 286 348 C 281 348 278 345 278 340 L 278 312 C 278 307 281 304 286 304 L 320 304 L 320 270 C 320 265 323 262 328 262 Z"
+      shell: "M 332 86 C 402 83 542 83 612 86 C 682 88 748 98 794 128 C 828 156 846 196 856 246 C 870 322 886 410 890 494 C 892 554 876 602 838 618 C 808 630 772 614 748 574 C 724 532 702 480 680 448 C 671 437 658 434 636 434 L 308 434 C 286 434 273 437 264 448 C 242 480 220 532 196 574 C 172 614 136 630 106 618 C 68 602 52 554 54 494 C 58 410 74 322 88 246 C 98 196 116 156 150 128 C 196 98 262 88 332 86 Z",
+      lBmp:  "M 148 128 C 176 98 222 79 276 74 C 306 71 324 77 336 86 C 272 88 200 98 148 128 Z",
+      rBmp:  "M 796 128 C 768 98 722 79 668 74 C 638 71 620 77 608 86 C 672 88 744 98 796 128 Z",
+      gripL: "M 91 238 C 148 308 206 380 262 450 C 240 482 218 532 196 574 C 172 614 136 630 106 618 C 68 602 52 554 54 494 C 58 410 74 322 91 238 Z",
+      gripR: "M 853 238 C 796 308 738 380 682 450 C 704 482 726 532 748 574 C 772 614 808 630 838 618 C 876 602 892 554 890 494 C 886 410 870 322 853 238 Z",
+      seamL: "M 91 238 C 148 308 206 380 262 450",
+      seamR: "M 853 238 C 796 308 738 380 682 450",
+      dpad:  "M 320 262 L 348 262 C 353 262 356 265 356 270 L 356 304 L 390 304 C 395 304 398 307 398 312 L 398 340 C 398 345 395 348 390 348 L 356 348 L 356 382 C 356 387 353 390 348 390 L 320 390 C 315 390 312 387 312 382 L 312 348 L 278 348 C 273 348 270 345 270 340 L 270 312 C 270 307 273 304 278 304 L 312 304 L 312 270 C 312 265 315 262 320 262 Z"
     };
 
-    function renderSwitchProTopAngleSVG(widthPx = 396, styleIdx = 0, uid = "swpro_top") {
-      // Exact orthographic Top-Edge Elevation aligned 1:1 horizontally to Front View (viewBox 60 0 824 202, cx = 472.0)!
-      // L/ZL: x=168..344 (cx=264) | R/ZR: x=600..776 (cx=680) | Center Glossy Bridge: x=344..600 (Sync cx=418, USB-C cx=472, Charge LED cx=518) | Asymmetric Sticks: cx=246 & 582!
-      const vbX = 60, vbW = 824, vbH = 202;
+    function renderSwitchProTopAngleSVG(widthPx = 424, styleIdx = 0, uid = "swpro_top") {
+      // Exact orthographic Top-Edge Elevation aligned 1:1 horizontally to Front View (viewBox 38 0 868 204, cx = 472.0)!
+      // L/ZL: x=148..336 (cx=250) | R/ZR: x=608..796 (cx=694) | Center Glossy Bridge: x=344..600 (Sync cx=410, USB-C cx=472, Charge LED cx=526) | Asymmetric Sticks: cx=234 & 588!
+      const vbX = 38, vbW = 868, vbH = 204;
       const hPx = Math.round(widthPx * (vbH / vbW));
       const accent = "#1c72e2";
       const mutedTxt = isDark ? "rgba(242,244,248,0.56)" : "rgba(18,21,28,0.56)";
@@ -8311,18 +8311,18 @@
       const lTravel = lOn ? 4 : 0;
       const rTravel = rOn ? 4 : 0;
 
-      // Sculpted Nintendo Switch Pro ZL & ZR triggers aligned dead-on to cx=264 & cx=680!
-      const zlD = "M 206 106 L 216 38 C 220 18 238 10 264 10 C 292 10 310 18 314 38 L 324 106 Z";
-      const zrD = "M 620 106 L 630 38 C 634 18 652 10 680 10 C 706 10 724 18 728 38 L 738 106 Z";
+      // Sculpted Nintendo Switch Pro ZL & ZR triggers aligned dead-on to cx=250 & cx=694!
+      const zlD = "M 192 106 L 202 38 C 206 18 224 10 250 10 C 278 10 296 18 300 38 L 310 106 Z";
+      const zrD = "M 634 106 L 644 38 C 648 18 666 10 694 10 C 720 10 738 18 742 38 L 752 106 Z";
 
       const zlVisBase = 64 - zlTravel;
       const zlFillTop = +(zlVisBase - Math.max(14, zlVisBase - 10) * zlClamped).toFixed(1);
       const zrVisBase = 64 - zrTravel;
       const zrFillTop = +(zrVisBase - Math.max(14, zrVisBase - 10) * zrClamped).toFixed(1);
 
-      // Wide sweeping Switch Pro L & R bumpers aligned dead-on to Front x=168..344 & x=600..776!
-      const lD = "M 168 142 C 170 112 198 98 258 98 L 328 98 C 338 98 344 104 344 114 L 344 139 C 344 146 337 151 326 151 L 184 151 C 173 151 167 148 168 142 Z";
-      const rD = "M 776 142 C 774 112 746 98 686 98 L 616 98 C 606 98 600 104 600 114 L 600 139 C 600 146 607 151 618 151 L 760 151 C 771 151 777 148 776 142 Z";
+      // Wide sweeping Switch Pro L & R bumpers aligned dead-on to Front x=148..336 & x=608..796!
+      const lD = "M 150 142 C 152 112 182 98 244 98 L 320 98 C 330 98 336 104 336 114 L 336 139 C 336 146 329 151 318 151 L 166 151 C 155 151 149 148 150 142 Z";
+      const rD = "M 794 142 C 792 112 762 98 700 98 L 624 98 C 614 98 608 104 608 114 L 608 139 C 608 146 615 151 626 151 L 778 151 C 789 151 795 148 794 142 Z";
 
       // Asymmetric side-profile thumbsticks aligned dead-on to Front Left Stick (cx=246) & Right Stick (cx=582)!
       const lsShiftX = +(ovTestLeftStick.x * 16).toFixed(1);
@@ -8358,7 +8358,7 @@
         <g class="ds-btn" onclick="clickOvTriggerBar(event,'lt',true)">
           <g transform="translate(0,${zlTravel})">
             <path d="${zlD}" fill="url(#${uid}_tr)"/>
-            ${zlClamped > 0.005 ? `<g clip-path="url(#${uid}_zlc)" style="pointer-events:none"><rect x="200" y="${zlFillTop}" width="130" height="${(112 - zlFillTop).toFixed(1)}" fill="${accent}" fill-opacity="0.88"/></g>` : ""}
+            ${zlClamped > 0.005 ? `<g clip-path="url(#${uid}_zlc)" style="pointer-events:none"><rect x="186" y="${zlFillTop}" width="130" height="${(112 - zlFillTop).toFixed(1)}" fill="${accent}" fill-opacity="0.88"/></g>` : ""}
             <path d="${zlD}" fill="none" stroke="${zlClamped > 0.04 ? "rgba(130,192,255,0.78)" : "rgba(216,226,242,0.28)"}" stroke-width="2.0"/>
           </g>
         </g>
@@ -8366,13 +8366,13 @@
         <g class="ds-btn" onclick="clickOvTriggerBar(event,'rt',true)">
           <g transform="translate(0,${zrTravel})">
             <path d="${zrD}" fill="url(#${uid}_tr)"/>
-            ${zrClamped > 0.005 ? `<g clip-path="url(#${uid}_zrc)" style="pointer-events:none"><rect x="614" y="${zrFillTop}" width="130" height="${(112 - zrFillTop).toFixed(1)}" fill="${accent}" fill-opacity="0.88"/></g>` : ""}
+            ${zrClamped > 0.005 ? `<g clip-path="url(#${uid}_zrc)" style="pointer-events:none"><rect x="628" y="${zrFillTop}" width="130" height="${(112 - zrFillTop).toFixed(1)}" fill="${accent}" fill-opacity="0.88"/></g>` : ""}
             <path d="${zrD}" fill="none" stroke="${zrClamped > 0.04 ? "rgba(130,192,255,0.78)" : "rgba(216,226,242,0.28)"}" stroke-width="2.0"/>
           </g>
         </g>
 
         <!-- 2. Sculpted Nintendo Switch Pro Top-Edge Chassis Cross-Section -->
-        <path d="M 136 146 C 142 96 184 60 264 57 C 330 55 392 64 472 64 C 552 64 614 55 680 57 C 760 60 802 96 808 146 C 809 160 794 166 764 166 L 180 166 C 150 166 135 160 136 146 Z" fill="url(#${uid}_sh)" stroke="rgba(216,226,242,0.24)" stroke-width="2.0"/>
+        <path d="M 118 146 C 124 96 168 60 250 57 C 320 55 388 64 472 64 C 556 64 624 55 694 57 C 776 60 820 96 826 146 C 827 160 812 166 782 166 L 162 166 C 132 166 117 160 118 146 Z" fill="url(#${uid}_sh)" stroke="rgba(216,226,242,0.24)" stroke-width="2.0"/>
 
         <!-- 3. Authentic Switch Pro Top Center Bezel: Left Flush Circular Sync Button + Centered Metallic USB-C Port + Right Pinhole Charge LED (exact br1.jpg layout!) -->
         <g>
@@ -8392,36 +8392,36 @@
         <!-- 4. Interactive Sweeping L & R Shoulder Bumpers -->
         <g class="ds-btn" onclick="toggleOvTestBtn('lb')" transform="translate(0,${lTravel})">
           <path d="${lD}" fill="${lOn ? accent : "#181c26"}" stroke="${lOn ? "rgba(130,192,255,0.80)" : "rgba(216,226,242,0.26)"}" stroke-width="1.9"/>
-          <path d="M 186 112 C 206 105 228 103 256 103 L 330 103" stroke="rgba(255,255,255,${lOn ? "0.34" : "0.14"})" stroke-width="1.5" stroke-linecap="round" fill="none"/>
+          <path d="M 168 112 C 188 105 212 103 242 103 L 322 103" stroke="rgba(255,255,255,${lOn ? "0.34" : "0.14"})" stroke-width="1.5" stroke-linecap="round" fill="none"/>
         </g>
         <g class="ds-btn" onclick="toggleOvTestBtn('rb')" transform="translate(0,${rTravel})">
           <path d="${rD}" fill="${rOn ? accent : "#181c26"}" stroke="${rOn ? "rgba(130,192,255,0.80)" : "rgba(216,226,242,0.26)"}" stroke-width="1.9"/>
-          <path d="M 614 103 L 688 103 C 716 103 738 105 758 112" stroke="rgba(255,255,255,${rOn ? "0.34" : "0.14"})" stroke-width="1.5" stroke-linecap="round" fill="none"/>
+          <path d="M 622 103 L 702 103 C 732 103 756 105 776 112" stroke="rgba(255,255,255,${rOn ? "0.34" : "0.14"})" stroke-width="1.5" stroke-linecap="round" fill="none"/>
         </g>
 
         <!-- 5. Asymmetric Side-Profile Switch Pro Thumbsticks peeking past Front Lip (aligned dead-on to Front Left cx=246 & Right cx=582!) -->
         <g style="pointer-events:none">
           <g transform="translate(${lsShiftX},0)">
-            <rect x="232" y="166" width="28" height="11" rx="4" fill="#10131b" stroke="rgba(216,226,242,0.18)" stroke-width="1.2"/>
-            <path d="M 202 176 C 202 171 210 169.5 221 169.5 L 271 169.5 C 282 169.5 290 171 290 176 L 288 186 C 286 190.5 275 194 246 194 C 217 194 206 190.5 204 186 Z" fill="url(#${uid}_sc)" stroke="rgba(216,226,242,0.28)" stroke-width="1.7"/>
+            <rect x="220" y="166" width="28" height="11" rx="4" fill="#10131b" stroke="rgba(216,226,242,0.18)" stroke-width="1.2"/>
+            <path d="M 190 176 C 190 171 198 169.5 209 169.5 L 259 169.5 C 270 169.5 278 171 278 176 L 276 186 C 274 190.5 263 194 234 194 C 205 194 194 190.5 192 186 Z" fill="url(#${uid}_sc)" stroke="rgba(216,226,242,0.28)" stroke-width="1.7"/>
           </g>
           <g transform="translate(${rsShiftX},0)">
-            <rect x="568" y="166" width="28" height="11" rx="4" fill="#10131b" stroke="rgba(216,226,242,0.18)" stroke-width="1.2"/>
-            <path d="M 538 176 C 538 171 546 169.5 557 169.5 L 607 169.5 C 618 169.5 626 171 626 176 L 624 186 C 622 190.5 611 194 582 194 C 553 194 542 190.5 540 186 Z" fill="url(#${uid}_sc)" stroke="rgba(216,226,242,0.28)" stroke-width="1.7"/>
+            <rect x="574" y="166" width="28" height="11" rx="4" fill="#10131b" stroke="rgba(216,226,242,0.18)" stroke-width="1.2"/>
+            <path d="M 544 176 C 544 171 552 169.5 563 169.5 L 613 169.5 C 624 169.5 632 171 632 176 L 630 186 C 628 190.5 617 194 588 194 C 559 194 548 190.5 546 186 Z" fill="url(#${uid}_sc)" stroke="rgba(216,226,242,0.28)" stroke-width="1.7"/>
           </g>
         </g>
 
         <!-- 6. Clean Flanking Orthographic Readouts (ZL / L & ZR / R) -->
-        <text x="184" y="48" text-anchor="end" font-size="21" font-weight="600" fill="${zlClamped > 0.04 ? accent : mutedTxt}" class="ds-btn" onclick="clickOvTriggerBar(event,'lt',true)" style="font-family:Inter,-apple-system,sans-serif">ZL ${zlClamped.toFixed(2)}</text>
-        <text x="116" y="136" text-anchor="end" font-size="19" font-weight="600" fill="${lOn ? accent : mutedTxt}" class="ds-btn" onclick="toggleOvTestBtn('lb')" style="font-family:Inter,-apple-system,sans-serif">L</text>
-        <text x="760" y="48" text-anchor="start" font-size="21" font-weight="600" fill="${zrClamped > 0.04 ? accent : mutedTxt}" class="ds-btn" onclick="clickOvTriggerBar(event,'rt',true)" style="font-family:Inter,-apple-system,sans-serif">ZR ${zrClamped.toFixed(2)}</text>
-        <text x="828" y="136" text-anchor="start" font-size="19" font-weight="600" fill="${rOn ? accent : mutedTxt}" class="ds-btn" onclick="toggleOvTestBtn('rb')" style="font-family:Inter,-apple-system,sans-serif">R</text>
+        <text x="170" y="48" text-anchor="end" font-size="21.5" font-weight="600" fill="${zlClamped > 0.04 ? accent : mutedTxt}" class="ds-btn" onclick="clickOvTriggerBar(event,'lt',true)" style="font-family:Inter,-apple-system,sans-serif">ZL ${zlClamped.toFixed(2)}</text>
+        <text x="98" y="136" text-anchor="end" font-size="19.5" font-weight="600" fill="${lOn ? accent : mutedTxt}" class="ds-btn" onclick="toggleOvTestBtn('lb')" style="font-family:Inter,-apple-system,sans-serif">L</text>
+        <text x="774" y="48" text-anchor="start" font-size="21.5" font-weight="600" fill="${zrClamped > 0.04 ? accent : mutedTxt}" class="ds-btn" onclick="clickOvTriggerBar(event,'rt',true)" style="font-family:Inter,-apple-system,sans-serif">ZR ${zrClamped.toFixed(2)}</text>
+        <text x="846" y="136" text-anchor="start" font-size="19.5" font-weight="600" fill="${rOn ? accent : mutedTxt}" class="ds-btn" onclick="toggleOvTestBtn('rb')" style="font-family:Inter,-apple-system,sans-serif">R</text>
       </svg>`;
     }
 
-    function renderSwitchProFrontAngleSVG(widthPx = 396, styleIdx = 0, uid = "swpro_front") {
-      // 1:1 Photo-Verified Nintendo Switch Pro Controller Front Elevation (viewBox 60 56 824 590, cx = 472.0, exact 1.394:1 proportions!)
-      const vbX = 60, vbY = 56, vbW = 824, vbH = 590;
+    function renderSwitchProFrontAngleSVG(widthPx = 424, styleIdx = 0, uid = "swpro_front") {
+      // 1:1 Photo-Verified Nintendo Switch Pro Controller Front Elevation (viewBox 38 58 868 576, cx = 472.0, sleek real-life 1.51:1 proportions!)
+      const vbX = 38, vbY = 58, vbW = 868, vbH = 576;
       const hPx = Math.round(widthPx * (vbH / vbW));
       const accent = "#1c72e2";
 
@@ -8557,25 +8557,25 @@
 
         <!-- 4. Authentic Flush Bottom-Chin 4-LED Player Indicator Bar (LED 1 Nintendo Green!) -->
         <g style="pointer-events:none">
-          <rect x="427" y="435" width="90" height="9" rx="3.5" fill="#090b10" stroke="rgba(216,226,242,0.22)" stroke-width="1.1"/>
-          <rect x="438" y="437.4" width="10" height="4.2" rx="1.4" fill="#32d74b"/>
-          <rect x="456" y="437.4" width="10" height="4.2" rx="1.4" fill="#232834"/>
-          <rect x="474" y="437.4" width="10" height="4.2" rx="1.4" fill="#232834"/>
-          <rect x="492" y="437.4" width="10" height="4.2" rx="1.4" fill="#232834"/>
+          <rect x="427" y="429" width="90" height="9" rx="3.5" fill="#090b10" stroke="rgba(216,226,242,0.22)" stroke-width="1.1"/>
+          <rect x="438" y="431.4" width="10" height="4.2" rx="1.4" fill="#32d74b"/>
+          <rect x="456" y="431.4" width="10" height="4.2" rx="1.4" fill="#232834"/>
+          <rect x="474" y="431.4" width="10" height="4.2" rx="1.4" fill="#232834"/>
+          <rect x="492" y="431.4" width="10" height="4.2" rx="1.4" fill="#232834"/>
         </g>
 
         <!-- 5. Classic One-Piece Nintendo Plus (+) D-Pad with 4 Interactive Directional Arms & Printed Silver Triangles -->
         <g>
           <path d="${SWITCH_PRO_PATHS.dpad}" fill="url(#${uid}_bcap)" stroke="#07080c" stroke-width="3.4" stroke-linejoin="round"/>
           <!-- Individual interactive arm highlights -->
-          <rect x="321" y="263" width="42" height="44" rx="5" class="ds-btn" onclick="toggleOvTestBtn('up')" fill="${upOn ? accent : "transparent"}"/>
-          <rect x="321" y="345" width="42" height="44" rx="5" class="ds-btn" onclick="toggleOvTestBtn('down')" fill="${dnOn ? accent : "transparent"}"/>
-          <rect x="279" y="305" width="44" height="42" rx="5" class="ds-btn" onclick="toggleOvTestBtn('left')" fill="${ltOn ? accent : "transparent"}"/>
-          <rect x="361" y="305" width="44" height="42" rx="5" class="ds-btn" onclick="toggleOvTestBtn('right')" fill="${rtOn ? accent : "transparent"}"/>
-          <polygon points="342,276 348,286 336,286" fill="${upOn ? "#ffffff" : "rgba(226,234,248,0.62)"}" style="pointer-events:none"/>
-          <polygon points="342,376 348,366 336,366" fill="${dnOn ? "#ffffff" : "rgba(226,234,248,0.62)"}" style="pointer-events:none"/>
-          <polygon points="292,326 302,320 302,332" fill="${ltOn ? "#ffffff" : "rgba(226,234,248,0.62)"}" style="pointer-events:none"/>
-          <polygon points="392,326 382,320 382,332" fill="${rtOn ? "#ffffff" : "rgba(226,234,248,0.62)"}" style="pointer-events:none"/>
+          <rect x="313" y="263" width="42" height="44" rx="5" class="ds-btn" onclick="toggleOvTestBtn('up')" fill="${upOn ? accent : "transparent"}"/>
+          <rect x="313" y="345" width="42" height="44" rx="5" class="ds-btn" onclick="toggleOvTestBtn('down')" fill="${dnOn ? accent : "transparent"}"/>
+          <rect x="271" y="305" width="44" height="42" rx="5" class="ds-btn" onclick="toggleOvTestBtn('left')" fill="${ltOn ? accent : "transparent"}"/>
+          <rect x="353" y="305" width="44" height="42" rx="5" class="ds-btn" onclick="toggleOvTestBtn('right')" fill="${rtOn ? accent : "transparent"}"/>
+          <polygon points="334,276 340,286 328,286" fill="${upOn ? "#ffffff" : "rgba(226,234,248,0.62)"}" style="pointer-events:none"/>
+          <polygon points="334,376 340,366 328,366" fill="${dnOn ? "#ffffff" : "rgba(226,234,248,0.62)"}" style="pointer-events:none"/>
+          <polygon points="284,326 294,320 294,332" fill="${ltOn ? "#ffffff" : "rgba(226,234,248,0.62)"}" style="pointer-events:none"/>
+          <polygon points="384,326 374,320 374,332" fill="${rtOn ? "#ffffff" : "rgba(226,234,248,0.62)"}" style="pointer-events:none"/>
         </g>
 
         <!-- 6. Authentic 4-Button Asymmetric Center Cluster: Minus, Plus, Square Capture, Round Home with Pale Steel-Blue NFC Halo -->
@@ -8588,8 +8588,10 @@
           <path d="M 567 152 H 585 M 576 143 V 161" stroke="${plsOn ? "#ffffff" : "rgba(226,234,248,0.62)"}" stroke-width="3.4" stroke-linecap="round"/>
         </g>
         <g class="ds-btn" onclick="toggleOvTestBtn('share')">
-          <rect x="394" y="196" width="32" height="32" rx="5.5" fill="${capOn ? accent : `url(#${uid}_bcap)`}" stroke="${capOn ? "#92c8ff" : "rgba(220,230,248,0.24)"}" stroke-width="1.4"/>
-          <circle cx="410" cy="212" r="9.2" fill="${capOn ? "#154ea3" : "#0d0f15"}" stroke="${capOn ? "#b8dcff" : "rgba(220,230,248,0.22)"}" stroke-width="1.2"/>
+          <!-- Flush recessed matte square Capture button with subtle tone-on-tone shallow circular indent (NOT a hole!) -->
+          <rect x="392.5" y="194.5" width="35" height="35" rx="6.5" fill="#090b10"/>
+          <rect x="394.5" y="196.5" width="31" height="31" rx="5.0" fill="${capOn ? accent : `url(#${uid}_bcap)`}" stroke="${capOn ? "#92c8ff" : "rgba(220,230,248,0.24)"}" stroke-width="1.3"/>
+          <circle cx="410" cy="212" r="7.8" fill="${capOn ? "#2678e8" : "#222733"}" stroke="${capOn ? "#cde6ff" : "rgba(220,230,248,0.24)"}" stroke-width="1.15"/>
         </g>
         <g class="ds-btn" onclick="toggleOvTestBtn('guide')">
           <circle cx="534" cy="212" r="22.5" fill="${homOn ? "#1d4a8f" : "#182030"}" stroke="${homOn ? "#8ac6ff" : "rgba(130,175,245,0.50)"}" stroke-width="2.6"/>
@@ -8597,29 +8599,29 @@
           <path d="M 534 204 L 542 211.5 H 539.5 V 219 H 528.5 V 211.5 H 526 Z" fill="none" stroke="${homOn ? "#ffffff" : "rgba(226,234,248,0.72)"}" stroke-width="1.7" stroke-linejoin="round"/>
         </g>
 
-        <!-- 7. Exact Nintendo Switch Pro X / A / B / Y Action Diamond (exact measured coordinates!) -->
-        ${renderFaceBtn(687, 156, "X", xOn, "north")}
-        ${renderFaceBtn(749, 214, "A", aOn, "east")}
-        ${renderFaceBtn(691, 272, "B", bOn, "south")}
-        ${renderFaceBtn(630, 213, "Y", yOn, "west")}
+        <!-- 7. Exact Nintendo Switch Pro X / A / B / Y Action Diamond (aligned to sleeker horizontal stance!) -->
+        ${renderFaceBtn(702, 158, "X", xOn, "north")}
+        ${renderFaceBtn(764, 216, "A", aOn, "east")}
+        ${renderFaceBtn(706, 274, "B", bOn, "south")}
+        ${renderFaceBtn(644, 215, "Y", yOn, "west")}
 
         <!-- 8. Asymmetric Smooth Matte-Rubber Switch Pro Thumbsticks -->
-        ${renderSwStick(246, 202, ovTestLeftStick, l3On, "l3")}
-        ${renderSwStick(582, 324, ovTestRightStick, r3On, "r3")}
+        ${renderSwStick(234, 204, ovTestLeftStick, l3On, "l3")}
+        ${renderSwStick(588, 324, ovTestRightStick, r3On, "r3")}
       </svg>`;
     }
 
-    function renderSwitchProHardwareSVG(widthPx = 396, styleIdx = 0, uid = "swpro") {
+    function renderSwitchProHardwareSVG(widthPx = 424, styleIdx = 0, uid = "swpro") {
       // Exact locked Dual-Angle Orthographic 02 · Projection Lines architecture!
       const topSvg = renderSwitchProTopAngleSVG(widthPx, styleIdx, uid + "_top");
       const frontSvg = renderSwitchProFrontAngleSVG(widthPx, styleIdx, uid + "_front");
       const projStroke = isDark ? "rgba(116,184,255,0.28)" : "rgba(28,114,226,0.28)";
       return `<div class="flex flex-col items-center">
         <div>${topSvg}</div>
-        <svg width="${widthPx}" height="20" viewBox="60 0 824 38" fill="none" class="my-0.5" style="pointer-events:none">
-          <line x1="264" y1="2" x2="264" y2="36" stroke="${projStroke}" stroke-width="1.8" stroke-dasharray="5 5"/>
+        <svg width="${widthPx}" height="20" viewBox="38 0 868 38" fill="none" class="my-0.5" style="pointer-events:none">
+          <line x1="250" y1="2" x2="250" y2="36" stroke="${projStroke}" stroke-width="1.8" stroke-dasharray="5 5"/>
           <line x1="472" y1="2" x2="472" y2="36" stroke="${projStroke}" stroke-width="1.8" stroke-dasharray="5 5"/>
-          <line x1="680" y1="2" x2="680" y2="36" stroke="${projStroke}" stroke-width="1.8" stroke-dasharray="5 5"/>
+          <line x1="694" y1="2" x2="694" y2="36" stroke="${projStroke}" stroke-width="1.8" stroke-dasharray="5 5"/>
         </svg>
         <div>${frontSvg}</div>
       </div>`;
@@ -9181,7 +9183,7 @@
           </button>`;
 
         const tunePageHtml = `
-          <div class="grid grid-cols-1 md:grid-cols-12 gap-8 py-6 text-white items-center">
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-8 py-6 text-white items-center lg:h-[448px]">
             <div class="md:col-span-5 flex flex-col items-center gap-4 md:border-r md:border-white/[0.12] md:pr-8">
               <div class="w-full flex items-center justify-between">
                 <div>
@@ -9237,15 +9239,15 @@
           </div>`;
 
         const testPageHtml = `
-          <div class="grid grid-cols-1 lg:grid-cols-12 items-center gap-8 pt-6 pb-2">
-            <div class="lg:col-span-7 flex flex-col items-center justify-center">
+          <div class="grid grid-cols-1 lg:grid-cols-12 items-center gap-8 pt-6 pb-2 lg:h-[448px]">
+            <div class="lg:col-span-7 h-full flex flex-col items-center justify-center">
               ${ovTestDevIdx === 0
-                ? renderXboxHardwareSVG(412, 1, "xsx_locked")
+                ? renderXboxHardwareSVG(410, 1, "xsx_locked")
                 : (ovTestDevIdx === 1
-                    ? renderDualSenseHardwareSVG(404, 2, "ds5_locked")
+                    ? renderDualSenseHardwareSVG(414, 2, "ds5_locked")
                     : (ovTestDevIdx === 2
-                        ? renderDualShock4HardwareSVG(432, 0, "ds4_locked")
-                        : renderSwitchProHardwareSVG(392, vIdx, "swpro_" + vIdx)))}
+                        ? renderDualShock4HardwareSVG(444, 0, "ds4_locked")
+                        : renderSwitchProHardwareSVG(424, vIdx, "swpro_" + vIdx)))}
             </div>
             <div class="lg:col-span-5 lg:border-l ${lineCls} lg:pl-8 flex flex-col justify-between gap-4">
               ${rightPanelHtml}
