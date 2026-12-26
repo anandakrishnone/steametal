@@ -6801,9 +6801,10 @@
     const OV_TESTER_DEVICES = [
       { id: "xbox",       ctrlIdx: 0, name: "Xbox Wireless", short: "Xbox",        conn: "Bluetooth", batt: 84 },
       { id: "dualsense",  ctrlIdx: 1, name: "DualSense",     short: "DualSense",   conn: "USB-C",     batt: null },
-      { id: "dualshock4", ctrlIdx: 2, name: "DualShock 4",   short: "DualShock 4", conn: "Bluetooth", batt: 78 }
+      { id: "dualshock4", ctrlIdx: 2, name: "DualShock 4",   short: "DualShock 4", conn: "Bluetooth", batt: 78 },
+      { id: "switchpro",  ctrlIdx: 3, name: "Switch Pro",    short: "Switch Pro",  conn: "Bluetooth", batt: 71 }
     ];
-    let ovTestDevIdx = 2; // 0: Xbox Wireless (Locked), 1: DualSense (Locked 03 Classic), 2: DualShock 4 (Active Studio)
+    let ovTestDevIdx = 3; // 0: Xbox (Locked), 1: DualSense (Locked 03), 2: DualShock 4 (Locked 01), 3: Switch Pro (Active Studio)
     let ovTestSubTab = "test"; // "test" | "tune"
     let ovTestPressed = new Set(["south", "rb"]);
     let ovTestLeftStick = { x: 0, y: 0 };
@@ -6820,12 +6821,12 @@
     let ovTestWave = [0.04,0.12,0.06,0.24,0.42,0.28,0.54,0.68,0.46,0.62,0.78,0.64,0.84,0.74,0.86,0.82]; // OFF by default so stick radars render as 100% perfect circles until Circularity Test / Sweep is enabled
     let ovTestSelectedInput = {
       id: "rt",
-      code: "R2",
-      name: "R2 Analog Trigger",
+      code: "ZR",
+      name: "ZR Trigger",
       kind: "analog",
       value: 0.82,
       state: "Pulling",
-      detail: "Curved Analog Trigger"
+      detail: "Sculpted Shoulder Trigger"
     };
     let ovTestCircL = Array(36).fill(0);
     let ovTestCircR = Array(36).fill(0);
@@ -6860,9 +6861,9 @@
     ];
 
     const OV_TESTER_VARS = [
-      { id: "ds4-jet-black", idx: "01", name: "Jet Black", short: "Jet Black", desc: "Signature PS4 CUH-ZCT2 V2 matte Jet Black shell, satin-gloss circular button islands, micro-dot touchpad with top V2 lightbar slit, V-shaped rear lightbar, Micro-USB port, and classic colored PlayStation symbols." },
-      { id: "ds4-glacier-white", idx: "02", name: "Glacier White", short: "Glacier White", desc: "Sony PS4 Glacier White matte front shell paired with cool-white satin islands, deep obsidian thumbsticks, D-Pad, face buttons, V2 touchpad lightbar slit, and classic colored symbols." },
-      { id: "ds4-anniversary", idx: "03", name: "20th Anniversary", short: "20th Anniv.", desc: "Legendary PS1 Classic Cool Gray DualShock 4 shell with warm medium-gray controls, authentic 4-color retro PlayStation emblem on the round PS button, and classic colored symbols." }
+      { id: "swpro-charcoal", idx: "01", name: "Charcoal Translucent", short: "Charcoal", desc: "Classic Nintendo Switch Pro Controller: frosted smoky translucent charcoal upper shell, micro-dimpled matte dark-slate diagonal grips, X/A/B/Y dome caps, translucent Home NFC halo, and green Player-1 LED." },
+      { id: "swpro-white-grips", idx: "02", name: "Two-Tone White", short: "White Grips", desc: "Smash-inspired clean architectural two-tone Switch Pro pairing the frosted smoky translucent charcoal faceplate with crisp matte Pure White lower grips." },
+      { id: "swpro-neon-grips", idx: "03", name: "Neon Dual-Grip", short: "Neon Grips", desc: "Splatoon-inspired signature Switch Pro hardware finish pairing the smoky translucent charcoal center shell with matte Neon Pink left and Neon Green right grips." }
     ];
 
     const OV_PLAY_VARS = [
@@ -7161,8 +7162,28 @@
       l3:       { code: "L3",  name: "Left Stick",          kind: "stick",   detail: "Symmetrical Analog Stick" },
       r3:       { code: "R3",  name: "Right Stick",         kind: "stick",   detail: "Symmetrical Analog Stick" }
     };
+    const SWITCH_PRO_INPUT_META = {
+      lt:    { code: "ZL",   name: "ZL Trigger",      kind: "analog",  detail: "Sculpted Shoulder Trigger" },
+      rt:    { code: "ZR",   name: "ZR Trigger",      kind: "analog",  detail: "Sculpted Shoulder Trigger" },
+      lb:    { code: "L",    name: "L Shoulder",      kind: "digital", detail: "Contoured Shoulder Bumper" },
+      rb:    { code: "R",    name: "R Shoulder",      kind: "digital", detail: "Contoured Shoulder Bumper" },
+      north: { code: "X",    name: "X Button",        kind: "digital", detail: "Top Face Button" },
+      east:  { code: "A",    name: "A Button",        kind: "digital", detail: "Confirm Face Button" },
+      south: { code: "B",    name: "B Button",        kind: "digital", detail: "Cancel Face Button" },
+      west:  { code: "Y",    name: "Y Button",        kind: "digital", detail: "Left Face Button" },
+      up:    { code: "UP",   name: "D-Pad Up",        kind: "digital", detail: "One-Piece Plus D-Pad" },
+      down:  { code: "DN",   name: "D-Pad Down",      kind: "digital", detail: "One-Piece Plus D-Pad" },
+      left:  { code: "LT",   name: "D-Pad Left",      kind: "digital", detail: "One-Piece Plus D-Pad" },
+      right: { code: "RT",   name: "D-Pad Right",     kind: "digital", detail: "One-Piece Plus D-Pad" },
+      view:  { code: "-",    name: "Minus Button",    kind: "digital", detail: "Sub-Menu Control" },
+      menu:  { code: "+",    name: "Plus Button",     kind: "digital", detail: "Pause Menu Control" },
+      share: { code: "CAP",  name: "Capture Button",  kind: "digital", detail: "Screenshot & Clip Capture" },
+      guide: { code: "HOME", name: "HOME Button",     kind: "digital", detail: "System Home & NFC Ring" },
+      l3:    { code: "L3",   name: "Left Stick",      kind: "stick",   detail: "Asymmetric Analog Stick" },
+      r3:    { code: "R3",   name: "Right Stick",     kind: "stick",   detail: "Asymmetric Analog Stick" }
+    };
     function getOvInputMeta(id) {
-      const map = ovTestDevIdx === 2 ? DS4_INPUT_META : (ovTestDevIdx === 1 ? DS5_INPUT_META : XBOX_INPUT_META);
+      const map = ovTestDevIdx === 3 ? SWITCH_PRO_INPUT_META : (ovTestDevIdx === 2 ? DS4_INPUT_META : (ovTestDevIdx === 1 ? DS5_INPUT_META : XBOX_INPUT_META));
       return map[id] || XBOX_INPUT_META[id] || { code: id.toUpperCase(), name: id.toUpperCase(), kind: "digital", detail: "Control" };
     }
     function setOvTestDev(idx) {
@@ -8425,6 +8446,351 @@
       </div>`;
     }
 
+    // 1:1 Photo-Verified Nintendo Switch Pro Controller CAD (measured pixel-for-pixel from dead-straight front & top photos, viewBox 60 56 824 590, cx = 472.0, aspect 1.394:1!)
+    const SWITCH_PRO_PATHS = {
+      shell: "M 340 80 C 406 76 538 76 604 80 C 668 82 730 92 772 124 C 806 154 824 196 832 246 C 846 324 862 414 866 502 C 868 564 854 612 818 629 C 790 641 756 626 734 584 C 712 540 692 486 672 454 C 664 443 652 440 632 440 L 312 440 C 292 440 280 443 272 454 C 252 486 232 540 210 584 C 188 626 154 641 126 629 C 90 612 76 564 78 502 C 82 414 98 324 112 246 C 120 196 138 154 172 124 C 214 92 276 82 340 80 Z",
+      lBmp:  "M 168 124 C 194 94 236 74 286 69 C 314 66 332 72 344 80 C 282 82 216 92 168 124 Z",
+      rBmp:  "M 776 124 C 750 94 708 74 658 69 C 630 66 612 72 600 80 C 662 82 728 92 776 124 Z",
+      gripL: "M 114 238 C 166 312 218 386 270 456 C 250 488 230 540 210 584 C 188 626 154 641 126 629 C 90 612 76 564 78 502 C 82 414 98 324 114 238 Z",
+      gripR: "M 830 238 C 778 312 726 386 674 456 C 694 488 714 540 734 584 C 756 626 790 641 818 629 C 854 612 868 564 866 502 C 862 414 846 324 830 238 Z",
+      seamL: "M 114 238 C 166 312 218 386 270 456",
+      seamR: "M 830 238 C 778 312 726 386 674 456",
+      dpad:  "M 328 262 L 356 262 C 361 262 364 265 364 270 L 364 304 L 398 304 C 403 304 406 307 406 312 L 406 340 C 406 345 403 348 398 348 L 364 348 L 364 382 C 364 387 361 390 356 390 L 328 390 C 323 390 320 387 320 382 L 320 348 L 286 348 C 281 348 278 345 278 340 L 278 312 C 278 307 281 304 286 304 L 320 304 L 320 270 C 320 265 323 262 328 262 Z"
+    };
+
+    function renderSwitchProTopAngleSVG(widthPx = 396, styleIdx = 0, uid = "swpro_top") {
+      // Exact orthographic Top-Edge Elevation aligned 1:1 horizontally to Front View (viewBox 60 0 824 202, cx = 472.0)!
+      // L/ZL: x=168..344 (cx=264) | R/ZR: x=600..776 (cx=680) | Center Glossy Bridge: x=344..600 (Sync cx=418, USB-C cx=472, Charge LED cx=518) | Asymmetric Sticks: cx=246 & 582!
+      const vbX = 60, vbW = 824, vbH = 202;
+      const hPx = Math.round(widthPx * (vbH / vbW));
+      const accent = "#1c72e2";
+      const mutedTxt = isDark ? "rgba(242,244,248,0.56)" : "rgba(18,21,28,0.56)";
+
+      const zlClamped = Math.max(0, Math.min(1, ovTestLT));
+      const zrClamped = Math.max(0, Math.min(1, ovTestRT));
+      const lOn = ovTestPressed.has("lb");
+      const rOn = ovTestPressed.has("rb");
+
+      const maxTravel = 18;
+      const zlTravel = +(zlClamped * maxTravel).toFixed(1);
+      const zrTravel = +(zrClamped * maxTravel).toFixed(1);
+      const lTravel = lOn ? 4 : 0;
+      const rTravel = rOn ? 4 : 0;
+
+      // Sculpted Nintendo Switch Pro ZL & ZR triggers aligned dead-on to cx=264 & cx=680!
+      const zlD = "M 206 106 L 216 38 C 220 18 238 10 264 10 C 292 10 310 18 314 38 L 324 106 Z";
+      const zrD = "M 620 106 L 630 38 C 634 18 652 10 680 10 C 706 10 724 18 728 38 L 738 106 Z";
+
+      const zlVisBase = 64 - zlTravel;
+      const zlFillTop = +(zlVisBase - Math.max(14, zlVisBase - 10) * zlClamped).toFixed(1);
+      const zrVisBase = 64 - zrTravel;
+      const zrFillTop = +(zrVisBase - Math.max(14, zrVisBase - 10) * zrClamped).toFixed(1);
+
+      // Wide sweeping Switch Pro L & R bumpers aligned dead-on to Front x=168..344 & x=600..776!
+      const lD = "M 168 142 C 170 112 198 98 258 98 L 328 98 C 338 98 344 104 344 114 L 344 139 C 344 146 337 151 326 151 L 184 151 C 173 151 167 148 168 142 Z";
+      const rD = "M 776 142 C 774 112 746 98 686 98 L 616 98 C 606 98 600 104 600 114 L 600 139 C 600 146 607 151 618 151 L 760 151 C 771 151 777 148 776 142 Z";
+
+      // Asymmetric side-profile thumbsticks aligned dead-on to Front Left Stick (cx=246) & Right Stick (cx=582)!
+      const lsShiftX = +(ovTestLeftStick.x * 16).toFixed(1);
+      const rsShiftX = +(ovTestRightStick.x * 16).toFixed(1);
+
+      return `<svg width="${widthPx}" height="${hPx}" viewBox="${vbX} 0 ${vbW} ${vbH}" fill="none" xmlns="http://www.w3.org/2000/svg" class="ds-svg">
+        <defs>
+          <clipPath id="${uid}_zlc"><path d="${zlD}"/></clipPath>
+          <clipPath id="${uid}_zrc"><path d="${zrD}"/></clipPath>
+          <linearGradient id="${uid}_sh" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#2a2f3b"/>
+            <stop offset="52%" stop-color="#1a1e28"/>
+            <stop offset="100%" stop-color="#0f1218"/>
+          </linearGradient>
+          <linearGradient id="${uid}_tr" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#2b3140"/>
+            <stop offset="55%" stop-color="#171b24"/>
+            <stop offset="100%" stop-color="#0c0e14"/>
+          </linearGradient>
+          <linearGradient id="${uid}_usbc" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#9ca9c0" stop-opacity="0.76"/>
+            <stop offset="50%" stop-color="#40495c" stop-opacity="0.54"/>
+            <stop offset="100%" stop-color="#bccae0" stop-opacity="0.68"/>
+          </linearGradient>
+          <linearGradient id="${uid}_sc" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#1c202a"/>
+            <stop offset="48%" stop-color="#323847"/>
+            <stop offset="100%" stop-color="#11141c"/>
+          </linearGradient>
+        </defs>
+
+        <!-- 1. Sculpted ZL & ZR Shoulder Triggers emerging cleanly from top shell -->
+        <g class="ds-btn" onclick="clickOvTriggerBar(event,'lt',true)">
+          <g transform="translate(0,${zlTravel})">
+            <path d="${zlD}" fill="url(#${uid}_tr)"/>
+            ${zlClamped > 0.005 ? `<g clip-path="url(#${uid}_zlc)" style="pointer-events:none"><rect x="200" y="${zlFillTop}" width="130" height="${(112 - zlFillTop).toFixed(1)}" fill="${accent}" fill-opacity="0.88"/></g>` : ""}
+            <path d="${zlD}" fill="none" stroke="${zlClamped > 0.04 ? "rgba(130,192,255,0.78)" : "rgba(216,226,242,0.28)"}" stroke-width="2.0"/>
+          </g>
+        </g>
+
+        <g class="ds-btn" onclick="clickOvTriggerBar(event,'rt',true)">
+          <g transform="translate(0,${zrTravel})">
+            <path d="${zrD}" fill="url(#${uid}_tr)"/>
+            ${zrClamped > 0.005 ? `<g clip-path="url(#${uid}_zrc)" style="pointer-events:none"><rect x="614" y="${zrFillTop}" width="130" height="${(112 - zrFillTop).toFixed(1)}" fill="${accent}" fill-opacity="0.88"/></g>` : ""}
+            <path d="${zrD}" fill="none" stroke="${zrClamped > 0.04 ? "rgba(130,192,255,0.78)" : "rgba(216,226,242,0.28)"}" stroke-width="2.0"/>
+          </g>
+        </g>
+
+        <!-- 2. Sculpted Nintendo Switch Pro Top-Edge Chassis Cross-Section -->
+        <path d="M 136 146 C 142 96 184 60 264 57 C 330 55 392 64 472 64 C 552 64 614 55 680 57 C 760 60 802 96 808 146 C 809 160 794 166 764 166 L 180 166 C 150 166 135 160 136 146 Z" fill="url(#${uid}_sh)" stroke="rgba(216,226,242,0.24)" stroke-width="2.0"/>
+
+        <!-- 3. Authentic Switch Pro Top Center Bezel: Left Flush Circular Sync Button + Centered Metallic USB-C Port + Right Pinhole Charge LED (exact br1.jpg layout!) -->
+        <g>
+          <path d="M 352 112 C 352 103 360 98 374 98 L 570 98 C 584 98 592 103 592 112 L 592 140 C 592 147 585 152 572 152 L 372 152 C 359 152 352 147 352 140 Z" fill="#0b0d13" stroke="rgba(216,226,242,0.20)" stroke-width="1.6"/>
+          <!-- Flush Circular Sync Pairing Button (left of USB-C, exact Switch Pro hardware!) -->
+          <circle cx="410" cy="125" r="8.2" fill="#05060a" stroke="rgba(216,226,242,0.24)" stroke-width="1.3"/>
+          <circle cx="410" cy="125" r="5.4" fill="#1b202b" stroke="rgba(220,232,250,0.28)" stroke-width="1.0"/>
+          <!-- Centered Metallic USB-C Port (cx=472, cy=125) -->
+          <rect x="448" y="114.5" width="48" height="21" rx="10.5" fill="#020305" stroke="rgba(255,255,255,0.12)" stroke-width="1.1"/>
+          <rect x="451.2" y="117.3" width="41.6" height="15.4" rx="7.7" fill="#020305" stroke="url(#${uid}_usbc)" stroke-width="1.6"/>
+          <rect x="458.5" y="123.2" width="27" height="3.6" rx="1.8" fill="#2a3140" stroke="rgba(220,232,250,0.34)" stroke-width="0.7"/>
+          <!-- Pinhole Charging LED Dot (right of USB-C, exact Switch Pro hardware!) -->
+          <circle cx="526" cy="125" r="3.2" fill="#06070a" stroke="rgba(216,226,242,0.24)" stroke-width="0.9"/>
+          <circle cx="526" cy="125" r="1.6" fill="#f59e0b" fill-opacity="0.72"/>
+        </g>
+
+        <!-- 4. Interactive Sweeping L & R Shoulder Bumpers -->
+        <g class="ds-btn" onclick="toggleOvTestBtn('lb')" transform="translate(0,${lTravel})">
+          <path d="${lD}" fill="${lOn ? accent : "#181c26"}" stroke="${lOn ? "rgba(130,192,255,0.80)" : "rgba(216,226,242,0.26)"}" stroke-width="1.9"/>
+          <path d="M 186 112 C 206 105 228 103 256 103 L 330 103" stroke="rgba(255,255,255,${lOn ? "0.34" : "0.14"})" stroke-width="1.5" stroke-linecap="round" fill="none"/>
+        </g>
+        <g class="ds-btn" onclick="toggleOvTestBtn('rb')" transform="translate(0,${rTravel})">
+          <path d="${rD}" fill="${rOn ? accent : "#181c26"}" stroke="${rOn ? "rgba(130,192,255,0.80)" : "rgba(216,226,242,0.26)"}" stroke-width="1.9"/>
+          <path d="M 614 103 L 688 103 C 716 103 738 105 758 112" stroke="rgba(255,255,255,${rOn ? "0.34" : "0.14"})" stroke-width="1.5" stroke-linecap="round" fill="none"/>
+        </g>
+
+        <!-- 5. Asymmetric Side-Profile Switch Pro Thumbsticks peeking past Front Lip (aligned dead-on to Front Left cx=246 & Right cx=582!) -->
+        <g style="pointer-events:none">
+          <g transform="translate(${lsShiftX},0)">
+            <rect x="232" y="166" width="28" height="11" rx="4" fill="#10131b" stroke="rgba(216,226,242,0.18)" stroke-width="1.2"/>
+            <path d="M 202 176 C 202 171 210 169.5 221 169.5 L 271 169.5 C 282 169.5 290 171 290 176 L 288 186 C 286 190.5 275 194 246 194 C 217 194 206 190.5 204 186 Z" fill="url(#${uid}_sc)" stroke="rgba(216,226,242,0.28)" stroke-width="1.7"/>
+          </g>
+          <g transform="translate(${rsShiftX},0)">
+            <rect x="568" y="166" width="28" height="11" rx="4" fill="#10131b" stroke="rgba(216,226,242,0.18)" stroke-width="1.2"/>
+            <path d="M 538 176 C 538 171 546 169.5 557 169.5 L 607 169.5 C 618 169.5 626 171 626 176 L 624 186 C 622 190.5 611 194 582 194 C 553 194 542 190.5 540 186 Z" fill="url(#${uid}_sc)" stroke="rgba(216,226,242,0.28)" stroke-width="1.7"/>
+          </g>
+        </g>
+
+        <!-- 6. Clean Flanking Orthographic Readouts (ZL / L & ZR / R) -->
+        <text x="184" y="48" text-anchor="end" font-size="21" font-weight="600" fill="${zlClamped > 0.04 ? accent : mutedTxt}" class="ds-btn" onclick="clickOvTriggerBar(event,'lt',true)" style="font-family:Inter,-apple-system,sans-serif">ZL ${zlClamped.toFixed(2)}</text>
+        <text x="116" y="136" text-anchor="end" font-size="19" font-weight="600" fill="${lOn ? accent : mutedTxt}" class="ds-btn" onclick="toggleOvTestBtn('lb')" style="font-family:Inter,-apple-system,sans-serif">L</text>
+        <text x="760" y="48" text-anchor="start" font-size="21" font-weight="600" fill="${zrClamped > 0.04 ? accent : mutedTxt}" class="ds-btn" onclick="clickOvTriggerBar(event,'rt',true)" style="font-family:Inter,-apple-system,sans-serif">ZR ${zrClamped.toFixed(2)}</text>
+        <text x="828" y="136" text-anchor="start" font-size="19" font-weight="600" fill="${rOn ? accent : mutedTxt}" class="ds-btn" onclick="toggleOvTestBtn('rb')" style="font-family:Inter,-apple-system,sans-serif">R</text>
+      </svg>`;
+    }
+
+    function renderSwitchProFrontAngleSVG(widthPx = 396, styleIdx = 0, uid = "swpro_front") {
+      // 1:1 Photo-Verified Nintendo Switch Pro Controller Front Elevation (viewBox 60 56 824 590, cx = 472.0, exact 1.394:1 proportions!)
+      const vbX = 60, vbY = 56, vbW = 824, vbH = 590;
+      const hPx = Math.round(widthPx * (vbH / vbW));
+      const accent = "#1c72e2";
+
+      const lOn   = ovTestPressed.has("lb");
+      const rOn   = ovTestPressed.has("rb");
+      const minOn = ovTestPressed.has("view");
+      const plsOn = ovTestPressed.has("menu");
+      const capOn = ovTestPressed.has("share");
+      const homOn = ovTestPressed.has("guide");
+      const upOn  = ovTestPressed.has("up");
+      const dnOn  = ovTestPressed.has("down");
+      const ltOn  = ovTestPressed.has("left");
+      const rtOn  = ovTestPressed.has("right");
+      const xOn   = ovTestPressed.has("north");
+      const aOn   = ovTestPressed.has("east");
+      const bOn   = ovTestPressed.has("south");
+      const yOn   = ovTestPressed.has("west");
+      const l3On  = ovTestPressed.has("l3");
+      const r3On  = ovTestPressed.has("r3");
+
+      // 3 Focused Authentic Nintendo Switch Pro Finishes: 0 = Charcoal Translucent, 1 = Two-Tone White, 2 = Neon Dual-Grip (Splatoon)
+      const isWhiteGrips = styleIdx === 1;
+      const isNeonGrips  = styleIdx === 2;
+
+      const gripLTop = isWhiteGrips ? "#f3f5fa" : (isNeonGrips ? "#ea4b82" : "#2b303b");
+      const gripLMid = isWhiteGrips ? "#e2e6f0" : (isNeonGrips ? "#d6336c" : "#1e222c");
+      const gripLBot = isWhiteGrips ? "#cad1e0" : (isNeonGrips ? "#a82252" : "#13161e");
+
+      const gripRTop = isWhiteGrips ? "#f3f5fa" : (isNeonGrips ? "#36d476" : "#2b303b");
+      const gripRMid = isWhiteGrips ? "#e2e6f0" : (isNeonGrips ? "#24b55f" : "#1e222c");
+      const gripRBot = isWhiteGrips ? "#cad1e0" : (isNeonGrips ? "#178c47" : "#13161e");
+
+      const seamCol  = isWhiteGrips ? "rgba(180,192,212,0.55)" : (isNeonGrips ? "rgba(255,255,255,0.26)" : "rgba(220,230,248,0.22)");
+      const gDotCol  = isWhiteGrips ? "rgba(90,104,128,0.16)" : (isNeonGrips ? "rgba(0,0,0,0.18)" : "rgba(0,0,0,0.34)");
+
+      // Asymmetric Smooth Matte-Rubber Switch Pro Thumbsticks (Left: 246, 202; Right: 582, 324; well r=70, cap r=45.5!)
+      const renderSwStick = (cx, cy, stick, pressed, stickId) => {
+        const dx = +(stick.x * 16).toFixed(1), dy = +(stick.y * 16).toFixed(1);
+        return `
+          <g class="ds-btn" onclick="toggleOvTestBtn('${stickId}')">
+            <circle cx="${cx}" cy="${cy}" r="70" fill="url(#${uid}_well)" stroke="${pressed ? "rgba(130,192,255,0.52)" : "rgba(216,226,242,0.16)"}" stroke-width="1.5"/>
+            <circle cx="${cx}" cy="${cy}" r="55" fill="#06070b" stroke="rgba(216,226,242,0.12)" stroke-width="1.2"/>
+            <g transform="translate(${dx},${dy})">
+              <circle cx="${cx}" cy="${cy}" r="45.5" fill="${pressed ? "#1b4a94" : `url(#${uid}_srim)`}" stroke="${pressed ? "#78bfff" : "rgba(226,236,252,0.28)"}" stroke-width="1.6"/>
+              <circle cx="${cx}" cy="${cy}" r="35.5" fill="${pressed ? "#13356c" : "#13161e"}" stroke="rgba(0,0,0,0.65)" stroke-width="1.8"/>
+              <circle cx="${cx}" cy="${cy}" r="27.5" fill="${pressed ? "#225bb0" : `url(#${uid}_sdome)`}"/>
+            </g>
+          </g>`;
+      };
+
+      const renderFaceBtn = (cx, cy, label, pressed, keyId) => `
+        <g class="ds-btn" onclick="toggleOvTestBtn('${keyId}')">
+          <circle cx="${cx}" cy="${cy}" r="32.2" fill="#090b10"/>
+          <circle cx="${cx}" cy="${cy}" r="30.0" fill="${pressed ? accent : `url(#${uid}_bcap)`}" stroke="${pressed ? "#92c8ff" : "rgba(220,230,248,0.24)"}" stroke-width="1.4"/>
+          <text x="${cx}" y="${cy + 0.5}" text-anchor="middle" dominant-baseline="central" font-size="24.5" font-weight="500" fill="${pressed ? "#ffffff" : "rgba(232,238,248,0.88)"}" style="font-family:Inter,-apple-system,sans-serif;pointer-events:none">${label}</text>
+        </g>`;
+
+      return `<svg width="${widthPx}" height="${hPx}" viewBox="${vbX} ${vbY} ${vbW} ${vbH}" fill="none" xmlns="http://www.w3.org/2000/svg" class="ds-svg">
+        <defs>
+          <linearGradient id="${uid}_sh" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#2a2f3b"/>
+            <stop offset="45%" stop-color="#1b1f29"/>
+            <stop offset="100%" stop-color="#12151d"/>
+          </linearGradient>
+          <linearGradient id="${uid}_gl" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="${gripLTop}"/>
+            <stop offset="55%" stop-color="${gripLMid}"/>
+            <stop offset="100%" stop-color="${gripLBot}"/>
+          </linearGradient>
+          <linearGradient id="${uid}_gr" x1="1" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${gripRTop}"/>
+            <stop offset="55%" stop-color="${gripRMid}"/>
+            <stop offset="100%" stop-color="${gripRBot}"/>
+          </linearGradient>
+          <radialGradient id="${uid}_well" cx="50%" cy="40%" r="60%">
+            <stop offset="0%" stop-color="#0b0d13"/>
+            <stop offset="78%" stop-color="#171b24"/>
+            <stop offset="100%" stop-color="#282e3b"/>
+          </radialGradient>
+          <linearGradient id="${uid}_srim" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#3e4555"/>
+            <stop offset="50%" stop-color="#242934"/>
+            <stop offset="100%" stop-color="#141720"/>
+          </linearGradient>
+          <radialGradient id="${uid}_sdome" cx="50%" cy="35%" r="65%">
+            <stop offset="0%" stop-color="#333947"/>
+            <stop offset="68%" stop-color="#1e222d"/>
+            <stop offset="100%" stop-color="#14171f"/>
+          </radialGradient>
+          <linearGradient id="${uid}_bcap" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#323846"/>
+            <stop offset="100%" stop-color="#171a23"/>
+          </linearGradient>
+          <pattern id="${uid}_gtex" width="10" height="10" patternUnits="userSpaceOnUse">
+            <circle cx="2.5" cy="2.5" r="0.85" fill="${gDotCol}"/>
+            <circle cx="7.5" cy="7.5" r="0.85" fill="${gDotCol}"/>
+          </pattern>
+          <clipPath id="${uid}_shc"><path d="${SWITCH_PRO_PATHS.shell}"/></clipPath>
+        </defs>
+
+        <!-- 1. Sweeping Contoured L & R Shoulder Crowns synced 1:1 with Top Angle -->
+        <path d="${SWITCH_PRO_PATHS.lBmp}" class="ds-btn" onclick="toggleOvTestBtn('lb')" fill="${lOn ? accent : "#1a1e28"}" stroke="${lOn ? "rgba(155,208,255,0.88)" : "rgba(220,230,248,0.26)"}" stroke-width="1.7"/>
+        <path d="${SWITCH_PRO_PATHS.rBmp}" class="ds-btn" onclick="toggleOvTestBtn('rb')" fill="${rOn ? accent : "#1a1e28"}" stroke="${rOn ? "rgba(155,208,255,0.88)" : "rgba(220,230,248,0.26)"}" stroke-width="1.7"/>
+
+        <!-- 2. Iconic Frosted Smoky Translucent Charcoal Faceplate + Solid Matte Micro-Dimpled Diagonal Grips -->
+        <path d="${SWITCH_PRO_PATHS.shell}" fill="url(#${uid}_sh)"/>
+        <g clip-path="url(#${uid}_shc)" style="pointer-events:none">
+          <!-- Subtle smoky translucent internal PCB & screw-boss geometry -->
+          <g opacity="0.14" stroke="#000000" stroke-width="3" fill="none">
+            <circle cx="236" cy="318" r="14"/><circle cx="236" cy="318" r="5"/>
+            <circle cx="472" cy="336" r="15"/><circle cx="472" cy="336" r="5"/>
+            <circle cx="716" cy="352" r="13"/><circle cx="716" cy="352" r="5"/>
+            <path d="M 380 90 L 380 120 M 564 90 L 564 120 M 415 390 L 529 390"/>
+          </g>
+          <path d="${SWITCH_PRO_PATHS.gripL}" fill="url(#${uid}_gl)"/>
+          <path d="${SWITCH_PRO_PATHS.gripL}" fill="url(#${uid}_gtex)"/>
+          <path d="${SWITCH_PRO_PATHS.gripR}" fill="url(#${uid}_gr)"/>
+          <path d="${SWITCH_PRO_PATHS.gripR}" fill="url(#${uid}_gtex)"/>
+          <path d="${SWITCH_PRO_PATHS.seamL}" fill="none" stroke="${seamCol}" stroke-width="2.0"/>
+          <path d="${SWITCH_PRO_PATHS.seamR}" fill="none" stroke="${seamCol}" stroke-width="2.0"/>
+        </g>
+        <path d="${SWITCH_PRO_PATHS.shell}" fill="none" stroke="rgba(216,226,242,0.26)" stroke-width="2.0" stroke-linejoin="round" style="pointer-events:none"/>
+
+        <!-- 3. Subtle Debossed Nintendo Switch Twin Joy-Con Icon + Micro Wordmark -->
+        <g opacity="0.22" style="pointer-events:none">
+          <rect x="449" y="96" width="19" height="36" rx="8" fill="none" stroke="rgba(220,230,248,0.88)" stroke-width="3.0"/>
+          <circle cx="458.5" cy="108.5" r="3.3" fill="rgba(220,230,248,0.88)"/>
+          <path d="M 474 96 L 484 96 C 488.5 96 492 99.5 492 104 L 492 124 C 492 128.5 488.5 132 484 132 L 474 132 Z" fill="rgba(220,230,248,0.88)"/>
+          <circle cx="483" cy="119" r="3.3" fill="#181c26"/>
+          <text x="472" y="149" text-anchor="middle" font-size="10.5" font-weight="700" letter-spacing="1.6" fill="rgba(220,230,248,0.78)" style="font-family:Inter,-apple-system,sans-serif">NINTENDO</text>
+          <text x="472" y="162" text-anchor="middle" font-size="13.5" font-weight="800" letter-spacing="1.4" fill="rgba(220,230,248,0.82)" style="font-family:Inter,-apple-system,sans-serif">SWITCH</text>
+        </g>
+
+        <!-- 4. Authentic Flush Bottom-Chin 4-LED Player Indicator Bar (LED 1 Nintendo Green!) -->
+        <g style="pointer-events:none">
+          <rect x="427" y="435" width="90" height="9" rx="3.5" fill="#090b10" stroke="rgba(216,226,242,0.22)" stroke-width="1.1"/>
+          <rect x="438" y="437.4" width="10" height="4.2" rx="1.4" fill="#32d74b"/>
+          <rect x="456" y="437.4" width="10" height="4.2" rx="1.4" fill="#232834"/>
+          <rect x="474" y="437.4" width="10" height="4.2" rx="1.4" fill="#232834"/>
+          <rect x="492" y="437.4" width="10" height="4.2" rx="1.4" fill="#232834"/>
+        </g>
+
+        <!-- 5. Classic One-Piece Nintendo Plus (+) D-Pad with 4 Interactive Directional Arms & Printed Silver Triangles -->
+        <g>
+          <path d="${SWITCH_PRO_PATHS.dpad}" fill="url(#${uid}_bcap)" stroke="#07080c" stroke-width="3.4" stroke-linejoin="round"/>
+          <!-- Individual interactive arm highlights -->
+          <rect x="321" y="263" width="42" height="44" rx="5" class="ds-btn" onclick="toggleOvTestBtn('up')" fill="${upOn ? accent : "transparent"}"/>
+          <rect x="321" y="345" width="42" height="44" rx="5" class="ds-btn" onclick="toggleOvTestBtn('down')" fill="${dnOn ? accent : "transparent"}"/>
+          <rect x="279" y="305" width="44" height="42" rx="5" class="ds-btn" onclick="toggleOvTestBtn('left')" fill="${ltOn ? accent : "transparent"}"/>
+          <rect x="361" y="305" width="44" height="42" rx="5" class="ds-btn" onclick="toggleOvTestBtn('right')" fill="${rtOn ? accent : "transparent"}"/>
+          <polygon points="342,276 348,286 336,286" fill="${upOn ? "#ffffff" : "rgba(226,234,248,0.62)"}" style="pointer-events:none"/>
+          <polygon points="342,376 348,366 336,366" fill="${dnOn ? "#ffffff" : "rgba(226,234,248,0.62)"}" style="pointer-events:none"/>
+          <polygon points="292,326 302,320 302,332" fill="${ltOn ? "#ffffff" : "rgba(226,234,248,0.62)"}" style="pointer-events:none"/>
+          <polygon points="392,326 382,320 382,332" fill="${rtOn ? "#ffffff" : "rgba(226,234,248,0.62)"}" style="pointer-events:none"/>
+        </g>
+
+        <!-- 6. Authentic 4-Button Asymmetric Center Cluster: Minus, Plus, Square Capture, Round Home with Pale Steel-Blue NFC Halo -->
+        <g class="ds-btn" onclick="toggleOvTestBtn('view')">
+          <circle cx="368" cy="152" r="18.5" fill="${minOn ? accent : `url(#${uid}_bcap)`}" stroke="${minOn ? "#92c8ff" : "rgba(220,230,248,0.24)"}" stroke-width="1.4"/>
+          <rect x="359" y="150.2" width="18" height="3.6" rx="1.8" fill="${minOn ? "#ffffff" : "rgba(226,234,248,0.62)"}"/>
+        </g>
+        <g class="ds-btn" onclick="toggleOvTestBtn('menu')">
+          <circle cx="576" cy="152" r="18.5" fill="${plsOn ? accent : `url(#${uid}_bcap)`}" stroke="${plsOn ? "#92c8ff" : "rgba(220,230,248,0.24)"}" stroke-width="1.4"/>
+          <path d="M 567 152 H 585 M 576 143 V 161" stroke="${plsOn ? "#ffffff" : "rgba(226,234,248,0.62)"}" stroke-width="3.4" stroke-linecap="round"/>
+        </g>
+        <g class="ds-btn" onclick="toggleOvTestBtn('share')">
+          <rect x="394" y="196" width="32" height="32" rx="5.5" fill="${capOn ? accent : `url(#${uid}_bcap)`}" stroke="${capOn ? "#92c8ff" : "rgba(220,230,248,0.24)"}" stroke-width="1.4"/>
+          <circle cx="410" cy="212" r="9.2" fill="${capOn ? "#154ea3" : "#0d0f15"}" stroke="${capOn ? "#b8dcff" : "rgba(220,230,248,0.22)"}" stroke-width="1.2"/>
+        </g>
+        <g class="ds-btn" onclick="toggleOvTestBtn('guide')">
+          <circle cx="534" cy="212" r="22.5" fill="${homOn ? "#1d4a8f" : "#182030"}" stroke="${homOn ? "#8ac6ff" : "rgba(130,175,245,0.50)"}" stroke-width="2.6"/>
+          <circle cx="534" cy="212" r="16.8" fill="${homOn ? accent : `url(#${uid}_bcap)`}" stroke="${homOn ? "#92c8ff" : "rgba(220,230,248,0.20)"}" stroke-width="1.1"/>
+          <path d="M 534 204 L 542 211.5 H 539.5 V 219 H 528.5 V 211.5 H 526 Z" fill="none" stroke="${homOn ? "#ffffff" : "rgba(226,234,248,0.72)"}" stroke-width="1.7" stroke-linejoin="round"/>
+        </g>
+
+        <!-- 7. Exact Nintendo Switch Pro X / A / B / Y Action Diamond (exact measured coordinates!) -->
+        ${renderFaceBtn(687, 156, "X", xOn, "north")}
+        ${renderFaceBtn(749, 214, "A", aOn, "east")}
+        ${renderFaceBtn(691, 272, "B", bOn, "south")}
+        ${renderFaceBtn(630, 213, "Y", yOn, "west")}
+
+        <!-- 8. Asymmetric Smooth Matte-Rubber Switch Pro Thumbsticks -->
+        ${renderSwStick(246, 202, ovTestLeftStick, l3On, "l3")}
+        ${renderSwStick(582, 324, ovTestRightStick, r3On, "r3")}
+      </svg>`;
+    }
+
+    function renderSwitchProHardwareSVG(widthPx = 396, styleIdx = 0, uid = "swpro") {
+      // Exact locked Dual-Angle Orthographic 02 · Projection Lines architecture!
+      const topSvg = renderSwitchProTopAngleSVG(widthPx, styleIdx, uid + "_top");
+      const frontSvg = renderSwitchProFrontAngleSVG(widthPx, styleIdx, uid + "_front");
+      const projStroke = isDark ? "rgba(116,184,255,0.28)" : "rgba(28,114,226,0.28)";
+      return `<div class="flex flex-col items-center">
+        <div>${topSvg}</div>
+        <svg width="${widthPx}" height="20" viewBox="60 0 824 38" fill="none" class="my-0.5" style="pointer-events:none">
+          <line x1="264" y1="2" x2="264" y2="36" stroke="${projStroke}" stroke-width="1.8" stroke-dasharray="5 5"/>
+          <line x1="472" y1="2" x2="472" y2="36" stroke="${projStroke}" stroke-width="1.8" stroke-dasharray="5 5"/>
+          <line x1="680" y1="2" x2="680" y2="36" stroke="${projStroke}" stroke-width="1.8" stroke-dasharray="5 5"/>
+        </svg>
+        <div>${frontSvg}</div>
+      </div>`;
+    }
+
     function toggleOvShowCirc() {
       ovTestShowCirc = !ovTestShowCirc;
       renderOvernightStudio();
@@ -8720,19 +9086,21 @@
     }
 
     function renderOvTesterMiniThumb(idx) {
-      const shells = ["#181c26", "#e8ecf4", "#babec6"];
-      const pads   = ["#10131a", "#f2f4f9", "#989ca6"];
-      const sticks = ["#222633", "#181c26", "#565a64"];
-      const strks  = ["rgba(216,226,242,0.34)", "#a8b2c4", "#7b808a"];
-      const sh = shells[idx] || shells[0], pd = pads[idx] || pads[0], sk = sticks[idx] || sticks[0], st = strks[idx] || strks[0];
-      return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="44" height="28" viewBox="0 0 40 27" fill="none">
-        <path d="M 10.2 6.2 C 6.6 6.2 4.6 8.4 3.4 12.6 L 1.6 20.6 C 1.2 23.4 3.4 25.0 5.8 24.4 C 8.0 23.8 9.6 21.4 11.8 19.0 L 28.2 19.0 C 30.4 21.4 32.0 23.8 34.2 24.4 C 36.6 25.0 38.8 23.4 38.4 20.6 L 36.6 12.6 C 35.4 8.4 33.4 6.2 29.8 6.2 Z" fill="${sh}" stroke="${st}" stroke-width="1.1"/>
-        <rect x="14.2" y="7.4" width="11.6" height="6.2" rx="1.2" fill="${pd}" stroke="${st}" stroke-width="0.6"/>
-        <line x1="15.4" y1="8.6" x2="24.6" y2="8.6" stroke="#3b82f6" stroke-width="1.1" stroke-linecap="round"/>
-        <circle cx="15.0" cy="17.0" r="2.2" fill="${sk}" stroke="rgba(255,255,255,0.24)" stroke-width="0.65"/>
-        <circle cx="25.0" cy="17.0" r="2.2" fill="${sk}" stroke="rgba(255,255,255,0.24)" stroke-width="0.65"/>
-        <circle cx="20.0" cy="17.0" r="1.0" fill="${idx===2?"#e53935":"rgba(220,230,246,0.6)"}"/>
-        <circle cx="30.6" cy="9.6" r="1.05" fill="#35d19b"/><circle cx="32.7" cy="11.7" r="1.05" fill="#f05a65"/><circle cx="30.6" cy="13.8" r="1.05" fill="#5298ff"/><circle cx="28.5" cy="11.7" r="1.05" fill="#d878d8"/>
+      const gLeft  = ["#222632", "#e8ecf4", "#df3b74"][idx] || "#222632";
+      const gRight = ["#222632", "#e8ecf4", "#28bf66"][idx] || "#222632";
+      return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="42" height="30" viewBox="0 0 40 30" fill="none">
+        <defs><clipPath id="swm_${idx}"><path d="M 11 4 C 7 4.2 5 7 4 11.5 L 2.2 22.5 C 2 26 4.4 28 6.8 27.2 C 8.8 26.5 10 23.2 11.6 19.8 L 28.4 19.8 C 30 23.2 31.2 26.5 33.2 27.2 C 35.6 28 38 26 37.8 22.5 L 36 11.5 C 35 7 33 4.2 29 4 Z"/></clipPath></defs>
+        <path d="M 11 4 C 7 4.2 5 7 4 11.5 L 2.2 22.5 C 2 26 4.4 28 6.8 27.2 C 8.8 26.5 10 23.2 11.6 19.8 L 28.4 19.8 C 30 23.2 31.2 26.5 33.2 27.2 C 35.6 28 38 26 37.8 22.5 L 36 11.5 C 35 7 33 4.2 29 4 Z" fill="#181c26"/>
+        <g clip-path="url(#swm_${idx})">
+          <path d="M 3.6 11 L 11.6 20 L 6 28 L 1 24 Z" fill="${gLeft}"/>
+          <path d="M 36.4 11 L 28.4 20 L 34 28 L 39 24 Z" fill="${gRight}"/>
+        </g>
+        <path d="M 11 4 C 7 4.2 5 7 4 11.5 L 2.2 22.5 C 2 26 4.4 28 6.8 27.2 C 8.8 26.5 10 23.2 11.6 19.8 L 28.4 19.8 C 30 23.2 31.2 26.5 33.2 27.2 C 35.6 28 38 26 37.8 22.5 L 36 11.5 C 35 7 33 4.2 29 4 Z" fill="none" stroke="rgba(216,226,242,0.34)" stroke-width="1.1"/>
+        <circle cx="10.8" cy="10.2" r="2.3" fill="#2a2f3d" stroke="rgba(255,255,255,0.28)" stroke-width="0.7"/>
+        <circle cx="24.5" cy="15.2" r="2.3" fill="#2a2f3d" stroke="rgba(255,255,255,0.28)" stroke-width="0.7"/>
+        <path d="M 14.5 13.4 V 17.2 M 12.6 15.3 H 16.4" stroke="rgba(226,234,248,0.55)" stroke-width="1.2" stroke-linecap="round"/>
+        <circle cx="29.4" cy="8.2" r="1.05" fill="#dfe6f2"/><circle cx="31.7" cy="10.4" r="1.05" fill="#dfe6f2"/><circle cx="29.4" cy="12.6" r="1.05" fill="#dfe6f2"/><circle cx="27.1" cy="10.4" r="1.05" fill="#dfe6f2"/>
+        <rect x="18.2" y="19.1" width="1.2" height="0.9" fill="#32d74b"/>
       </svg></div>`;
     }
 
@@ -8818,7 +9186,7 @@
             </div>
           </div>`;
       } else if (ovActiveTab === 1) {
-        const dev = OV_TESTER_DEVICES[ovTestDevIdx] || OV_TESTER_DEVICES[2];
+        const dev = OV_TESTER_DEVICES[ovTestDevIdx] || OV_TESTER_DEVICES[3];
         const errL = computeOvCircAvgErr(ovTestCircL).toFixed(1);
         const errR = computeOvCircAvgErr(ovTestCircR).toFixed(1);
         const isTune = ovTestSubTab === "tune";
@@ -9041,7 +9409,9 @@
                 ? renderXboxHardwareSVG(476, 1, "xsx_locked")
                 : (ovTestDevIdx === 1
                     ? renderDualSenseHardwareSVG(404, 2, "ds5_locked")
-                    : renderDualShock4HardwareSVG(440, vIdx, "ds4_" + vIdx))}
+                    : (ovTestDevIdx === 2
+                        ? renderDualShock4HardwareSVG(432, 0, "ds4_locked")
+                        : renderSwitchProHardwareSVG(392, vIdx, "swpro_" + vIdx)))}
             </div>
             <div class="lg:col-span-5 lg:border-l ${lineCls} lg:pl-8 flex flex-col justify-between gap-4">
               ${rightPanelHtml}
@@ -9056,13 +9426,14 @@
             </div>
             <div class="max-w-[960px] mx-auto flex flex-wrap items-center justify-between gap-2 px-1">
               <div class="min-w-0">
-                <p class="text-[12.5px] font-semibold tracking-tight whitespace-nowrap">${spec.idx} · ${spec.name} <span class="font-normal muted ml-1 hidden md:inline">${ovTestDevIdx === 0 ? 'Xbox · Locked' : (ovTestDevIdx === 1 ? 'DualSense · Locked' : 'DualShock 4 · V2')}</span></p>
+                <p class="text-[12.5px] font-semibold tracking-tight whitespace-nowrap">${spec.idx} · ${spec.name} <span class="font-normal muted ml-1 hidden xl:inline">${ovTestDevIdx === 0 ? 'Xbox' : (ovTestDevIdx === 1 ? 'DualSense' : (ovTestDevIdx === 2 ? 'DualShock 4' : 'Switch Pro'))}</span></p>
               </div>
               <div class="flex flex-wrap items-center gap-1.5 text-xs font-medium">
                 <div class="glass p-1 rounded-full flex items-center gap-0.5">
-                  <button onclick="setOvTestDev(0)" class="pill-toggle ${ovTestDevIdx === 0 ? "is-on" : "muted"} px-2.5 py-1 rounded-full cursor-pointer">Xbox</button>
-                  <button onclick="setOvTestDev(1)" class="pill-toggle ${ovTestDevIdx === 1 ? "is-on" : "muted"} px-2.5 py-1 rounded-full cursor-pointer">DualSense</button>
-                  <button onclick="setOvTestDev(2)" class="pill-toggle ${ovTestDevIdx === 2 ? "is-on" : "muted"} px-2.5 py-1 rounded-full cursor-pointer">DualShock 4</button>
+                  <button onclick="setOvTestDev(0)" class="pill-toggle ${ovTestDevIdx === 0 ? "is-on" : "muted"} px-2 py-1 rounded-full cursor-pointer">Xbox</button>
+                  <button onclick="setOvTestDev(1)" class="pill-toggle ${ovTestDevIdx === 1 ? "is-on" : "muted"} px-2 py-1 rounded-full cursor-pointer">DualSense</button>
+                  <button onclick="setOvTestDev(2)" class="pill-toggle ${ovTestDevIdx === 2 ? "is-on" : "muted"} px-2 py-1 rounded-full cursor-pointer">DS4</button>
+                  <button onclick="setOvTestDev(3)" class="pill-toggle ${ovTestDevIdx === 3 ? "is-on" : "muted"} px-2 py-1 rounded-full cursor-pointer">Switch Pro</button>
                 </div>
                 <div class="glass p-1 rounded-full flex items-center gap-0.5">
                   <button onclick="setOvTestSubTab('test')" class="pill-toggle ${!isTune ? "is-on" : "muted"} px-2.5 py-1 rounded-full cursor-pointer">Test</button>
