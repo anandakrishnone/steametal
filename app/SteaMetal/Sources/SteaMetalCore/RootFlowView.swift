@@ -826,6 +826,16 @@ public struct RootFlowView: View {
                             model.controllerHub.updateDeadzone(for: id, percent: dz)
                         }
                     },
+                    onUpdateResponseCurve: { curve in
+                        if let id = model.controllerHub.activeDevice?.id {
+                            model.controllerHub.updateResponseCurve(for: id, curve: curve)
+                        }
+                    },
+                    onUpdateVibrationIntensity: { val in
+                        if let id = model.controllerHub.activeDevice?.id {
+                            model.controllerHub.updateVibrationIntensity(for: id, percent: val)
+                        }
+                    },
                     onUpdatePromptStyle: { style in
                         if let id = model.controllerHub.activeDevice?.id {
                             model.controllerHub.updatePromptStyle(for: id, style: style)
@@ -834,6 +844,11 @@ public struct RootFlowView: View {
                     onToggleVibration: {
                         if let id = model.controllerHub.activeDevice?.id {
                             model.controllerHub.toggleVibration(for: id)
+                        }
+                    },
+                    onResetTuneDefaults: {
+                        if let id = model.controllerHub.activeDevice?.id {
+                            model.controllerHub.resetTuningDefaults(for: id)
                         }
                     },
                     onClosePlayabilitySheet: { model.closePlayabilityReport() },
