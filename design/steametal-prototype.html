@@ -6945,9 +6945,8 @@
     ];
 
     const OV_TESTER_VARS = [
-      { id: "tune-steam-navy", idx: "01", name: "Steam Navy", short: "Steam Navy", desc: "Dual Precision on SteaMetal's locked Steam Navy (#162A45) surface with smooth color-morph entry from Test, sky-blue telemetry curves, and pure white tactile pills." },
-      { id: "tune-midnight-slate", idx: "02", name: "Midnight Slate", short: "Midnight Slate", desc: "Dual Precision on a deeper, quieter architectural slate-navy (#111C2D) for a calmer OLED-grade shift from Test while preserving crisp contrast." },
-      { id: "tune-adaptive-neutral", idx: "03", name: "Adaptive Surface", short: "Adaptive Surface", desc: "Dual Precision staying on the same neutral dark/light card surface as Test, using Steam Navy (#162A45) accents so the transition feels quiet and seamless." }
+      { id: "tune-paired-row", idx: "01", name: "Paired Row", short: "Paired Row", desc: "Adaptive Surface with centered vertical hairline between Deadzone and Stick Feel, placing Recenter Sticks then Reset Defaults side by side in matching pills." },
+      { id: "tune-stacked-actions", idx: "02", name: "Stacked Actions", short: "Stacked Actions", desc: "Adaptive Surface with centered vertical hairline between Deadzone and Stick Feel, stacking Recenter Sticks directly above Reset Defaults." }
     ];
 
     const OV_PLAY_VARS = [
@@ -9027,30 +9026,8 @@
       thumb.style.transform = `translateX(${btn.offsetLeft}px)`;
     }
 
-    function getTuneTheme(vIdx) {
-      if (vIdx === 0) {
-        return {
-          bg: "#162a45", border: "rgba(255,255,255,0.12)", text: "#ffffff", onDark: true,
-          sub: "rgba(255,255,255,0.58)", line: "rgba(255,255,255,0.12)", soft: "rgba(255,255,255,0.09)",
-          hover: "rgba(255,255,255,0.15)", accent: "#52a8ff", accentText: "#74b8ff",
-          pillBg: "#ffffff", pillText: "#162a45", segBg: "rgba(255,255,255,0.10)",
-          sliderFill: "#ffffff", sliderTrack: "rgba(255,255,255,0.18)", sliderBorder: "#162a45",
-          switchOnBg: "#ffffff", switchOffBg: "rgba(255,255,255,0.20)", knobOn: "#162a45", knobOff: "rgba(255,255,255,0.85)",
-          outlineBorder: "rgba(255,255,255,0.24)"
-        };
-      }
-      if (vIdx === 1) {
-        return {
-          bg: "#111c2d", border: "rgba(255,255,255,0.11)", text: "#ffffff", onDark: true,
-          sub: "rgba(255,255,255,0.54)", line: "rgba(255,255,255,0.10)", soft: "rgba(255,255,255,0.075)",
-          hover: "rgba(255,255,255,0.14)", accent: "#60a5fa", accentText: "#7cc0ff",
-          pillBg: "#ffffff", pillText: "#111c2d", segBg: "rgba(255,255,255,0.09)",
-          sliderFill: "#ffffff", sliderTrack: "rgba(255,255,255,0.17)", sliderBorder: "#111c2d",
-          switchOnBg: "#ffffff", switchOffBg: "rgba(255,255,255,0.18)", knobOn: "#111c2d", knobOff: "rgba(255,255,255,0.85)",
-          outlineBorder: "rgba(255,255,255,0.22)"
-        };
-      }
-      // 03 · Adaptive Surface (matches locked Test canvas with Steam Navy accents!)
+    function getTuneTheme() {
+      // Locked Adaptive Surface matching Test canvas with SteaMetal blue telemetry & tactile controls
       return isDark ? {
         bg: "#13151b", border: "rgba(255,255,255,0.10)", text: "#f2f4f8", onDark: true,
         sub: "rgba(242,244,248,0.56)", line: "rgba(255,255,255,0.10)", soft: "rgba(255,255,255,0.07)",
@@ -9064,8 +9041,8 @@
         sub: "rgba(18,21,28,0.56)", line: "rgba(18,21,28,0.10)", soft: "rgba(18,21,28,0.055)",
         hover: "rgba(18,21,28,0.10)", accent: "#1c72e2", accentText: "#1c72e2",
         pillBg: "#162a45", pillText: "#ffffff", segBg: "rgba(18,21,28,0.06)",
-        sliderFill: "#162a45", sliderTrack: "rgba(18,21,28,0.14)", sliderBorder: "#ffffff",
-        switchOnBg: "#162a45", switchOffBg: "rgba(18,21,28,0.18)", knobOn: "#ffffff", knobOff: "#ffffff",
+        sliderFill: "#1c72e2", sliderTrack: "rgba(18,21,28,0.14)", sliderBorder: "#ffffff",
+        switchOnBg: "#1c72e2", switchOffBg: "rgba(18,21,28,0.18)", knobOn: "#ffffff", knobOff: "#ffffff",
         outlineBorder: "rgba(18,21,28,0.20)"
       };
     }
@@ -9309,7 +9286,7 @@
         const errL = computeOvCircAvgErr(ovTestCircL).toFixed(1);
         const errR = computeOvCircAvgErr(ovTestCircR).toFixed(1);
         const isTune = ovTestSubTab === "tune";
-        const th = getTuneTheme(vIdx);
+        const th = getTuneTheme();
         const testBg = isDark ? "#13151b" : "#ffffff";
         const testBorder = isDark ? "rgba(255,255,255,0.10)" : "rgba(18,21,28,0.10)";
         const testText = isDark ? "#f2f4f8" : "#12151c";
@@ -9430,9 +9407,10 @@
                   <!-- PANE 2: ANIMATED DUAL PRECISION TUNE VIEW -->
                   <div id="ovPaneTune" class="tune-pane lg:absolute lg:inset-0 grid grid-cols-1 lg:grid-cols-12 gap-8 pt-6 pb-2 items-center">
                     <div id="ovTuneLeftCol" class="lg:col-span-6 h-full flex flex-col justify-center gap-6 lg:border-r tune-hairline lg:pr-8">
-                      <div class="grid grid-cols-2 gap-4">
+                      <div class="relative grid grid-cols-2 gap-8">
+                        <span id="ovInstDivider" class="pointer-events-none absolute left-1/2 top-0.5 bottom-0.5 w-px -translate-x-1/2 transition-colors duration-300"></span>
                         <div class="flex flex-col items-center gap-2">
-                          <div class="w-full flex items-baseline justify-between px-1">
+                          <div class="w-full flex items-baseline justify-between px-0.5">
                             <span class="text-[12px] font-semibold">Deadzone</span>
                             <span id="ovDzVal" class="text-[14px] font-semibold tabular-nums transition-colors duration-300"></span>
                           </div>
@@ -9450,7 +9428,7 @@
                           </svg>
                         </div>
                         <div class="flex flex-col items-center gap-2">
-                          <div class="w-full flex items-baseline justify-between px-1">
+                          <div class="w-full flex items-baseline justify-between px-0.5">
                             <span class="text-[12px] font-semibold">Stick Feel</span>
                             <span id="ovCurveVal" class="text-[12px] font-semibold transition-colors duration-300"></span>
                           </div>
@@ -9512,9 +9490,9 @@
                         </div>
                       </div>
 
-                      <div class="pt-4 flex items-center justify-between gap-3">
-                        <button onclick="resetOvTuneDefaults()" class="text-[11.5px] font-medium ov-sub hover:opacity-100 cursor-pointer transition-opacity">Reset Defaults</button>
-                        <button id="ovRecenterBtn" onclick="resetOvCircularity()" class="tactile px-4 py-1.5 rounded-full border text-[11.5px] font-semibold cursor-pointer">Recenter Sticks</button>
+                      <div id="ovTuneActions" class="pt-3.5 grid gap-2 transition-all duration-300">
+                        <button id="ovRecenterBtn" onclick="resetOvCircularity()" class="tactile w-full px-4 py-2 rounded-[14px] border text-[12px] font-semibold cursor-pointer">Recenter Sticks</button>
+                        <button id="ovResetBtn" onclick="resetOvTuneDefaults()" class="tactile w-full px-4 py-2 rounded-[14px] text-[12px] font-medium cursor-pointer">Reset Defaults</button>
                       </div>
                     </div>
                   </div>
@@ -9537,6 +9515,8 @@
         // Sync hairlines & subtle text tints smoothly
         cardEl.querySelectorAll(".tune-hairline").forEach(el => { el.style.borderColor = hdrLine; });
         cardEl.querySelectorAll(".ov-sub").forEach(el => { el.style.color = th.sub; });
+        const instDiv = document.getElementById("ovInstDivider");
+        if (instDiv) instDiv.style.backgroundColor = th.line;
 
         // Sync header identity
         const hdrLeft = document.getElementById("ovHdrLeft");
@@ -9707,9 +9687,21 @@
           b.style.fontWeight = on ? "600" : "500";
         });
 
+        const actionsWrap = document.getElementById("ovTuneActions");
         const recBtn = document.getElementById("ovRecenterBtn");
+        const rstBtn = document.getElementById("ovResetBtn");
+        if (actionsWrap) {
+          actionsWrap.className = vIdx === 1
+            ? "pt-3 grid grid-cols-1 gap-1.5 transition-all duration-300"
+            : "pt-3.5 grid grid-cols-2 gap-2 transition-all duration-300";
+        }
         recBtn.style.borderColor = th.outlineBorder;
+        recBtn.style.backgroundColor = "transparent";
         recBtn.style.color = th.text;
+        recBtn.style.padding = vIdx === 1 ? "7px 16px" : "8px 16px";
+        rstBtn.style.backgroundColor = th.soft;
+        rstBtn.style.color = th.sub;
+        rstBtn.style.padding = vIdx === 1 ? "7px 16px" : "8px 16px";
 
         // Position all 3 spring-sliding segmented thumbs after layout flush
         requestAnimationFrame(() => {
