@@ -46,8 +46,12 @@ public struct HomeStageView: View {
     public var onResetCircularity: (() -> Void)?
     public var onTestRumble: ((Bool, Bool) -> Void)?
     public var onUpdateDeadzone: ((Int) -> Void)?
+    public var onUpdateResponseCurve: ((StickResponseCurve) -> Void)?
+    public var onUpdateVibrationIntensity: ((Int) -> Void)?
     public var onUpdatePromptStyle: ((ControllerPromptStyle) -> Void)?
     public var onToggleVibration: (() -> Void)?
+    public var onResetTuneDefaults: (() -> Void)?
+    public var initialTesterTab: ControllerTesterSubTab
     public var onClosePlayabilitySheet: (() -> Void)?
     public var onCheckUpdatesNow: (() -> Void)?
     public var onToggleAutoUpdate: (() -> Void)?
@@ -95,8 +99,12 @@ public struct HomeStageView: View {
         onResetCircularity: (() -> Void)? = nil,
         onTestRumble: ((Bool, Bool) -> Void)? = nil,
         onUpdateDeadzone: ((Int) -> Void)? = nil,
+        onUpdateResponseCurve: ((StickResponseCurve) -> Void)? = nil,
+        onUpdateVibrationIntensity: ((Int) -> Void)? = nil,
         onUpdatePromptStyle: ((ControllerPromptStyle) -> Void)? = nil,
         onToggleVibration: (() -> Void)? = nil,
+        onResetTuneDefaults: (() -> Void)? = nil,
+        initialTesterTab: ControllerTesterSubTab = .test,
         onClosePlayabilitySheet: (() -> Void)? = nil,
         onCheckUpdatesNow: (() -> Void)? = nil,
         onToggleAutoUpdate: (() -> Void)? = nil,
@@ -138,8 +146,12 @@ public struct HomeStageView: View {
         self.onResetCircularity = onResetCircularity
         self.onTestRumble = onTestRumble
         self.onUpdateDeadzone = onUpdateDeadzone
+        self.onUpdateResponseCurve = onUpdateResponseCurve
+        self.onUpdateVibrationIntensity = onUpdateVibrationIntensity
         self.onUpdatePromptStyle = onUpdatePromptStyle
         self.onToggleVibration = onToggleVibration
+        self.onResetTuneDefaults = onResetTuneDefaults
+        self.initialTesterTab = initialTesterTab
         self.onClosePlayabilitySheet = onClosePlayabilitySheet
         self.onCheckUpdatesNow = onCheckUpdatesNow
         self.onToggleAutoUpdate = onToggleAutoUpdate
@@ -302,12 +314,16 @@ public struct HomeStageView: View {
                     ControllerTesterWindowView(
                         device: testerDevice,
                         diagnostics: gamepadDiagnostics,
+                        initialTab: initialTesterTab,
                         onClose: { onCloseControllerTester?() },
                         onResetCircularity: { onResetCircularity?() },
                         onTestRumble: { l, r in onTestRumble?(l, r) },
                         onUpdateDeadzone: { dz in onUpdateDeadzone?(dz) },
+                        onUpdateResponseCurve: { curve in onUpdateResponseCurve?(curve) },
+                        onUpdateVibrationIntensity: { val in onUpdateVibrationIntensity?(val) },
                         onUpdatePromptStyle: { style in onUpdatePromptStyle?(style) },
-                        onToggleVibration: { onToggleVibration?() }
+                        onToggleVibration: { onToggleVibration?() },
+                        onResetTuneDefaults: { onResetTuneDefaults?() }
                     )
                     .transition(.opacity.combined(with: .scale(scale: 0.97)))
                     .zIndex(70)
