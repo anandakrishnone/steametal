@@ -6947,9 +6947,9 @@
     ];
 
     const OV_PLAY_VARS = [
-      { id: "typographic-kicker", idx: "01", name: "Editorial Kicker", short: "Editorial Kicker", desc: "Locks Editorial Split + 270-degree Open Gauge and removes the muddy badge box entirely, using a crisp uppercase verdict kicker directly above the headline." },
-      { id: "accent-bar", idx: "02", name: "Accent Hairline", short: "Accent Hairline", desc: "Locks Editorial Split + 270-degree Open Gauge with a razor-sharp 2.5px solid verdict bar flush along the left edge of the headline and summary." },
-      { id: "crisp-outline", idx: "03", name: "Outline Glyph Tag", short: "Outline Tag", desc: "Locks Editorial Split + 270-degree Open Gauge with a clean transparent 1px hairline tag and micro-vector icon instead of a muddy filled pill." }
+      { id: "tick-dial", idx: "01", name: "Tick Dial", short: "Tick Dial", desc: "Smooth 270-degree verdict arc paired with 19 delicate inner instrument ticks that illuminate across the swept range, placing the verdict directly below the gauge." },
+      { id: "dual-rail", idx: "02", name: "Dual Rail Arc", short: "Dual Rail", desc: "Machined 6.5px verdict arc framed by a concentric 1px inner hairline rail and a crisp live tip marker at the sweep edge, with verdict centered directly below." },
+      { id: "segmented-arc", idx: "03", name: "Segmented Gauge", short: "Segmented", desc: "24 precision-cut radial micro-bars arranged in a 270-degree instrument arc that light cleanly in verdict color up to the predicted headroom." }
     ];
 
     const OV_PERF_VARS = [
@@ -7109,7 +7109,7 @@
           antiCheatOk: true,
           antiCheatText: "Compatible",
           installable: true,
-          ctaLabel: "Install with Preset",
+          ctaLabel: "Install",
           headline: fps >= 100 ? `Silky ${fps} FPS at ${res}` : `Smooth ${fps} FPS out of the box`,
           summary: `Comfortable headroom on ${mac.name} with zero manual graphics tuning required.`,
           tips: [
@@ -7142,7 +7142,7 @@
           antiCheatOk: true,
           antiCheatText: "Compatible",
           installable: true,
-          ctaLabel: "Install with Preset",
+          ctaLabel: "Install",
           headline: `Steady ${fps} FPS with MetalFX`,
           summary: `Plays cleanly on ${mac.name} once SteaMetal enables MetalFX ${mfx} scaling.`,
           tips: [
@@ -7172,7 +7172,7 @@
         antiCheatOk: true,
         antiCheatText: "Compatible",
         installable: true,
-        ctaLabel: "Install with Preset",
+        ctaLabel: "Install",
         headline: memTight ? "Tight unified memory fit" : `Playable around ${fps} FPS at ${res}`,
         summary: memTight
           ? `${g.title} wants ${g.mem.toFixed(1)} GB while your ${mac.name} leaves ${pool.toFixed(1)} GB for games.`
@@ -7240,62 +7240,150 @@
       return `<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="${col}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 8.4L6.4 11.6L12.8 4.8"/></svg>`;
     }
 
+    function renderOvPlayGaugeSVG(varIdx, r, accent, barTrack) {
+      const fillFrac = r.score === 0 ? 1.0 : Math.max(0.10, r.score / 100);
+      const cx = 66, cy = 62, rad = 50;
+      const circ = +(2 * Math.PI * rad).toFixed(2); // 314.16
+      const arcLen = +(circ * 0.75).toFixed(2);     // 235.62
+      const arcOff = +(arcLen * (1 - fillFrac)).toFixed(2);
+      const endDeg = +(135 + 270 * fillFrac).toFixed(2);
+
+      if (varIdx === 0) {
+        // 01 · Tick Dial: Smooth 270-degree outer verdict arc + 19 delicate inner radial instrument ticks
+        const ticks = [];
+        const n = 18;
+        for (let i = 0; i <= n; i++) {
+          const frac = i / n;
+          const deg = 135 + frac * 270;
+          const radA = (deg * Math.PI) / 180;
+          const r1 = i % 6 === 0 ? 37.5 : 39.2;
+          const r2 = 43.0;
+          const x1 = +(cx + r1 * Math.cos(radA)).toFixed(2);
+          const y1 = +(cy + r1 * Math.sin(radA)).toFixed(2);
+          const x2 = +(cx + r2 * Math.cos(radA)).toFixed(2);
+          const y2 = +(cy + r2 * Math.sin(radA)).toFixed(2);
+          const lit = frac <= fillFrac + 0.001;
+          const col = lit ? accent : barTrack;
+          const op = lit ? (r.score === 0 ? 0.65 : (i % 6 === 0 ? 0.85 : 0.56)) : 1;
+          ticks.push(`<line data-tick-frac="${frac.toFixed(4)}" data-major="${i % 6 === 0 ? 1 : 0}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-opacity="${op}" stroke-width="${i % 6 === 0 ? "1.6" : "1.2"}" stroke-linecap="round" style="transition:stroke 300ms ease,stroke-opacity 300ms ease"/>`);
+        }
+        return `
+          <div class="relative w-[134px] h-[112px] flex items-center justify-center">
+            <svg width="134" height="114" viewBox="0 0 132 114" fill="none">
+              <circle cx="${cx}" cy="${cy}" r="${rad}" stroke="${barTrack}" stroke-width="5.2" stroke-linecap="round" stroke-dasharray="${arcLen} ${circ}" transform="rotate(135 ${cx} ${cy})"/>
+              <circle id="ovPlayRingArc" cx="${cx}" cy="${cy}" r="${rad}" stroke="${accent}" stroke-opacity="${r.score === 0 ? "0.82" : "1"}" stroke-width="5.2" stroke-linecap="round" stroke-dasharray="${arcLen} ${circ}" stroke-dashoffset="${arcOff}" data-arclen="${arcLen}" transform="rotate(135 ${cx} ${cy})" style="transition:stroke-dashoffset 460ms cubic-bezier(.22,1,.36,1),stroke 320ms ease,stroke-opacity 260ms ease"/>
+              ${ticks.join("")}
+            </svg>
+            <div class="absolute inset-0 flex flex-col items-center justify-center pt-2">
+              <span id="ovPlayFps" class="text-[36px] font-semibold tracking-[-0.045em] leading-none tabular-nums">${r.fps ? r.fps : "0"}</span>
+              <span id="ovPlayFpsUnit" class="text-[10px] font-semibold tracking-[0.08em] uppercase muted mt-1">${r.fps ? "FPS" : "Blocked"}</span>
+            </div>
+          </div>`;
+      }
+
+      if (varIdx === 1) {
+        // 02 · Dual Rail Arc: Machined 6.5px verdict arc + concentric 1px inner hairline bezel + live tip marker
+        const innerR = 41.5;
+        const innerCirc = +(2 * Math.PI * innerR).toFixed(2);
+        const innerArc = +(innerCirc * 0.75).toFixed(2);
+        return `
+          <div class="relative w-[134px] h-[112px] flex items-center justify-center">
+            <svg width="134" height="114" viewBox="0 0 132 114" fill="none">
+              <circle cx="${cx}" cy="${cy}" r="${innerR}" stroke="${barTrack}" stroke-width="1.15" stroke-linecap="round" stroke-dasharray="${innerArc} ${innerCirc}" transform="rotate(135 ${cx} ${cy})"/>
+              <circle cx="${cx}" cy="${cy}" r="${rad}" stroke="${barTrack}" stroke-width="6.4" stroke-linecap="round" stroke-dasharray="${arcLen} ${circ}" transform="rotate(135 ${cx} ${cy})"/>
+              <circle id="ovPlayRingArc" cx="${cx}" cy="${cy}" r="${rad}" stroke="${accent}" stroke-opacity="${r.score === 0 ? "0.82" : "1"}" stroke-width="6.4" stroke-linecap="round" stroke-dasharray="${arcLen} ${circ}" stroke-dashoffset="${arcOff}" data-arclen="${arcLen}" transform="rotate(135 ${cx} ${cy})" style="transition:stroke-dashoffset 460ms cubic-bezier(.22,1,.36,1),stroke 320ms ease,stroke-opacity 260ms ease"/>
+              <g id="ovPlayTipGroup" style="transform:rotate(${endDeg}deg);transform-origin:${cx}px ${cy}px;opacity:${r.score === 0 ? "0" : "1"};transition:transform 460ms cubic-bezier(.22,1,.36,1),opacity 240ms ease">
+                <circle id="ovPlayTipDot" cx="${cx + rad}" cy="${cy}" r="3.4" fill="#ffffff" stroke="${accent}" stroke-width="2" style="transition:stroke 320ms ease"/>
+              </g>
+            </svg>
+            <div class="absolute inset-0 flex flex-col items-center justify-center pt-2">
+              <span id="ovPlayFps" class="text-[36px] font-semibold tracking-[-0.045em] leading-none tabular-nums">${r.fps ? r.fps : "0"}</span>
+              <span id="ovPlayFpsUnit" class="text-[10px] font-semibold tracking-[0.08em] uppercase muted mt-1">${r.fps ? "FPS" : "Blocked"}</span>
+            </div>
+          </div>`;
+      }
+
+      // 03 · Segmented Gauge: 28 precision-cut radial micro-bars arranged in a 270-degree instrument arc
+      const segs = [];
+      const count = 27;
+      for (let i = 0; i <= count; i++) {
+        const frac = i / count;
+        const deg = 135 + frac * 270;
+        const radA = (deg * Math.PI) / 180;
+        const r1 = 42.5, r2 = 52.5;
+        const x1 = +(cx + r1 * Math.cos(radA)).toFixed(2);
+        const y1 = +(cy + r1 * Math.sin(radA)).toFixed(2);
+        const x2 = +(cx + r2 * Math.cos(radA)).toFixed(2);
+        const y2 = +(cy + r2 * Math.sin(radA)).toFixed(2);
+        const lit = frac <= fillFrac + 0.001;
+        const col = lit ? accent : barTrack;
+        const op = lit ? (r.score === 0 ? 0.78 : 1) : 1;
+        segs.push(`<line data-seg-frac="${frac.toFixed(4)}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-opacity="${op}" stroke-width="2.9" stroke-linecap="round" style="transition:stroke 280ms ease,stroke-opacity 280ms ease"/>`);
+      }
+      return `
+        <div class="relative w-[134px] h-[112px] flex items-center justify-center">
+          <svg width="134" height="114" viewBox="0 0 132 114" fill="none">
+            ${segs.join("")}
+          </svg>
+          <div class="absolute inset-0 flex flex-col items-center justify-center pt-2">
+            <span id="ovPlayFps" class="text-[36px] font-semibold tracking-[-0.045em] leading-none tabular-nums">${r.fps ? r.fps : "0"}</span>
+            <span id="ovPlayFpsUnit" class="text-[10px] font-semibold tracking-[0.08em] uppercase muted mt-1">${r.fps ? "FPS" : "Blocked"}</span>
+          </div>
+        </div>`;
+    }
+
     function renderOvPlayMiniThumb(idx) {
       if (idx === 0) {
-        // 01 Editorial Kicker: Open Gauge + pure typographic kicker below artwork
+        // 01 Tick Dial: 270 arc + inner radial ticks
         return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="46" height="30" viewBox="0 0 46 30" fill="none">
           <rect x="4" y="3" width="38" height="24" rx="5" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.2"/>
-          <rect x="7" y="7" width="13.5" height="8" rx="2" fill="currentColor" fill-opacity="0.18"/>
-          <line x1="7" y1="18" x2="14" y2="18" stroke="#34d399" stroke-width="1.5" stroke-linecap="round"/>
-          <line x1="7" y1="21.5" x2="18.5" y2="21.5" stroke="currentColor" stroke-opacity="0.36" stroke-width="1.4" stroke-linecap="round"/>
+          <rect x="7" y="7" width="13.5" height="9" rx="2" fill="currentColor" fill-opacity="0.18"/>
+          <line x1="7" y1="20" x2="18.5" y2="20" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.3" stroke-linecap="round"/>
           <line x1="23" y1="6.5" x2="23" y2="23.5" stroke="currentColor" stroke-opacity="0.18" stroke-width="1"/>
-          <circle cx="32" cy="12" r="4.5" stroke="currentColor" stroke-opacity="0.16" stroke-width="1.5" stroke-dasharray="21.2 28.3" stroke-linecap="round" transform="rotate(135 32 12)"/>
-          <circle cx="32" cy="12" r="4.5" stroke="#34d399" stroke-width="1.6" stroke-dasharray="17 28.3" stroke-linecap="round" transform="rotate(135 32 12)"/>
-          <line x1="26" y1="19.5" x2="38.5" y2="19.5" stroke="currentColor" stroke-opacity="0.24" stroke-width="1"/>
-          <line x1="26" y1="22.5" x2="38.5" y2="22.5" stroke="currentColor" stroke-opacity="0.24" stroke-width="1"/>
+          <circle cx="32" cy="11.5" r="4.8" stroke="currentColor" stroke-opacity="0.16" stroke-width="1.3" stroke-dasharray="22.6 30.2" stroke-linecap="round" transform="rotate(135 32 11.5)"/>
+          <circle cx="32" cy="11.5" r="4.8" stroke="#34d399" stroke-width="1.4" stroke-dasharray="18.5 30.2" stroke-linecap="round" transform="rotate(135 32 11.5)"/>
+          <circle cx="32" cy="11.5" r="2.8" stroke="#34d399" stroke-opacity="0.6" stroke-width="1" stroke-dasharray="1 2.2"/>
+          <line x1="28.5" y1="18.2" x2="35.5" y2="18.2" stroke="#34d399" stroke-width="1.3" stroke-linecap="round"/>
+          <line x1="26" y1="22.2" x2="38.5" y2="22.2" stroke="currentColor" stroke-opacity="0.22" stroke-width="1"/>
         </svg></div>`;
       }
       if (idx === 1) {
-        // 02 Accent Hairline: Open Gauge + vertical solid verdict bar left of headline
+        // 02 Dual Rail Arc: outer thick arc + inner hairline rail + live bead
         return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="46" height="30" viewBox="0 0 46 30" fill="none">
           <rect x="4" y="3" width="38" height="24" rx="5" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.2"/>
-          <rect x="7" y="7" width="13.5" height="8" rx="2" fill="currentColor" fill-opacity="0.18"/>
-          <line x1="7.5" y1="17.2" x2="7.5" y2="23.2" stroke="#34d399" stroke-width="1.8" stroke-linecap="round"/>
-          <line x1="10.5" y1="18.8" x2="18.5" y2="18.8" stroke="currentColor" stroke-opacity="0.40" stroke-width="1.3" stroke-linecap="round"/>
-          <line x1="10.5" y1="22" x2="16.5" y2="22" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.1" stroke-linecap="round"/>
+          <rect x="7" y="7" width="13.5" height="9" rx="2" fill="currentColor" fill-opacity="0.18"/>
+          <line x1="7" y1="20" x2="18.5" y2="20" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.3" stroke-linecap="round"/>
           <line x1="23" y1="6.5" x2="23" y2="23.5" stroke="currentColor" stroke-opacity="0.18" stroke-width="1"/>
-          <circle cx="32" cy="12" r="4.5" stroke="currentColor" stroke-opacity="0.16" stroke-width="1.5" stroke-dasharray="21.2 28.3" stroke-linecap="round" transform="rotate(135 32 12)"/>
-          <circle cx="32" cy="12" r="4.5" stroke="#34d399" stroke-width="1.6" stroke-dasharray="17 28.3" stroke-linecap="round" transform="rotate(135 32 12)"/>
-          <line x1="26" y1="19.5" x2="38.5" y2="19.5" stroke="currentColor" stroke-opacity="0.24" stroke-width="1"/>
-          <line x1="26" y1="22.5" x2="38.5" y2="22.5" stroke="currentColor" stroke-opacity="0.24" stroke-width="1"/>
+          <circle cx="32" cy="11.5" r="3.1" stroke="currentColor" stroke-opacity="0.24" stroke-width="0.7" stroke-dasharray="14.6 19.5" stroke-linecap="round" transform="rotate(135 32 11.5)"/>
+          <circle cx="32" cy="11.5" r="4.9" stroke="currentColor" stroke-opacity="0.16" stroke-width="1.7" stroke-dasharray="23.1 30.8" stroke-linecap="round" transform="rotate(135 32 11.5)"/>
+          <circle cx="32" cy="11.5" r="4.9" stroke="#34d399" stroke-width="1.8" stroke-dasharray="19 30.8" stroke-linecap="round" transform="rotate(135 32 11.5)"/>
+          <circle cx="36.2" cy="13.7" r="1.2" fill="#ffffff" stroke="#34d399" stroke-width="0.8"/>
+          <line x1="28.5" y1="18.2" x2="35.5" y2="18.2" stroke="#34d399" stroke-width="1.3" stroke-linecap="round"/>
+          <line x1="26" y1="22.2" x2="38.5" y2="22.2" stroke="currentColor" stroke-opacity="0.22" stroke-width="1"/>
         </svg></div>`;
       }
-      // 03 Outline Glyph Tag: Open Gauge + crisp bordered hairline tag with icon
+      // 03 Segmented Gauge: discrete radial micro-bars
       return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="46" height="30" viewBox="0 0 46 30" fill="none">
         <rect x="4" y="3" width="38" height="24" rx="5" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.2"/>
-        <rect x="7" y="7" width="13.5" height="8" rx="2" fill="currentColor" fill-opacity="0.18"/>
-        <rect x="7" y="17.2" width="10.5" height="3.8" rx="1.9" stroke="#34d399" stroke-width="1"/>
-        <line x1="7" y1="23" x2="18.5" y2="23" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.2" stroke-linecap="round"/>
+        <rect x="7" y="7" width="13.5" height="9" rx="2" fill="currentColor" fill-opacity="0.18"/>
+        <line x1="7" y1="20" x2="18.5" y2="20" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.3" stroke-linecap="round"/>
         <line x1="23" y1="6.5" x2="23" y2="23.5" stroke="currentColor" stroke-opacity="0.18" stroke-width="1"/>
-        <circle cx="32" cy="12" r="4.5" stroke="currentColor" stroke-opacity="0.16" stroke-width="1.5" stroke-dasharray="21.2 28.3" stroke-linecap="round" transform="rotate(135 32 12)"/>
-        <circle cx="32" cy="12" r="4.5" stroke="#34d399" stroke-width="1.6" stroke-dasharray="17 28.3" stroke-linecap="round" transform="rotate(135 32 12)"/>
-        <line x1="26" y1="19.5" x2="38.5" y2="19.5" stroke="currentColor" stroke-opacity="0.24" stroke-width="1"/>
-        <line x1="26" y1="22.5" x2="38.5" y2="22.5" stroke="currentColor" stroke-opacity="0.24" stroke-width="1"/>
+        <circle cx="32" cy="11.5" r="4.7" stroke="#34d399" stroke-width="2.2" stroke-dasharray="1.3 1.4" transform="rotate(135 32 11.5)"/>
+        <line x1="28.5" y1="18.2" x2="35.5" y2="18.2" stroke="#34d399" stroke-width="1.3" stroke-linecap="round"/>
+        <line x1="26" y1="22.2" x2="38.5" y2="22.2" stroke="currentColor" stroke-opacity="0.22" stroke-width="1"/>
       </svg></div>`;
     }
 
     function nudgeMacSpecNext() {
       const note = document.getElementById("ovPlayFooterNote");
       if (!note) return;
-      const orig = note.getAttribute("data-orig") || note.textContent;
-      note.setAttribute("data-orig", orig);
       note.textContent = "Designing Mac Spec Tester next once Expected is locked";
-      note.style.color = "#1c72e2";
+      note.style.opacity = "1";
       clearTimeout(window.__playNoteTimer);
       window.__playNoteTimer = setTimeout(() => {
         if (note) {
-          note.textContent = orig;
-          note.style.color = "";
+          note.style.opacity = "0";
+          setTimeout(() => { if (note && note.style.opacity === "0") note.textContent = ""; }, 220);
         }
       }, 2400);
     }
@@ -7307,7 +7395,8 @@
       const g = OV_PLAY_GAMES[ovPlayGame] || OV_PLAY_GAMES[0];
       const r = evalOvPlayability(ovMacTier, ovPlayGame);
       const accent = isDark ? r.color : (r.lightColor || r.color);
-      const fillFrac = r.score === 0 ? 1.0 : Math.max(0.12, r.score / 100);
+      const barTrack = isDark ? "rgba(255,255,255,0.10)" : "rgba(18,21,28,0.09)";
+      const fillFrac = r.score === 0 ? 1.0 : Math.max(0.10, r.score / 100);
 
       // Update Mac & Game selector pills smoothly
       document.querySelectorAll("[data-ov-mac]").forEach(btn => {
@@ -7327,13 +7416,6 @@
 
       setTxt("ovPlayTitle", g.title);
       setTxt("ovPlayMac", `${mac.name} · ${mac.ram} GB Unified`);
-      const footNote = document.getElementById("ovPlayFooterNote");
-      if (footNote) {
-        const msg = `Checked for ${mac.name} · ${mac.ram} GB`;
-        footNote.textContent = msg;
-        footNote.setAttribute("data-orig", msg);
-        footNote.style.color = "";
-      }
       setTxt("ovPlayHeadline", r.headline);
       setTxt("ovPlaySummary", r.summary);
       setTxt("ovPlayFps", r.fps ? String(r.fps) : "0");
@@ -7344,32 +7426,42 @@
 
       const badge = document.getElementById("ovPlayVerdict");
       if (badge) {
-        const style = badge.getAttribute("data-vstyle") || "kicker";
-        if (style === "kicker") {
-          badge.textContent = r.verdict;
-          badge.style.color = accent;
-        } else if (style === "bar") {
-          badge.style.borderLeftColor = accent;
-          const lbl = document.getElementById("ovPlayVerdictLbl");
-          if (lbl) { lbl.textContent = r.verdict; lbl.style.color = accent; }
-        } else {
-          badge.style.color = accent;
-          badge.style.borderColor = `${accent}66`;
-          const iconEl = document.getElementById("ovPlayVerdictIcon");
-          if (iconEl) iconEl.innerHTML = ovVerdictGlyphSVG(r.verdictKey, accent);
-          const lbl = document.getElementById("ovPlayVerdictLbl");
-          if (lbl) lbl.textContent = r.verdict;
-        }
+        badge.textContent = r.verdict;
+        badge.style.color = accent;
       }
 
       const ringEl = document.getElementById("ovPlayRingArc");
       if (ringEl) {
-        const arcLen = parseFloat(ringEl.getAttribute("data-arclen") || "249.76");
+        const arcLen = parseFloat(ringEl.getAttribute("data-arclen") || "235.62");
         const off = +(arcLen * (1 - fillFrac)).toFixed(2);
         ringEl.style.strokeDashoffset = String(off);
         ringEl.style.stroke = accent;
         ringEl.style.strokeOpacity = r.score === 0 ? "0.82" : "1";
       }
+
+      const tipG = document.getElementById("ovPlayTipGroup");
+      if (tipG) {
+        const endDeg = +(135 + 270 * fillFrac).toFixed(2);
+        tipG.style.transform = `rotate(${endDeg}deg)`;
+        tipG.style.opacity = r.score === 0 ? "0" : "1";
+      }
+      const tipDot = document.getElementById("ovPlayTipDot");
+      if (tipDot) tipDot.style.stroke = accent;
+
+      shell.querySelectorAll("[data-tick-frac]").forEach(el => {
+        const frac = parseFloat(el.getAttribute("data-tick-frac") || "0");
+        const major = el.getAttribute("data-major") === "1";
+        const lit = frac <= fillFrac + 0.001;
+        el.style.stroke = lit ? accent : barTrack;
+        el.style.strokeOpacity = lit ? (r.score === 0 ? "0.65" : (major ? "0.85" : "0.56")) : "1";
+      });
+
+      shell.querySelectorAll("[data-seg-frac]").forEach(el => {
+        const frac = parseFloat(el.getAttribute("data-seg-frac") || "0");
+        const lit = frac <= fillFrac + 0.001;
+        el.style.stroke = lit ? accent : barTrack;
+        el.style.strokeOpacity = lit ? (r.score === 0 ? "0.78" : "1") : "1";
+      });
 
       const cta = document.getElementById("ovPlayCta");
       if (cta) {
@@ -10253,53 +10345,7 @@
         const pillActiveBorder = isDark ? "rgba(255,255,255,0.12)" : "rgba(18,21,28,0.10)";
         const bareClose = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 6L18 18M18 6L6 18"/></svg>`;
         const accent = isDark ? r.color : (r.lightColor || r.color);
-        const fillFrac = r.score === 0 ? 1.0 : Math.max(0.12, r.score / 100);
-        const ringCirc = +(2 * Math.PI * 53).toFixed(2); // 333.01
-        const arcLen = +(ringCirc * 0.75).toFixed(2); // 249.76
-        const arcOff = +(arcLen * (1 - fillFrac)).toFixed(2);
-
-        // Locked 270-degree Open Gauge Arc in verdict base color
-        const ringDialHTML = `
-          <div class="relative w-[134px] h-[134px] flex items-center justify-center">
-            <svg width="134" height="134" viewBox="0 0 132 132" fill="none">
-              <circle cx="66" cy="66" r="53" stroke="${barTrack}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${arcLen} ${ringCirc}" transform="rotate(135 66 66)"/>
-              <circle id="ovPlayRingArc" cx="66" cy="66" r="53" stroke="${accent}" stroke-opacity="${r.score === 0 ? "0.82" : "1"}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${arcLen} ${ringCirc}" stroke-dashoffset="${arcOff}" data-arclen="${arcLen}" transform="rotate(135 66 66)" style="transition:stroke-dashoffset 460ms cubic-bezier(.22,1,.36,1),stroke 320ms ease,stroke-opacity 260ms ease"/>
-            </svg>
-            <div class="absolute inset-0 flex flex-col items-center justify-center -mt-1">
-              <span id="ovPlayFps" class="text-[40px] font-semibold tracking-[-0.045em] leading-none tabular-nums">${r.fps ? r.fps : "0"}</span>
-            </div>
-            <span id="ovPlayFpsUnit" class="absolute bottom-[10px] text-[11px] font-semibold tracking-[0.06em] uppercase muted">${r.fps ? "FPS" : "Blocked"}</span>
-          </div>`;
-
-        let verdictBlockHTML = "";
-        if (vIdx === 0) {
-          // 01 · Editorial Kicker: Pure tracked uppercase verdict kicker (zero badge box)
-          verdictBlockHTML = `
-            <div class="space-y-1">
-              <p id="ovPlayVerdict" data-vstyle="kicker" class="text-[11px] font-semibold uppercase tracking-[0.12em]" style="color:${accent};transition:color 300ms ease">${r.verdict}</p>
-              <p id="ovPlayHeadline" class="text-[16.5px] font-semibold tracking-[-0.025em] leading-snug">${r.headline}</p>
-              <p id="ovPlaySummary" class="text-[12px] muted leading-snug line-clamp-2">${r.summary}</p>
-            </div>`;
-        } else if (vIdx === 1) {
-          // 02 · Accent Hairline: Crisp 2.5px vertical accent rule flush left
-          verdictBlockHTML = `
-            <div id="ovPlayVerdict" data-vstyle="bar" class="pl-3.5 space-y-1" style="border-left:2.5px solid ${accent};transition:border-color 300ms ease">
-              <p id="ovPlayVerdictLbl" class="text-[11.5px] font-semibold tracking-[-0.01em]" style="color:${accent};transition:color 300ms ease">${r.verdict}</p>
-              <p id="ovPlayHeadline" class="text-[16px] font-semibold tracking-[-0.025em] leading-snug">${r.headline}</p>
-              <p id="ovPlaySummary" class="text-[12px] muted leading-snug line-clamp-2">${r.summary}</p>
-            </div>`;
-        } else {
-          // 03 · Outline Glyph Tag: Transparent 1px bordered hairline tag + micro-vector stroke icon
-          verdictBlockHTML = `
-            <div class="space-y-1.5">
-              <span id="ovPlayVerdict" data-vstyle="outline" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold" style="color:${accent};border:1px solid ${accent}66;transition:color 300ms ease,border-color 300ms ease">
-                <span id="ovPlayVerdictIcon" class="inline-flex items-center">${ovVerdictGlyphSVG(r.verdictKey, accent)}</span>
-                <span id="ovPlayVerdictLbl">${r.verdict}</span>
-              </span>
-              <p id="ovPlayHeadline" class="text-[16.5px] font-semibold tracking-[-0.025em] leading-snug">${r.headline}</p>
-              <p id="ovPlaySummary" class="text-[12px] muted leading-snug line-clamp-2">${r.summary}</p>
-            </div>`;
-        }
+        const ringDialHTML = renderOvPlayGaugeSVG(vIdx, r, accent, barTrack);
 
         const playCardHTML = `
           <div id="ovPlayShell" class="w-full max-w-[680px] h-[446px] mx-auto rounded-[28px] overflow-hidden flex flex-col" style="background:${surfBg};border:1px solid ${surfBorder};color:${surfInk};transition:background-color 320ms ease,border-color 320ms ease">
@@ -10318,16 +10364,20 @@
             </div>
 
             <div class="flex-1 grid grid-cols-1 md:grid-cols-12 min-h-0">
-              <div class="md:col-span-6 px-6 py-5 flex flex-col justify-between gap-3.5" style="border-right:1px solid ${surfLine}">
+              <div class="md:col-span-6 px-6 py-5 flex flex-col justify-between gap-4" style="border-right:1px solid ${surfLine}">
                 <div class="w-full aspect-[16/10] rounded-[16px] overflow-hidden" style="border:1px solid ${surfLine}">
                   <img id="ovPlayArt" src="${g.art}" alt="" class="w-full h-full object-cover"/>
                 </div>
-                ${verdictBlockHTML}
+                <div class="space-y-1.5 pb-1">
+                  <p id="ovPlayHeadline" class="text-[17px] font-semibold tracking-[-0.025em] leading-snug">${r.headline}</p>
+                  <p id="ovPlaySummary" class="text-[12.5px] muted leading-relaxed line-clamp-2">${r.summary}</p>
+                </div>
               </div>
 
               <div class="md:col-span-6 px-6 py-4 flex flex-col justify-between">
-                <div class="flex-1 flex items-center justify-center py-1">
+                <div class="flex-1 flex flex-col items-center justify-center gap-1.5 py-0.5">
                   ${ringDialHTML}
+                  <p id="ovPlayVerdict" class="text-[11px] font-semibold uppercase tracking-[0.14em]" style="color:${accent};transition:color 300ms ease">${r.verdict}</p>
                 </div>
 
                 <div class="text-[12.5px] shrink-0">
@@ -10348,10 +10398,10 @@
             </div>
 
             <div class="px-6 py-3.5 flex items-center justify-between gap-3 shrink-0" style="border-top:1px solid ${surfLine}">
-              <span id="ovPlayFooterNote" class="text-[11.5px] muted transition-colors">Checked for ${mac.name} · ${mac.ram} GB</span>
-              <div class="flex items-center gap-2">
+              <span id="ovPlayFooterNote" class="text-[11.5px] font-medium text-[#1c72e2] transition-opacity" style="opacity:0"></span>
+              <div class="flex items-center gap-2 shrink-0">
                 <button type="button" class="tactile px-4 py-1.5 rounded-full text-[12px] font-medium cursor-pointer" style="background:var(--drawer-soft-bg)">Close</button>
-                <button id="ovPlayCta" type="button" class="tactile cta-solid px-4 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer" style="opacity:${r.installable ? "1" : "0.42"};pointer-events:${r.installable ? "auto" : "none"};transition:opacity 240ms ease">${r.ctaLabel}</button>
+                <button id="ovPlayCta" type="button" class="tactile cta-solid px-5 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer" style="opacity:${r.installable ? "1" : "0.42"};pointer-events:${r.installable ? "auto" : "none"};transition:opacity 240ms ease">${r.ctaLabel}</button>
               </div>
             </div>
           </div>`;
