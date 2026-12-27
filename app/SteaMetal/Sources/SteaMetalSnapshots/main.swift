@@ -724,15 +724,16 @@ private struct SnapshotRunner {
             filename: "home_drawer_connected_light.png"
         )
 
-        // Live Gamepad Hardware Tester & Configure Window (Dark & Light)
-        let activeDiag = LiveGamepadDiagnosticState.sampleActiveState()
+        // Live Gamepad Hardware Tester & Locked Dual Precision Tune Window (Dark & Light)
+        let activeDiag = LiveGamepadDiagnosticState.sampleActiveState(for: .xbox)
         try render(
             HomeStageView(
                 games: snapshotGames,
                 activeGameIndex: .constant(0),
                 connectedDevices: sampleControllers,
                 testerDevice: sampleControllers[0],
-                gamepadDiagnostics: activeDiag
+                gamepadDiagnostics: activeDiag,
+                initialTesterTab: .test
             ),
             theme: .dark,
             filename: "controller_tester_dark.png"
@@ -743,10 +744,48 @@ private struct SnapshotRunner {
                 activeGameIndex: .constant(0),
                 connectedDevices: sampleControllers,
                 testerDevice: sampleControllers[0],
-                gamepadDiagnostics: activeDiag
+                gamepadDiagnostics: activeDiag,
+                initialTesterTab: .test
             ),
             theme: .light,
             filename: "controller_tester_light.png"
+        )
+        try render(
+            HomeStageView(
+                games: snapshotGames,
+                activeGameIndex: .constant(0),
+                connectedDevices: sampleControllers,
+                testerDevice: sampleControllers[0],
+                gamepadDiagnostics: activeDiag,
+                initialTesterTab: .tune
+            ),
+            theme: .dark,
+            filename: "controller_tune_dark.png"
+        )
+        try render(
+            HomeStageView(
+                games: snapshotGames,
+                activeGameIndex: .constant(0),
+                connectedDevices: sampleControllers,
+                testerDevice: sampleControllers[0],
+                gamepadDiagnostics: activeDiag,
+                initialTesterTab: .tune
+            ),
+            theme: .light,
+            filename: "controller_tune_light.png"
+        )
+        let swProDev = ConnectedControllerDevice(id: "preview-swpro", kind: .switchPro, name: "Switch Pro", connection: .bluetooth, batteryPercent: 71)
+        try render(
+            HomeStageView(
+                games: snapshotGames,
+                activeGameIndex: .constant(0),
+                connectedDevices: [swProDev],
+                testerDevice: swProDev,
+                gamepadDiagnostics: LiveGamepadDiagnosticState.sampleActiveState(for: .switchPro),
+                initialTesterTab: .test
+            ),
+            theme: .dark,
+            filename: "controller_tester_switchpro_dark.png"
         )
 
         // Choreographed Splash Screen Storyboard (Steam Crank -> Titanium M -> SteaMetal)
