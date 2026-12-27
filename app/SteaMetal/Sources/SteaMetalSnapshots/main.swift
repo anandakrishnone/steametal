@@ -1360,27 +1360,28 @@ private struct SplashChoreographySheet: View {
             Color(hex: 0x0A0B0E).ignoresSafeArea()
             VStack(spacing: 34) {
                 VStack(spacing: 6) {
-                    Text("SteaMetal · Splash Screen Choreography")
+                    Text("SteaMetal · Locked 02 Crank Unfold Splash")
                         .font(.system(size: 24, weight: .semibold))
                         .tracking(-0.6)
                         .foregroundStyle(.white)
-                    Text("Phase 1: Steam Crank Emerges  ·  Phase 2: Machined Titanium M Locks In  ·  Phase 3: SteaMetal")
+                    Text("Phase 1: Steam Piston Arrives  ·  Phase 2: Counter-Rotating Titanium M Wings Unfold from Hubs  ·  Phase 3: SteaMetal")
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(Color.white.opacity(0.56))
                 }
-                HStack(spacing: 56) {
-                    beatCard("Beat 01 · 32% (Steam Appears)", progress: 0.32)
-                    beatCard("Beat 02 · 58% (M Glides In)", progress: 0.58)
-                    beatCard("Beat 03 · 100% (Locked Mark)", progress: 1.0)
+                HStack(spacing: 28) {
+                    beatCard("Beat 01 · 32% (Steam Piston)", progress: 0.32)
+                    beatCard("Beat 02 · 54% (Hubs Unfold)", progress: 0.54)
+                    beatCard("Beat 03 · 68% (Wings Sweep)", progress: 0.68)
+                    beatCard("Beat 04 · 100% (Locked Mark)", progress: 1.0)
                 }
             }
-            .padding(44)
+            .padding(40)
         }
     }
 
     private func beatCard(_ label: String, progress: Double) -> some View {
         let frame = SplashChoreographyFrame.evaluate(progress: progress)
-        return VStack(spacing: 18) {
+        return VStack(spacing: 16) {
             VStack(spacing: 18) {
                 ChoreographedBrandEmblemCanvas(frame: frame, size: 112)
                     .frame(width: 112, height: 112)
@@ -1391,7 +1392,7 @@ private struct SplashChoreographySheet: View {
                     .opacity(frame.wordmarkOpacity)
                     .offset(y: frame.wordmarkOffsetY)
             }
-            .frame(width: 240, height: 220)
+            .frame(width: 210, height: 220)
             .background(
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
                     .fill(Color(hex: 0x13151B))
