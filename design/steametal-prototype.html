@@ -1808,6 +1808,30 @@
     }
     .pop-item:hover .pop-chev { opacity: 0.95; transform: translateX(2px); }
 
+    .navy-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      border-radius: 9999px;
+      outline: none;
+      cursor: pointer;
+    }
+    .navy-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 9999px;
+      background: #ffffff;
+      border: 2px solid #162a45;
+      cursor: pointer;
+      transition: transform 160ms var(--spring-tactile);
+    }
+    .navy-slider::-webkit-slider-thumb:hover { transform: scale(1.12); }
+    .navy-slider::-webkit-slider-thumb:active { transform: scale(0.96); }
+    .navy-slider:disabled { opacity: 0.35; cursor: not-allowed; }
+
     /* Popup Card Studio Hero Card Display (Static/Inspectable without slide transform) */
     .pop-studio-card {
       position: relative;
@@ -6804,16 +6828,18 @@
       { id: "dualshock4", ctrlIdx: 2, name: "DualShock 4",   short: "DualShock 4", conn: "Bluetooth", batt: 78 },
       { id: "switchpro",  ctrlIdx: 3, name: "Switch Pro",    short: "Switch Pro",  conn: "Bluetooth", batt: 71 }
     ];
-    let ovTestDevIdx = 3; // 0: Xbox (Locked), 1: DualSense (Locked 03), 2: DualShock 4 (Locked 01), 3: Switch Pro (Active Studio)
-    let ovTestSubTab = "test"; // "test" | "tune"
+    let ovTestDevIdx = 0; // 0: Xbox (Locked), 1: DualSense (Locked), 2: DualShock 4 (Locked), 3: Switch Pro (Locked)
+    let ovTestSubTab = "tune"; // "test" (Locked) | "tune" (Active Steam Navy Studio)
     let ovTestPressed = new Set(["south", "rb"]);
     let ovTestLeftStick = { x: 0, y: 0 };
     let ovTestRightStick = { x: 0, y: 0 };
     let ovTestLT = 0.24;
     let ovTestRT = 0.82;
     let ovTestDeadzone = 8;
-    let ovTestPrompts = "Xbox"; // Xbox | Auto
+    let ovTestCurve = "Balanced"; // Linear | Balanced | Snappy
+    let ovTestPrompts = "Auto"; // Auto | Xbox | PS | Switch
     let ovTestVib = true;
+    let ovTestVibStrength = 80; // 0..100
     let ovTestRumbleMsg = "Ready";
     let ovTestRumbleActive = null; // "left" | "right" | "lt_imp" | "rt_imp" | null
     let ovTestLiveHardware = false;
@@ -6861,9 +6887,9 @@
     ];
 
     const OV_TESTER_VARS = [
-      { id: "swpro-charcoal", idx: "01", name: "Charcoal Translucent", short: "Charcoal", desc: "Classic Nintendo Switch Pro Controller: frosted smoky translucent charcoal upper shell, micro-dimpled matte dark-slate diagonal grips, X/A/B/Y dome caps, translucent Home NFC halo, and green Player-1 LED." },
-      { id: "swpro-white-grips", idx: "02", name: "Two-Tone White", short: "White Grips", desc: "Smash-inspired clean architectural two-tone Switch Pro pairing the frosted smoky translucent charcoal faceplate with crisp matte Pure White lower grips." },
-      { id: "swpro-neon-grips", idx: "03", name: "Neon Dual-Grip", short: "Neon Grips", desc: "Splatoon-inspired signature Switch Pro hardware finish pairing the smoky translucent charcoal center shell with matte Neon Pink left and Neon Green right grips." }
+      { id: "tune-instrument-split", idx: "01", name: "Instrument Split", short: "Instrument Split", desc: "Mirrors the locked Test page rhythm with an oversized 36px deadzone numeral, live circular scope, sleek flat slider, and four hairline-separated controls." },
+      { id: "tune-dual-precision", idx: "02", name: "Dual Precision", short: "Dual Precision", desc: "Pairs the live Deadzone Scope beside an interactive Stick Feel response curve (Linear, Balanced, Snappy), with vibration intensity slider and hardware-accurate motor checks." },
+      { id: "tune-pure-hairline", idx: "03", name: "Pure Hairline", short: "Pure Hairline", desc: "Ultra-restrained macOS sheet on solid Steam Navy: zero filled tiles, large serene deadzone scope on the left, and clean single-line hairline rows on the right." }
     ];
 
     const OV_PLAY_VARS = [
@@ -8818,16 +8844,17 @@
         return;
       }
       const low = label.toLowerCase();
-      ovTestRumbleActive = low.includes("lt") ? "lt_imp" : (low.includes("rt") ? "rt_imp" : (low.includes("left") ? "left" : "right"));
+      ovTestRumbleActive = (low.includes("lt") || low.includes("l2")) ? "lt_imp" : ((low.includes("rt") || low.includes("r2")) ? "rt_imp" : (low.includes("left") ? "left" : "right"));
       ovTestRumbleMsg = label + " Active";
       try {
         const gps = navigator.getGamepads ? navigator.getGamepads() : [];
+        const mult = Math.max(0.15, Math.min(1, ovTestVibStrength / 100));
         for (const gp of gps) {
           if (gp && gp.vibrationActuator && gp.vibrationActuator.playEffect) {
             gp.vibrationActuator.playEffect("dual-rumble", {
               duration: 240,
-              strongMagnitude: low.includes("left") || low.includes("lt") ? 0.85 : 0.15,
-              weakMagnitude: low.includes("right") || low.includes("rt") ? 0.85 : 0.15
+              strongMagnitude: (low.includes("left") || low.includes("lt") || low.includes("l2") ? 0.85 : 0.15) * mult,
+              weakMagnitude: (low.includes("right") || low.includes("rt") || low.includes("r2") ? 0.85 : 0.15) * mult
             });
           }
         }
@@ -8842,6 +8869,105 @@
     function setOvTestDeadzone(v) {
       ovTestDeadzone = v;
       renderOvernightStudio();
+    }
+
+    function setOvTestCurve(mode) {
+      ovTestCurve = mode;
+      renderOvernightStudio();
+    }
+
+    function setOvTestVibStrength(v) {
+      ovTestVibStrength = v;
+      if (v > 0 && !ovTestVib) ovTestVib = true;
+      renderOvernightStudio();
+    }
+
+    function resetOvTuneDefaults() {
+      ovTestDeadzone = 8;
+      ovTestCurve = "Balanced";
+      ovTestPrompts = "Auto";
+      ovTestVib = true;
+      ovTestVibStrength = 80;
+      ovTestLeftStick = { x: 0, y: 0 };
+      ovTestRightStick = { x: 0, y: 0 };
+      ovTestRumbleMsg = "Defaults Restored";
+      renderOvernightStudio();
+    }
+
+    function renderResponseCurveSVG(curveMode = "Balanced", size = 128) {
+      const pad = 16;
+      const w = size - pad * 2;
+      const x0 = pad, y0 = size - pad, x1 = size - pad, y1 = pad;
+      const dzFrac = Math.max(0, Math.min(0.25, ovTestDeadzone / 100));
+      const dzX = +(x0 + dzFrac * w).toFixed(1);
+      // Cubic Bezier shaping for Linear, Balanced (gentle ease-in precision near center), Snappy (fast initial ramp)
+      let cp1x, cp1y, cp2x, cp2y;
+      if (curveMode === "Linear") {
+        cp1x = +(dzX + (x1 - dzX) * 0.33).toFixed(1);
+        cp1y = +(y0 - w * 0.33).toFixed(1);
+        cp2x = +(dzX + (x1 - dzX) * 0.66).toFixed(1);
+        cp2y = +(y0 - w * 0.66).toFixed(1);
+      } else if (curveMode === "Snappy") {
+        cp1x = +(dzX + (x1 - dzX) * 0.14).toFixed(1);
+        cp1y = +(y0 - w * 0.56).toFixed(1);
+        cp2x = +(dzX + (x1 - dzX) * 0.52).toFixed(1);
+        cp2y = +(y0 - w * 0.90).toFixed(1);
+      } else {
+        cp1x = +(dzX + (x1 - dzX) * 0.44).toFixed(1);
+        cp1y = +(y0 - w * 0.14).toFixed(1);
+        cp2x = +(dzX + (x1 - dzX) * 0.72).toFixed(1);
+        cp2y = +(y0 - w * 0.68).toFixed(1);
+      }
+      const curveD = `M ${x0} ${y0} L ${dzX} ${y0} C ${cp1x} ${cp1y} ${cp2x} ${cp2y} ${x1} ${y1}`;
+      const areaD = `${curveD} L ${x1} ${y0} Z`;
+      const midX = +((x0 + x1) / 2).toFixed(1);
+      const midY = +((y0 + y1) / 2).toFixed(1);
+      return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" fill="none" class="select-none">
+        <defs>
+          <linearGradient id="rc_fill_${size}" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#52a8ff" stop-opacity="0.22"/>
+            <stop offset="100%" stop-color="#52a8ff" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <rect x="${x0}" y="${y1}" width="${w}" height="${w}" rx="8" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.18)" stroke-width="1"/>
+        <line x1="${midX}" y1="${y1}" x2="${midX}" y2="${y0}" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
+        <line x1="${x0}" y1="${midY}" x2="${x1}" y2="${midY}" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
+        <line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="rgba(255,255,255,0.16)" stroke-width="1" stroke-dasharray="3 3"/>
+        ${dzFrac > 0.01 ? `<rect x="${x0}" y="${y1}" width="${(dzX - x0).toFixed(1)}" height="${w}" fill="rgba(255,255,255,0.06)"/>` : ""}
+        <path d="${areaD}" fill="url(#rc_fill_${size})"/>
+        <path d="${curveD}" fill="none" stroke="#52a8ff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="${dzX}" cy="${y0}" r="2.6" fill="#ffffff"/>
+        <circle cx="${x1}" cy="${y1}" r="3.0" fill="#52a8ff"/>
+      </svg>`;
+    }
+
+    function getTuneMotorsForDevice(devIdx) {
+      if (devIdx === 1) {
+        return [
+          { key: "left",   title: "Left Grip",  short: "Left",  sub: "Low haptic" },
+          { key: "right",  title: "Right Grip", short: "Right", sub: "Fine haptic" },
+          { key: "lt_imp", title: "L2 Trigger", short: "L2",    sub: "Adaptive" },
+          { key: "rt_imp", title: "R2 Trigger", short: "R2",    sub: "Adaptive" }
+        ];
+      }
+      if (devIdx === 2) {
+        return [
+          { key: "left",  title: "Left Motor",  short: "Left Motor",  sub: "Heavy rumble" },
+          { key: "right", title: "Right Motor", short: "Right Motor", sub: "Fine rumble" }
+        ];
+      }
+      if (devIdx === 3) {
+        return [
+          { key: "left",  title: "Left Grip",  short: "Left Grip",  sub: "HD Rumble" },
+          { key: "right", title: "Right Grip", short: "Right Grip", sub: "HD Rumble" }
+        ];
+      }
+      return [
+        { key: "left",   title: "Left Grip",  short: "Left",  sub: "Heavy low" },
+        { key: "right",  title: "Right Grip", short: "Right", sub: "Crisp high" },
+        { key: "lt_imp", title: "LT Trigger", short: "LT",    sub: "Impulse" },
+        { key: "rt_imp", title: "RT Trigger", short: "RT",    sub: "Impulse" }
+      ];
     }
 
     function simulateOvCircularitySweep() {
@@ -9163,74 +9289,243 @@
             </div>
           </div>`;
 
-        const motorBtn = (key, title, sub) => {
-          const active = ovTestRumbleActive === key;
+        const motors = getTuneMotorsForDevice(ovTestDevIdx);
+        const vibSubtitle = ovTestDevIdx === 1
+          ? "Grip haptics and adaptive trigger feedback"
+          : (ovTestDevIdx === 0
+              ? "Grip rumble and impulse trigger feedback"
+              : (ovTestDevIdx === 3 ? "Dual grip HD Rumble feedback" : "Dual grip rumble feedback"));
+        const dzPct = Math.round((ovTestDeadzone / 25) * 100);
+        const vibPct = Math.round(ovTestVibStrength);
+        const sliderBg = (p) => `background:linear-gradient(to right, #ffffff ${p}%, rgba(255,255,255,0.18) ${p}%)`;
+
+        const motorBtn = (m, compact = false) => {
+          const active = ovTestRumbleActive === m.key;
+          const dis = !ovTestVib;
           return `
-            <button onclick="triggerOvRumble('${title}')" class="tactile rounded-[16px] px-3.5 py-2.5 text-left cursor-pointer transition-colors ${active ? "bg-white text-[#162a45]" : "bg-white/[0.08] text-white hover:bg-white/[0.14]"}">
-              <p class="text-[12px] font-semibold leading-tight">${title}</p>
-              <p class="text-[10.5px] ${active ? "text-[#162a45]/70" : "text-white/55"} mt-0.5">${sub}</p>
+            <button onclick="triggerOvRumble('${m.title}')" class="tactile rounded-[14px] ${compact ? "px-3 py-2 flex items-center justify-between gap-2" : "px-3.5 py-2.5 text-left"} cursor-pointer transition-colors ${dis ? "opacity-40" : ""} ${active ? "bg-white text-[#162a45]" : "bg-white/[0.08] text-white hover:bg-white/[0.15]"}">
+              <p class="text-[12px] font-semibold leading-tight whitespace-nowrap">${m.title}</p>
+              <p class="text-[10.5px] ${active ? "text-[#162a45]/70" : "text-white/55"} ${compact ? "" : "mt-0.5"} whitespace-nowrap">${m.sub}</p>
             </button>`;
         };
+        const hairlineMotorBtn = (m) => {
+          const active = ovTestRumbleActive === m.key;
+          const dis = !ovTestVib;
+          return `<button onclick="triggerOvRumble('${m.title}')" class="tactile px-3 py-1 rounded-full border text-[11.5px] font-medium cursor-pointer transition-colors ${dis ? "opacity-40" : ""} ${active ? "bg-white text-[#162a45] border-white font-semibold" : "border-white/[0.22] text-white/85 hover:border-white/50 hover:text-white"}">${m.short}</button>`;
+        };
         const navyVibToggle = `
-          <button onclick="toggleOvTestVib()" class="w-11 h-6 rounded-full p-[2.5px] flex items-center cursor-pointer transition-colors ${ovTestVib ? "bg-white justify-end" : "bg-white/[0.18] justify-start"}" role="switch" aria-checked="${ovTestVib}" aria-label="Vibration">
+          <button onclick="toggleOvTestVib()" class="w-11 h-6 rounded-full p-[2.5px] flex items-center cursor-pointer transition-colors shrink-0 ${ovTestVib ? "bg-white justify-end" : "bg-white/[0.18] justify-start"}" role="switch" aria-checked="${ovTestVib}" aria-label="Vibration">
             <span class="w-[19px] h-[19px] rounded-full ${ovTestVib ? "bg-[#162a45]" : "bg-white/80"}"></span>
           </button>`;
-
-        const tunePageHtml = `
-          <div class="grid grid-cols-1 md:grid-cols-12 gap-8 py-6 text-white items-center lg:h-[448px]">
-            <div class="md:col-span-5 flex flex-col items-center gap-4 md:border-r md:border-white/[0.12] md:pr-8">
-              <div class="w-full flex items-center justify-between">
-                <div>
-                  <p class="text-[14px] font-semibold">Stick Deadzone</p>
-                  <p class="text-[11.5px] text-white/60">Inner dashed ring filters center drift</p>
-                </div>
-                <span class="text-[18px] font-semibold tabular-nums text-[#74b8ff]">${ovTestDeadzone}%</span>
-              </div>
-              ${renderOvRadarSVG(ovTestLeftStick, false, 168, "L", true)}
-              <div class="w-full space-y-1.5">
-                <input type="range" min="0" max="25" value="${ovTestDeadzone}" oninput="setOvTestDeadzone(parseInt(this.value,10))" class="w-full accent-white cursor-pointer"/>
-                <div class="flex justify-between text-[10.5px] text-white/50 tabular-nums"><span>0% Raw</span><span>10% Balanced</span><span>25% Wide</span></div>
-              </div>
-            </div>
-
-            <div class="md:col-span-7 flex flex-col justify-between">
-              <div class="pb-5 border-b border-white/[0.12] flex items-center justify-between gap-4">
-                <div>
-                  <p class="text-[14px] font-semibold">Haptic Vibration</p>
-                  <p class="text-[11.5px] text-white/60">Native CoreHaptics dual grip &amp; impulse trigger feedback</p>
-                </div>
-                ${navyVibToggle}
-              </div>
-
-              <div class="py-5 border-b border-white/[0.12] space-y-3">
-                <div class="flex items-center justify-between">
-                  <p class="text-[13px] font-semibold">Motor Test</p>
-                  <span class="text-[11px] text-white/60 tabular-nums">${ovTestRumbleMsg}</span>
-                </div>
-                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  ${motorBtn("left", "Left Grip", "Heavy low")}
-                  ${motorBtn("right", "Right Grip", "Crisp high")}
-                  ${motorBtn("lt_imp", "LT Impulse", "Left trigger")}
-                  ${motorBtn("rt_imp", "RT Impulse", "Right trigger")}
-                </div>
-              </div>
-
-              <div class="py-5 border-b border-white/[0.12] flex items-center justify-between gap-4">
-                <div>
-                  <p class="text-[14px] font-semibold">Button Prompts</p>
-                  <p class="text-[11.5px] text-white/60">In-app navigation hints &amp; overlays</p>
-                </div>
-                <div class="p-0.5 rounded-full bg-white/10 inline-flex items-center text-[11.5px] font-medium">
-                  ${["Auto", "Xbox"].map(p => `<button onclick="setOvTestPrompts('${p}')" class="px-3.5 py-1 rounded-full cursor-pointer transition-colors ${ovTestPrompts === p ? "bg-white text-[#162a45] font-semibold" : "text-white/65 hover:text-white"}">${p}</button>`).join("")}
-                </div>
-              </div>
-
-              <div class="pt-5 flex items-center justify-between gap-4">
-                <p class="text-[11.5px] text-white/60">Recenter both thumbsticks and clear circularity trace</p>
-                <button onclick="resetOvCircularity()" class="tactile px-4 py-2 rounded-full border border-white/[0.20] text-white text-[11.5px] font-semibold hover:bg-white/10 cursor-pointer shrink-0">Calibrate Center</button>
-              </div>
-            </div>
+        const promptPills = `
+          <div class="p-0.5 rounded-full bg-white/[0.10] inline-flex items-center text-[11.5px] font-medium shrink-0">
+            ${["Auto", "Xbox", "PS", "Switch"].map(p => `<button onclick="setOvTestPrompts('${p}')" class="px-3 py-1 rounded-full cursor-pointer transition-colors ${ovTestPrompts === p ? "bg-white text-[#162a45] font-semibold" : "text-white/65 hover:text-white"}">${p}</button>`).join("")}
           </div>`;
+        const strengthTier = ovTestVibStrength <= 40 ? "Soft" : (ovTestVibStrength <= 82 ? "Medium" : "Full");
+        const setStrengthTier = (t) => t === "Soft" ? 35 : (t === "Medium" ? 75 : 100);
+
+        let tunePageHtml = "";
+        if (vIdx === 0) {
+          // 01 · Instrument Split (Mirrors locked Test page visual rhythm: oversized 36px numeral + crisp scope + 4 clean rows)
+          tunePageHtml = `
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 pt-6 pb-2 text-white items-center lg:h-[448px]">
+              <div class="lg:col-span-5 h-full flex flex-col justify-center gap-6 lg:border-r lg:border-white/[0.12] lg:pr-8">
+                <div class="flex items-baseline justify-between gap-3">
+                  <p class="text-[36px] font-medium tracking-tight leading-none tabular-nums">${ovTestDeadzone}%</p>
+                  <div class="text-right">
+                    <p class="text-[13.5px] font-semibold tracking-tight">Stick Deadzone</p>
+                    <p class="text-[11px] text-white/55 mt-0.5">Filters drift at rest</p>
+                  </div>
+                </div>
+                <div class="flex items-center justify-center">
+                  ${renderOvRadarSVG(ovTestLeftStick, false, 180, "L", true)}
+                </div>
+                <div class="space-y-2">
+                  <input type="range" min="0" max="25" value="${ovTestDeadzone}" oninput="setOvTestDeadzone(parseInt(this.value,10))" class="navy-slider" style="${sliderBg(dzPct)}"/>
+                  <div class="flex justify-between text-[10.5px] text-white/50 tabular-nums"><span>0% Raw</span><span>10% Balanced</span><span>25% Wide</span></div>
+                </div>
+              </div>
+
+              <div class="lg:col-span-7 flex flex-col justify-center">
+                <div class="pb-4 border-b border-white/[0.12] flex items-center justify-between gap-4">
+                  <div>
+                    <p class="text-[14px] font-semibold">Vibration</p>
+                    <p class="text-[11.5px] text-white/55 mt-0.5">${vibSubtitle}</p>
+                  </div>
+                  <div class="flex items-center gap-3 shrink-0">
+                    ${ovTestVib ? `<div class="p-0.5 rounded-full bg-white/[0.10] inline-flex items-center text-[11px] font-medium">
+                      ${["Soft", "Medium", "Full"].map(t => `<button onclick="setOvTestVibStrength(${setStrengthTier(t)})" class="px-2.5 py-0.5 rounded-full cursor-pointer transition-colors ${strengthTier === t ? "bg-white text-[#162a45] font-semibold" : "text-white/65 hover:text-white"}">${t}</button>`).join("")}
+                    </div>` : ""}
+                    ${navyVibToggle}
+                  </div>
+                </div>
+
+                <div class="py-4 border-b border-white/[0.12] space-y-3">
+                  <div class="flex items-center justify-between">
+                    <p class="text-[13.5px] font-semibold">Test Motors</p>
+                    <span class="text-[11px] text-white/55 tabular-nums">${ovTestRumbleMsg}</span>
+                  </div>
+                  <div class="grid ${motors.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-2"} gap-2">
+                    ${motors.map(m => motorBtn(m, false)).join("")}
+                  </div>
+                </div>
+
+                <div class="py-4 border-b border-white/[0.12] flex items-center justify-between gap-4">
+                  <div>
+                    <p class="text-[14px] font-semibold">Button Icons</p>
+                    <p class="text-[11.5px] text-white/55 mt-0.5">On-screen hints across menus and overlays</p>
+                  </div>
+                  ${promptPills}
+                </div>
+
+                <div class="pt-4 flex items-center justify-between gap-4">
+                  <p class="text-[11.5px] text-white/55">Recenter both thumbsticks or restore factory defaults</p>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <button onclick="resetOvTuneDefaults()" class="px-3 py-1.5 rounded-full text-[11.5px] font-medium text-white/60 hover:text-white cursor-pointer">Reset</button>
+                    <button onclick="resetOvCircularity()" class="tactile px-4 py-1.5 rounded-full border border-white/[0.24] text-white text-[11.5px] font-semibold hover:bg-white/10 cursor-pointer">Recenter Sticks</button>
+                  </div>
+                </div>
+              </div>
+            </div>`;
+        } else if (vIdx === 1) {
+          // 02 · Dual Precision (Live Deadzone Scope + Live Stick Feel Response Curve + Intensity Slider)
+          tunePageHtml = `
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 pt-6 pb-2 text-white items-center lg:h-[448px]">
+              <div class="lg:col-span-6 h-full flex flex-col justify-center gap-6 lg:border-r lg:border-white/[0.12] lg:pr-8">
+                <div class="grid grid-cols-2 gap-4">
+                  <div class="flex flex-col items-center gap-2">
+                    <div class="w-full flex items-baseline justify-between px-1">
+                      <span class="text-[12px] font-semibold">Deadzone</span>
+                      <span class="text-[14px] font-semibold tabular-nums text-[#74b8ff]">${ovTestDeadzone}%</span>
+                    </div>
+                    ${renderOvRadarSVG(ovTestLeftStick, false, 148, "L", true)}
+                  </div>
+                  <div class="flex flex-col items-center gap-2">
+                    <div class="w-full flex items-baseline justify-between px-1">
+                      <span class="text-[12px] font-semibold">Stick Feel</span>
+                      <span class="text-[12px] font-semibold text-[#74b8ff]">${ovTestCurve}</span>
+                    </div>
+                    ${renderResponseCurveSVG(ovTestCurve, 148)}
+                  </div>
+                </div>
+
+                <div class="space-y-4 pt-4 border-t border-white/[0.12]">
+                  <div class="space-y-1.5">
+                    <div class="flex items-center justify-between text-[11px] text-white/55">
+                      <span>Center Deadzone</span>
+                      <span class="tabular-nums text-white/80 font-medium">${ovTestDeadzone}%</span>
+                    </div>
+                    <input type="range" min="0" max="25" value="${ovTestDeadzone}" oninput="setOvTestDeadzone(parseInt(this.value,10))" class="navy-slider" style="${sliderBg(dzPct)}"/>
+                  </div>
+                  <div class="flex items-center justify-between gap-3">
+                    <span class="text-[11.5px] text-white/60">Response Curve</span>
+                    <div class="p-0.5 rounded-full bg-white/[0.10] inline-flex items-center text-[11.5px] font-medium">
+                      ${["Linear", "Balanced", "Snappy"].map(c => `<button onclick="setOvTestCurve('${c}')" class="px-3 py-1 rounded-full cursor-pointer transition-colors ${ovTestCurve === c ? "bg-white text-[#162a45] font-semibold" : "text-white/65 hover:text-white"}">${c}</button>`).join("")}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="lg:col-span-6 flex flex-col justify-center">
+                <div class="pb-4 border-b border-white/[0.12] space-y-3">
+                  <div class="flex items-center justify-between gap-4">
+                    <div>
+                      <p class="text-[14px] font-semibold">Vibration</p>
+                      <p class="text-[11.5px] text-white/55 mt-0.5">${vibSubtitle}</p>
+                    </div>
+                    ${navyVibToggle}
+                  </div>
+                  <div class="space-y-1.5 ${ovTestVib ? "" : "opacity-40"}">
+                    <div class="flex items-center justify-between text-[11px] text-white/55">
+                      <span>Intensity</span>
+                      <span class="tabular-nums text-white/85 font-medium">${ovTestVib ? ovTestVibStrength + "%" : "Off"}</span>
+                    </div>
+                    <input type="range" min="0" max="100" value="${ovTestVib ? ovTestVibStrength : 0}" ${ovTestVib ? "" : "disabled"} oninput="setOvTestVibStrength(parseInt(this.value,10))" class="navy-slider" style="${sliderBg(ovTestVib ? vibPct : 0)}"/>
+                  </div>
+                </div>
+
+                <div class="py-4 border-b border-white/[0.12] space-y-2.5">
+                  <div class="flex items-center justify-between">
+                    <p class="text-[13px] font-semibold">Test Motors</p>
+                    <span class="text-[11px] text-white/55 tabular-nums">${ovTestRumbleMsg}</span>
+                  </div>
+                  <div class="grid grid-cols-2 gap-2">
+                    ${motors.map(m => motorBtn(m, true)).join("")}
+                  </div>
+                </div>
+
+                <div class="py-4 border-b border-white/[0.12] flex items-center justify-between gap-3">
+                  <p class="text-[13.5px] font-semibold">Button Icons</p>
+                  ${promptPills}
+                </div>
+
+                <div class="pt-4 flex items-center justify-between gap-3">
+                  <button onclick="resetOvTuneDefaults()" class="text-[11.5px] font-medium text-white/60 hover:text-white cursor-pointer">Reset Defaults</button>
+                  <button onclick="resetOvCircularity()" class="tactile px-4 py-1.5 rounded-full border border-white/[0.24] text-white text-[11.5px] font-semibold hover:bg-white/10 cursor-pointer">Recenter Sticks</button>
+                </div>
+              </div>
+            </div>`;
+        } else {
+          // 03 · Pure Hairline (Ultra-Minimal macOS Sheet: Zero Filled Tiles, Pure Hairlines & Calm Typography)
+          const inlineTabs = (opts, cur, fnName) => `
+            <div class="inline-flex items-center gap-4 text-[12px]">
+              ${opts.map(o => `<button onclick="${fnName}('${o}')" class="pb-0.5 cursor-pointer transition-colors border-b-[1.5px] ${cur === o ? "text-white font-semibold border-white" : "text-white/50 hover:text-white/85 border-transparent"}">${o}</button>`).join("")}
+            </div>`;
+          const inlineStrength = `
+            <div class="inline-flex items-center gap-4 text-[12px] ${ovTestVib ? "" : "opacity-35 pointer-events-none"}">
+              ${["Soft", "Medium", "Full"].map(t => `<button onclick="setOvTestVibStrength(${setStrengthTier(t)})" class="pb-0.5 cursor-pointer transition-colors border-b-[1.5px] ${strengthTier === t ? "text-white font-semibold border-white" : "text-white/50 hover:text-white/85 border-transparent"}">${t}</button>`).join("")}
+            </div>`;
+          tunePageHtml = `
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 pt-6 pb-2 text-white items-center lg:h-[448px]">
+              <div class="lg:col-span-5 h-full flex flex-col justify-center gap-6 lg:border-r lg:border-white/[0.12] lg:pr-8">
+                <div class="flex items-baseline justify-between">
+                  <p class="text-[13.5px] font-semibold tracking-tight">Stick Deadzone</p>
+                  <span class="text-[22px] font-medium tabular-nums text-[#74b8ff]">${ovTestDeadzone}%</span>
+                </div>
+                <div class="flex items-center justify-center">
+                  ${renderOvRadarSVG(ovTestLeftStick, false, 192, "L", true)}
+                </div>
+                <div class="space-y-2">
+                  <input type="range" min="0" max="25" value="${ovTestDeadzone}" oninput="setOvTestDeadzone(parseInt(this.value,10))" class="navy-slider" style="${sliderBg(dzPct)}"/>
+                  <div class="flex justify-between text-[10.5px] text-white/45 tabular-nums"><span>0%</span><span>10%</span><span>25%</span></div>
+                </div>
+              </div>
+
+              <div class="lg:col-span-7 flex flex-col justify-center">
+                <div class="py-3.5 border-b border-white/[0.12] flex items-center justify-between gap-4">
+                  <p class="text-[13.5px] font-medium text-white/90">Vibration</p>
+                  ${navyVibToggle}
+                </div>
+                <div class="py-3.5 border-b border-white/[0.12] flex items-center justify-between gap-4">
+                  <p class="text-[13.5px] font-medium text-white/90">Rumble Strength</p>
+                  ${inlineStrength}
+                </div>
+                <div class="py-3.5 border-b border-white/[0.12] flex items-center justify-between gap-4">
+                  <div>
+                    <p class="text-[13.5px] font-medium text-white/90">Test Motors</p>
+                  </div>
+                  <div class="flex flex-wrap items-center justify-end gap-1.5">
+                    ${motors.map(m => hairlineMotorBtn(m)).join("")}
+                  </div>
+                </div>
+                <div class="py-3.5 border-b border-white/[0.12] flex items-center justify-between gap-4">
+                  <p class="text-[13.5px] font-medium text-white/90">Stick Feel</p>
+                  ${inlineTabs(["Linear", "Balanced", "Snappy"], ovTestCurve, "setOvTestCurve")}
+                </div>
+                <div class="py-3.5 border-b border-white/[0.12] flex items-center justify-between gap-4">
+                  <p class="text-[13.5px] font-medium text-white/90">Button Icons</p>
+                  ${inlineTabs(["Auto", "Xbox", "PS", "Switch"], ovTestPrompts, "setOvTestPrompts")}
+                </div>
+                <div class="pt-4 flex items-center justify-between gap-4">
+                  <span class="text-[11.5px] text-white/50 tabular-nums">${ovTestRumbleMsg === "Ready" ? "Calibration & defaults" : ovTestRumbleMsg}</span>
+                  <div class="flex items-center gap-3 shrink-0">
+                    <button onclick="resetOvTuneDefaults()" class="text-[11.5px] font-medium text-white/55 hover:text-white cursor-pointer">Reset</button>
+                    <button onclick="resetOvCircularity()" class="tactile px-4 py-1.5 rounded-full border border-white/[0.24] text-white text-[11.5px] font-semibold hover:bg-white/10 cursor-pointer">Recenter Sticks</button>
+                  </div>
+                </div>
+              </div>
+            </div>`;
+        }
 
         const testPageHtml = `
           <div class="grid grid-cols-1 lg:grid-cols-12 items-center gap-8 pt-6 pb-2 lg:h-[448px]">
@@ -9241,7 +9536,7 @@
                     ? renderDualSenseHardwareSVG(414, 2, "ds5_locked")
                     : (ovTestDevIdx === 2
                         ? renderDualShock4HardwareSVG(444, 0, "ds4_locked")
-                        : renderSwitchProHardwareSVG(424, vIdx, "swpro_" + vIdx)))}
+                        : renderSwitchProHardwareSVG(424, 0, "swpro_locked")))}
             </div>
             <div class="lg:col-span-5 lg:border-l ${lineCls} lg:pl-8 flex flex-col justify-between gap-4">
               ${rightPanelHtml}
@@ -9256,7 +9551,7 @@
             </div>
             <div class="max-w-[960px] mx-auto flex flex-wrap items-center justify-between gap-2 px-1">
               <div class="min-w-0">
-                <p class="text-[12.5px] font-semibold tracking-tight whitespace-nowrap">${ovTestDevIdx === 0 ? 'Xbox Series X|S <span class="font-normal muted ml-1">Carbon Black</span>' : (ovTestDevIdx === 1 ? 'DualSense <span class="font-normal muted ml-1">Classic Symbols</span>' : (ovTestDevIdx === 2 ? 'DualShock 4 <span class="font-normal muted ml-1">Jet Black V2</span>' : `${spec.idx} · ${spec.name} <span class="font-normal muted ml-1 hidden xl:inline">Switch Pro</span>`))}</p>
+                <p class="text-[12.5px] font-semibold tracking-tight whitespace-nowrap">${isTune ? `${spec.idx} · ${spec.name} <span class="font-normal muted ml-1 hidden xl:inline">Steam Navy Tune</span>` : (ovTestDevIdx === 0 ? 'Xbox Series X|S <span class="font-normal muted ml-1">Locked</span>' : (ovTestDevIdx === 1 ? 'DualSense <span class="font-normal muted ml-1">Locked</span>' : (ovTestDevIdx === 2 ? 'DualShock 4 <span class="font-normal muted ml-1">Locked</span>' : 'Switch Pro <span class="font-normal muted ml-1">Locked</span>')))}</p>
               </div>
               <div class="flex flex-wrap items-center gap-1.5 text-xs font-medium">
                 <div class="glass p-1 rounded-full flex items-center gap-0.5">
@@ -9269,10 +9564,10 @@
                   <button onclick="setOvTestSubTab('test')" class="pill-toggle ${!isTune ? "is-on" : "muted"} px-2.5 py-1 rounded-full cursor-pointer">Test</button>
                   <button onclick="setOvTestSubTab('tune')" class="pill-toggle ${isTune ? "is-on" : "muted"} px-2.5 py-1 rounded-full cursor-pointer">Tune (Navy)</button>
                 </div>
-                <div class="glass p-1 rounded-full flex items-center gap-1">
+                ${!isTune ? `<div class="glass p-1 rounded-full flex items-center gap-1">
                   <button onclick="simulateOvCircularitySweep()" class="tactile px-3 py-1 rounded-full bg-[#1c72e2] text-white font-semibold cursor-pointer">Test Spin</button>
                   <button onclick="resetOvCircularity()" class="tactile px-2.5 py-1 rounded-full muted hover:opacity-100 cursor-pointer">Reset</button>
-                </div>
+                </div>` : ""}
                 <button onclick="toggleTheme()" class="tactile glass px-3 py-1.5 rounded-full cursor-pointer">Dark / Light</button>
               </div>
             </div>
