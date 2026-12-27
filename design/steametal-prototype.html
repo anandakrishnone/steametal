@@ -6936,12 +6936,9 @@
     let ovNavLastAction = "Move D-Pad or press A / LB / RB";
 
     const OV_SPLASH_VARS = [
-      { id: "sym-lock", idx: "01", name: "Symmetric Lock", short: "Symmetric Lock", desc: "Pure white Steam piston crank emerges first on the obsidian disc; after a poised pause, twin machined titanium M pillars glide inward symmetrically carving the 6.8pt halo moat." },
-      { id: "piston-rise", idx: "02", name: "Piston Rise", short: "Piston Rise", desc: "Steam crank materializes calmly at center, then the titanium M columns rise smoothly upward from the base like precision-milled Apple Silicon hardware." },
-      { id: "curtain-unveil", idx: "03", name: "Curtain Unveil", short: "Curtain Unveil", desc: "The obsidian disc expands cleanly with the floating Steam crank, followed by a crisp centered horizontal aperture unveiling the M pillars outward." },
-      { id: "orbital-settle", idx: "04", name: "Orbital Settle", short: "Orbital Settle", desc: "Steam crank glides in with a subtle -16 degree mechanical rotation settle, then the titanium M scales softly from 1.16x to 1.00x with zero overshoot." },
-      { id: "ring-forge", idx: "05", name: "Ring Forge", short: "Ring Forge", desc: "A hairline perimeter ring draws clockwise around the floating Steam crank; as the ring nears 360 degrees, the titanium M locks crisply into place." },
-      { id: "quiet-breath", idx: "06", name: "Quiet Breath", short: "Quiet Breath", desc: "Ultra-restrained editorial cadence: solo Steam crank holds cleanly for 0.9s before the titanium M cross-emerges with subtle wordmark tracking." }
+      { id: "piston-trace", idx: "01", name: "Piston Trace", short: "Piston Trace", desc: "Steam crank locks in first; then both machined titanium M strokes extrude cleanly out of the lower hub and upper piston joint, turning the shoulders and pressing straight down both pillars." },
+      { id: "crank-unfold", idx: "02", name: "Crank Unfold", short: "Crank Unfold", desc: "The Steam crank settles with a subtle torque pulse, then both titanium M wings sweep open radially around the two piston pivot hubs like counter-rotating machined blades." },
+      { id: "crank-relay", idx: "03", name: "Crank Relay", short: "Crank Relay", desc: "One continuous mechanical chain: lower hub ignites the connecting rod into the upper joint, whose momentum shoots straight into the right M column before the lower hub fires the left V and column." }
     ];
 
     const OV_TESTER_VARS = [
@@ -7004,43 +7001,171 @@
     function ovEaseOutExpo(x) { const c = Math.max(0, Math.min(1, x)); return c >= 1 ? 1 : 1 - Math.pow(2, -9 * c); }
     function ovSeg(p, s, e) { return Math.max(0, Math.min(1, (p - s) / Math.max(0.001, e - s))); }
 
+    function ovEaseInOutCubic(x) {
+      const c = Math.max(0, Math.min(1, x));
+      return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+    }
+
     function renderChoreographedSplashSVG(varIdx, p, uid = "ovsp") {
+      // Phase 1 (0.00..0.34): Obsidian disc + Official Steam Piston Crank
+      // Phase 2 (0.32..0.84): Titanium M extrudes directly FROM the two Steam piston joints (never independent!)
+      // Phase 3 (0.72..1.00): Perimeter ring + SteaMetal wordmark settle
       const discT = ovEaseOutQuint(ovSeg(p, 0.0, 0.22));
-      const crankT = ovEaseOutQuint(ovSeg(p, 0.08, 0.40));
-      const mT = ovEaseOutExpo(ovSeg(p, 0.36, 0.78));
-      const ringT = ovEaseOutQuint(ovSeg(p, 0.45, 0.88));
+      const crankT = ovEaseOutQuint(ovSeg(p, 0.06, 0.34));
+      const ringT = ovEaseOutQuint(ovSeg(p, 0.48, 0.90));
 
-      let lTx = 0, rTx = 0, mTy = 0, mScale = 1, mOp = mT, cRot = 0, cScale = 0.85 + 0.15 * crankT, cTy = 6 * (1 - crankT);
-      let clipW = 120;
-
-      if (varIdx === 0) { // Symmetric Lock
-        lTx = -22 * (1 - mT); rTx = 22 * (1 - mT); mTy = 8 * (1 - mT);
-      } else if (varIdx === 1) { // Piston Rise
-        mTy = 36 * (1 - mT);
-      } else if (varIdx === 2) { // Curtain Unveil
-        clipW = 120 * mT;
-        mOp = mT > 0.02 ? 1 : 0;
-      } else if (varIdx === 3) { // Orbital Settle
-        cRot = -18 * (1 - crankT);
-        mScale = 1.16 - 0.16 * mT;
-      } else if (varIdx === 4) { // Ring Forge
-        const lateM = ovEaseOutExpo(ovSeg(p, 0.52, 0.86));
-        mOp = lateM;
-        lTx = -10 * (1 - lateM); rTx = 10 * (1 - lateM);
-      } else { // Quiet Breath
-        const slowM = ovEaseOutQuint(ovSeg(p, 0.46, 0.88));
-        mOp = slowM;
-        cTy = 2 * (1 - crankT);
-        cScale = 0.94 + 0.06 * crankT;
-      }
-
-      const ringCirc = 2 * Math.PI * 58.2;
-      const dashOff = ringCirc * (1 - (varIdx === 4 ? ovEaseOutQuint(ovSeg(p, 0.14, 0.62)) : ringT));
       const zoomScale = 1.07;
       const ratio = 58.2 / 46.5;
       const innerScale = +(zoomScale * ratio).toFixed(4);
       const ty = +(Math.min(2.5, 43.5 - 30.8 * zoomScale) * ratio).toFixed(2);
-      const clipX = +((120 - clipW) / 2).toFixed(2);
+      const ringCirc = 2 * Math.PI * 58.2;
+      const dashOff = ringCirc * (1 - ringT);
+
+      // Exact SteaMetal M left & right paths
+      const leftMPath = "M10 132 V29 H38.4 C40.7 29 42.6 30.2 43.7 32.3 L61.5 67.5 L50.5 82 L40 57.5 V132 Z";
+      const rightMPath = "M67.6 37.6 L71.8 30.8 C72.7 29.6 74.0 29 75.5 29 H110 V132 H80 V58.5 Z";
+
+      // Helper: crisp zero-bleed machined extrusion masks emerging strictly from the two Steam piston hubs
+      function buildMachinedExtrusionMasks(lFlow, rFlow) {
+        const lDiag = ovSeg(lFlow, 0.00, 0.36);
+        const lSh = ovSeg(lFlow, 0.32, 0.54);
+        const lCol = ovSeg(lFlow, 0.50, 1.00);
+        const diagLen = 46.2;
+        const diagOff = +(diagLen * (1 - lDiag)).toFixed(2);
+        const lShW = lSh > 0.001 ? +(32.6 * lSh + 0.3).toFixed(2) : 0;
+        const lShX = +(40.4 - 32.6 * lSh).toFixed(2);
+        const lColH = lCol > 0.001 ? +(76.8 * lCol).toFixed(2) : 0;
+
+        const rSh = ovSeg(rFlow, 0.00, 0.42);
+        const rCol = ovSeg(rFlow, 0.38, 1.00);
+        const rShW = rSh > 0.001 ? +(45.2 * rSh).toFixed(2) : 0;
+        const rColH = rCol > 0.001 ? +(76.0 * rCol).toFixed(2) : 0;
+
+        return `
+          <clipPath id="${uid}_diagclip"><rect x="40.05" y="0" width="90" height="145"/></clipPath>
+          <mask id="${uid}_lrev">
+            <rect width="120" height="145" fill="black"/>
+            ${lDiag > 0.001 ? `<g clip-path="url(#${uid}_diagclip)"><path d="M 54.5 69.1 L 34.5 27.5" fill="none" stroke="white" stroke-width="24" stroke-linecap="butt" stroke-dasharray="${diagLen}" stroke-dashoffset="${diagOff}"/></g>` : ""}
+            ${lShW > 0 ? `<rect x="${lShX}" y="26" width="${lShW}" height="32.5" fill="white"/>` : ""}
+            ${lColH > 0 ? `<rect x="8" y="57.8" width="32.6" height="${lColH}" fill="white"/>` : ""}
+          </mask>
+          <mask id="${uid}_rrev">
+            <rect width="120" height="145" fill="black"/>
+            ${rShW > 0 ? `<rect x="67.0" y="26" width="${rShW}" height="33.5" fill="white"/>` : ""}
+            ${rColH > 0 ? `<rect x="79" y="58.8" width="33" height="${rColH}" fill="white"/>` : ""}
+          </mask>`;
+      }
+
+      // Helper: monotonic rotary wedge sweep anchored directly on each piston pivot hub
+      function buildWedgePath(cx, cy, r, startDeg, sweepDeg, ccw) {
+        if (sweepDeg <= 0.1) return "";
+        const s = Math.min(359.5, sweepDeg);
+        const a0 = startDeg * Math.PI / 180;
+        const a1 = (ccw ? startDeg - s : startDeg + s) * Math.PI / 180;
+        const x0 = cx + r * Math.cos(a0), y0 = cy + r * Math.sin(a0);
+        const x1 = cx + r * Math.cos(a1), y1 = cy + r * Math.sin(a1);
+        const largeArc = s > 180 ? 1 : 0;
+        const sweepFlag = ccw ? 0 : 1;
+        return `M ${cx} ${cy} L ${x0.toFixed(2)} ${y0.toFixed(2)} A ${r} ${r} 0 ${largeArc} ${sweepFlag} ${x1.toFixed(2)} ${y1.toFixed(2)} Z`;
+      }
+
+      const ovFlowEase = (x) => {
+        const c = Math.max(0, Math.min(1, x));
+        return c < 0.5 ? 2 * c * c : 1 - Math.pow(-2 * c + 2, 2) / 2;
+      };
+
+      let cRot = 0, cScale = 0.88 + 0.12 * crankT, cTy = 4 * (1 - crankT);
+      let crankMarkup = "";
+      let mDefsMarkup = "";
+      let mBodyMarkup = "";
+
+      if (varIdx === 0) {
+        // 01 · Piston Trace: Machined titanium M extrudes cleanly out of both piston hubs simultaneously!
+        const lFlow = ovFlowEase(ovSeg(p, 0.34, 0.84));
+        const rFlow = ovFlowEase(ovSeg(p, 0.36, 0.82));
+        const lOp = ovSeg(lFlow, 0.0, 0.04);
+        const rOp = ovSeg(rFlow, 0.0, 0.04);
+        cRot = -6 * (1 - crankT);
+
+        mDefsMarkup = buildMachinedExtrusionMasks(lFlow, rFlow);
+        mBodyMarkup = `
+          <g mask="url(#${uid}_mcut)">
+            <g opacity="${lOp.toFixed(3)}" mask="url(#${uid}_lrev)"><path d="${leftMPath}" fill="#cad0dc"/></g>
+            <g opacity="${rOp.toFixed(3)}" mask="url(#${uid}_rrev)"><path d="${rightMPath}" fill="#cad0dc"/></g>
+          </g>`;
+      } else if (varIdx === 1) {
+        // 02 · Crank Unfold: Counter-rotating machined titanium wings sweep open around both piston hubs!
+        const uT = ovFlowEase(ovSeg(p, 0.34, 0.84));
+        const lWedge = buildWedgePath(58.2, 76.8, 120, -78, 184 * uT, true);
+        const rWedge = buildWedgePath(75.2, 49.2, 120, -124, 214 * uT, false);
+        cRot = -12 * (1 - crankT);
+
+        mDefsMarkup = `
+          <mask id="${uid}_lrev">
+            <rect width="120" height="145" fill="black"/>
+            ${lWedge ? `<path d="${lWedge}" fill="white"/>` : ""}
+          </mask>
+          <mask id="${uid}_rrev">
+            <rect width="120" height="145" fill="black"/>
+            ${rWedge ? `<path d="${rWedge}" fill="white"/>` : ""}
+          </mask>`;
+        mBodyMarkup = `
+          <g mask="url(#${uid}_mcut)">
+            <g mask="url(#${uid}_lrev)"><path d="${leftMPath}" fill="#cad0dc"/></g>
+            <g mask="url(#${uid}_rrev)"><path d="${rightMPath}" fill="#cad0dc"/></g>
+          </g>`;
+      } else {
+        // 03 · Crank Relay: Sequential kinetic chain: lower hub -> rod -> upper joint -> right M -> left M!
+        const hub1T = ovEaseOutQuint(ovSeg(p, 0.06, 0.22));
+        const rodT = ovEaseOutExpo(ovSeg(p, 0.14, 0.30));
+        const hub2T = ovEaseOutQuint(ovSeg(p, 0.22, 0.36));
+        const rFlow = ovFlowEase(ovSeg(p, 0.32, 0.72));
+        const lFlow = ovFlowEase(ovSeg(p, 0.42, 0.84));
+        const rOp = ovSeg(rFlow, 0.0, 0.04);
+        const lOp = ovSeg(lFlow, 0.0, 0.04);
+        const rodLen = 36;
+        const rodOff = +(rodLen * (1 - rodT)).toFixed(2);
+        cScale = 1; cTy = 0; cRot = 0;
+
+        mDefsMarkup = `
+          <mask id="${uid}_rodrev">
+            <rect width="120" height="145" fill="black"/>
+            <path d="M 58.2 76.8 L 75.2 49.2" fill="none" stroke="white" stroke-width="26" stroke-linecap="butt" stroke-dasharray="${rodLen}" stroke-dashoffset="${rodOff}"/>
+          </mask>
+          ${buildMachinedExtrusionMasks(lFlow, rFlow)}`;
+        mBodyMarkup = `
+          <g mask="url(#${uid}_mcut)">
+            <g opacity="${rOp.toFixed(3)}" mask="url(#${uid}_rrev)"><path d="${rightMPath}" fill="#cad0dc"/></g>
+            <g opacity="${lOp.toFixed(3)}" mask="url(#${uid}_lrev)"><path d="${leftMPath}" fill="#cad0dc"/></g>
+          </g>`;
+        crankMarkup = `
+          <g>
+            <g opacity="${rodT > 0.01 ? 1 : 0}" mask="url(#${uid}_rodrev)">
+              <path d="M49.4 71.4 Q60.2 59.2 68.8 45.2 L81.6 53.0 Q73.6 67.2 67.2 82.0 Z" fill="#ffffff"/>
+            </g>
+            <g opacity="${hub1T.toFixed(3)}" transform="translate(58.2,76.8) scale(${(0.7 + 0.3 * hub1T).toFixed(3)}) translate(-58.2,-76.8)">
+              <circle cx="58.2" cy="76.8" r="14" fill="#ffffff"/>
+              <circle cx="58.2" cy="76.8" r="6.2" fill="#12151c"/>
+            </g>
+            <g opacity="${hub2T.toFixed(3)}" transform="translate(75.2,49.2) scale(${(0.7 + 0.3 * hub2T).toFixed(3)}) translate(-75.2,-49.2)">
+              <circle cx="75.2" cy="49.2" r="10.2" fill="#ffffff"/>
+              <circle cx="75.2" cy="49.2" r="6.4" fill="#12151c"/>
+              <circle cx="75.2" cy="49.2" r="3.4" fill="#ffffff"/>
+            </g>
+          </g>`;
+      }
+
+      if (!crankMarkup) {
+        crankMarkup = `
+          <g opacity="${crankT.toFixed(3)}" transform="translate(65,${(62 + cTy).toFixed(2)}) rotate(${cRot.toFixed(2)}) scale(${cScale.toFixed(3)}) translate(-65,-62)">
+            <circle cx="58.2" cy="76.8" r="14" fill="#ffffff"/>
+            <circle cx="75.2" cy="49.2" r="10.2" fill="#ffffff"/>
+            <path d="M49.4 71.4 Q60.2 59.2 68.8 45.2 L81.6 53.0 Q73.6 67.2 67.2 82.0 Z" fill="#ffffff"/>
+            <circle cx="58.2" cy="76.8" r="6.2" fill="#12151c"/>
+            <circle cx="75.2" cy="49.2" r="6.4" fill="#12151c"/>
+            <circle cx="75.2" cy="49.2" r="3.4" fill="#ffffff"/>
+          </g>`;
+      }
 
       return `<svg width="128" height="128" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
         <defs>
@@ -7048,33 +7173,23 @@
             <stop offset="0%" stop-color="#1b1e26"/><stop offset="100%" stop-color="#0c0e13"/>
           </linearGradient>
           <clipPath id="${uid}_clip"><circle cx="60" cy="60" r="58.2"/></clipPath>
-          <clipPath id="${uid}_curt"><rect x="${clipX}" y="0" width="${clipW.toFixed(2)}" height="120"/></clipPath>
           <mask id="${uid}_mcut">
-            <rect width="120" height="120" fill="white"/>
+            <rect width="120" height="145" fill="white"/>
             <g transform="translate(65,${(62 + cTy).toFixed(2)}) rotate(${cRot.toFixed(2)}) scale(${cScale.toFixed(3)}) translate(-65,-62)">
               <circle cx="58.2" cy="76.8" r="14" fill="black" stroke="black" stroke-width="6.8"/>
               <circle cx="75.2" cy="49.2" r="10.2" fill="black" stroke="black" stroke-width="6.8"/>
               <path d="M49.4 71.4 Q60.2 59.2 68.8 45.2 L81.6 53.0 Q73.6 67.2 67.2 82.0 Z" fill="black" stroke="black" stroke-width="6.8" stroke-linejoin="round"/>
             </g>
           </mask>
+          ${mDefsMarkup}
         </defs>
         <g opacity="${discT.toFixed(3)}" transform="translate(60,60) scale(${(0.92 + 0.08 * discT).toFixed(3)}) translate(-60,-60)">
           <circle cx="60" cy="60" r="58.2" fill="url(#${uid}_disc)"/>
         </g>
         <g clip-path="url(#${uid}_clip)">
           <g transform="translate(60,${(60 + ty).toFixed(2)}) scale(${innerScale}) translate(-60,-60)">
-            <g clip-path="url(#${uid}_curt)" opacity="${mOp.toFixed(3)}" mask="url(#${uid}_mcut)" transform="translate(60,60) scale(${mScale.toFixed(3)}) translate(-60,-60)">
-              <path d="M10 132 V29 H38.4 C40.7 29 42.6 30.2 43.7 32.3 L61.5 67.5 L50.5 82 L40 57.5 V132 Z" fill="#cad0dc" transform="translate(${lTx.toFixed(2)},${mTy.toFixed(2)})"/>
-              <path d="M67.6 37.6 L71.8 30.8 C72.7 29.6 74.0 29 75.5 29 H110 V132 H80 V58.5 Z" fill="#cad0dc" transform="translate(${rTx.toFixed(2)},${mTy.toFixed(2)})"/>
-            </g>
-            <g opacity="${crankT.toFixed(3)}" transform="translate(65,${(62 + cTy).toFixed(2)}) rotate(${cRot.toFixed(2)}) scale(${cScale.toFixed(3)}) translate(-65,-62)">
-              <circle cx="58.2" cy="76.8" r="14" fill="#ffffff"/>
-              <circle cx="75.2" cy="49.2" r="10.2" fill="#ffffff"/>
-              <path d="M49.4 71.4 Q60.2 59.2 68.8 45.2 L81.6 53.0 Q73.6 67.2 67.2 82.0 Z" fill="#ffffff"/>
-              <circle cx="58.2" cy="76.8" r="6.2" fill="#12151c"/>
-              <circle cx="75.2" cy="49.2" r="6.4" fill="#12151c"/>
-              <circle cx="75.2" cy="49.2" r="3.4" fill="#ffffff"/>
-            </g>
+            ${mBodyMarkup}
+            ${crankMarkup}
           </g>
         </g>
         <circle cx="60" cy="60" r="58.2" stroke="rgba(255,255,255,0.20)" stroke-width="1.8" stroke-dasharray="${ringCirc.toFixed(2)}" stroke-dashoffset="${dashOff.toFixed(2)}" transform="rotate(-90 60 60)"/>
@@ -7095,9 +7210,9 @@
         word.style.transform = `translateY(${(8 * (1 - textT)).toFixed(2)}px)`;
       }
       if (phaseEl) {
-        phaseEl.textContent = ovSplashProgress < 0.36
-          ? "Phase 1 · Official Steam Crank Appears"
-          : (ovSplashProgress < 0.74 ? "Phase 2 · Machined Titanium M Locks In" : "Phase 3 · SteaMetal Resolved");
+        phaseEl.textContent = ovSplashProgress < 0.34
+          ? "Phase 1 · Steam Piston Appears"
+          : (ovSplashProgress < 0.80 ? "Phase 2 · Titanium M Extrudes from Piston" : "Phase 3 · SteaMetal Resolved");
       }
       if (slider) slider.value = String(Math.round(ovSplashProgress * 100));
       if (pctEl) pctEl.textContent = Math.round(ovSplashProgress * 100) + "%";
@@ -9274,7 +9389,7 @@
             </div>
             <div class="lg:col-span-6 space-y-5">
               <div class="space-y-2.5">
-                <p class="text-xs font-medium uppercase tracking-[0.16em] muted">Splash ${spec.idx} of 06 · Steam Appears, Then M Arrives</p>
+                <p class="text-xs font-medium uppercase tracking-[0.16em] muted">Splash ${spec.idx} of 03 · M Extrudes From Piston</p>
                 <h1 class="text-[38px] sm:text-[42px] font-semibold tracking-[-0.032em] leading-[1.06]">${spec.name}</h1>
                 <p class="text-[15px] muted leading-relaxed max-w-lg">${spec.desc}</p>
               </div>
