@@ -1,22 +1,23 @@
 import SwiftUI
 
-// MARK: - Choreographed Splash Screen Animation (Steam Mark Appearing -> Machined Titanium "M" Locking In)
+// MARK: - Locked Choreographed Splash Screen Animation (02 Crank Unfold: Steam Piston -> Counter-Rotating Titanium M Wings)
 
-/// Pure timing math for the deliberate, slow, Apple-hardware-grade SteaMetal splash choreography.
-/// Phase 1 (0.00...0.38): Obsidian disc settles + pure white Steam crank emerges cleanly at center.
-/// Phase 2 (0.38...0.74): Left & right titanium M pillars glide inward symmetrically, carving the
-///                         6.8pt destinationOut halo around the floating Steam crank.
-/// Phase 3 (0.74...1.00): Perimeter ring finishes + crisp "SteaMetal" wordmark resolves beneath.
+/// Pure timing math for the locked SteaMetal 02 Crank Unfold splash choreography.
+/// Phase 1 (0.00...0.34): Obsidian disc settles + pure white Steam crank arrives with a subtle -12 deg torque pulse.
+/// Phase 2 (0.34...0.84): Left & right machined titanium M wings sweep open radially in counter-rotating arcs
+///                        anchored directly on the lower (58.2, 76.8) and upper (75.2, 49.2) Steam piston hubs,
+///                        carving the 6.8pt destinationOut halo moat around the crank.
+/// Phase 3 (0.48...1.00): Perimeter ring completes from 12 o'clock + crisp "SteaMetal" wordmark resolves beneath.
 public struct SplashChoreographyFrame: Sendable, Equatable {
     public let discOpacity: Double
     public let discScale: CGFloat
     public let crankOpacity: Double
     public let crankScale: CGFloat
     public let crankOffsetY: CGFloat
-    public let pillarsOpacity: Double
-    public let leftPillarOffsetX: CGFloat
-    public let rightPillarOffsetX: CGFloat
-    public let pillarOffsetY: CGFloat
+    public let crankRotationDegrees: Double
+    public let unfoldProgress: Double
+    public let leftSweepDegrees: Double
+    public let rightSweepDegrees: Double
     public let ringTrim: CGFloat
     public let wordmarkOpacity: Double
     public let wordmarkOffsetY: CGFloat
@@ -24,27 +25,27 @@ public struct SplashChoreographyFrame: Sendable, Equatable {
     public static func evaluate(progress raw: Double) -> SplashChoreographyFrame {
         let p = max(0.0, min(1.0, raw))
 
-        // Phase 1: Disc + pure white Steam crank emerge first
+        // Phase 1: Obsidian disc + pure white Steam piston crank settle with subtle torque
         let discT = easeOutQuint(segment(p, start: 0.00, end: 0.22))
-        let crankT = easeOutQuint(segment(p, start: 0.08, end: 0.40))
+        let crankT = easeOutQuint(segment(p, start: 0.06, end: 0.34))
 
-        // Phase 2: Machined titanium M pillars glide deliberately inward and lock around the crank
-        let mT = easeOutExpo(segment(p, start: 0.36, end: 0.76))
+        // Phase 2: Counter-rotating machined titanium M wings sweep open from both piston pivot hubs
+        let unfoldT = easeInOutQuad(segment(p, start: 0.34, end: 0.84))
 
-        // Phase 3: Quiet perimeter ring + wordmark settle
-        let ringT = easeOutCubic(segment(p, start: 0.56, end: 0.88))
+        // Phase 3: Quiet perimeter hairline ring + wordmark settle
+        let ringT = easeOutQuint(segment(p, start: 0.48, end: 0.90))
         let textT = easeOutQuint(segment(p, start: 0.68, end: 0.96))
 
         return SplashChoreographyFrame(
             discOpacity: discT,
             discScale: CGFloat(0.92 + 0.08 * discT),
             crankOpacity: crankT,
-            crankScale: CGFloat(0.84 + 0.16 * crankT),
-            crankOffsetY: CGFloat(6.0 * (1.0 - crankT)),
-            pillarsOpacity: mT,
-            leftPillarOffsetX: CGFloat(-22.0 * (1.0 - mT)),
-            rightPillarOffsetX: CGFloat(22.0 * (1.0 - mT)),
-            pillarOffsetY: CGFloat(10.0 * (1.0 - mT)),
+            crankScale: CGFloat(0.88 + 0.12 * crankT),
+            crankOffsetY: CGFloat(4.0 * (1.0 - crankT)),
+            crankRotationDegrees: -12.0 * (1.0 - crankT),
+            unfoldProgress: unfoldT,
+            leftSweepDegrees: 184.0 * unfoldT,
+            rightSweepDegrees: 214.0 * unfoldT,
             ringTrim: CGFloat(ringT),
             wordmarkOpacity: textT,
             wordmarkOffsetY: CGFloat(8.0 * (1.0 - textT))
@@ -58,22 +59,17 @@ public struct SplashChoreographyFrame: Sendable, Equatable {
     }
 
     @inline(__always)
-    private static func easeOutCubic(_ x: Double) -> Double {
-        1.0 - pow(1.0 - x, 3.0)
+    private static func easeInOutQuad(_ x: Double) -> Double {
+        x < 0.5 ? 2.0 * x * x : 1.0 - pow(-2.0 * x + 2.0, 2.0) / 2.0
     }
 
     @inline(__always)
     private static func easeOutQuint(_ x: Double) -> Double {
         1.0 - pow(1.0 - x, 5.0)
     }
-
-    @inline(__always)
-    private static func easeOutExpo(_ x: Double) -> Double {
-        x >= 1.0 ? 1.0 : 1.0 - pow(2.0, -9.0 * x)
-    }
 }
 
-/// Pure flat 2D Splash Screen View presenting the Steam crank first, then locking the machined titanium M.
+/// Pure flat 2D Splash Screen View presenting the Steam crank first, then unfolding the machined titanium M from both piston hubs.
 public struct SplashScreenView: View {
     @Environment(\.steametalTheme) private var theme
     @Environment(\.steametalSnapshotMode) private var isSnapshot
@@ -183,7 +179,7 @@ public struct ChoreographedBrandEmblemCanvas: View {
                 )
             }
 
-            // 2. Clipped Emblem Geometry: Steam Crank First -> Titanium M Locking Around It
+            // 2. Clipped Emblem Geometry: Steam Crank First -> Counter-Rotating Titanium M Unfolding from Both Hubs
             let zoomScale: CGFloat = 1.07
             let ratio: CGFloat = 58.2 / 46.5
             let innerScale = zoomScale * ratio
@@ -198,22 +194,46 @@ public struct ChoreographedBrandEmblemCanvas: View {
                 clipped.scaleBy(x: innerScale, y: innerScale)
                 clipped.translateBy(x: -60, y: -60)
 
-                // Phase 2: Machined titanium M pillars gliding inward with 6.8pt halo cutout around crank
-                if frame.pillarsOpacity > 0.001 {
+                // Phase 2: Machined titanium M wings sweeping open from lower (58.2, 76.8) and upper (75.2, 49.2) hubs
+                if frame.unfoldProgress > 0.001 {
                     clipped.drawLayer { pillars in
-                        pillars.opacity = frame.pillarsOpacity
+                        if frame.leftSweepDegrees > 0.1 {
+                            var leftCtx = pillars
+                            leftCtx.clip(
+                                to: Self.rotaryWedgePath(
+                                    center: CGPoint(x: 58.2, y: 76.8),
+                                    radius: 120,
+                                    startDegrees: -78.0,
+                                    sweepDegrees: frame.leftSweepDegrees,
+                                    counterClockwise: true
+                                )
+                            )
+                            leftCtx.fill(BrandIconGeometry.cachedLeftPillar, with: .color(mainColor))
+                        }
 
-                        var leftCtx = pillars
-                        leftCtx.translateBy(x: frame.leftPillarOffsetX, y: frame.pillarOffsetY)
-                        leftCtx.fill(BrandIconGeometry.cachedLeftPillar, with: .color(mainColor))
+                        if frame.rightSweepDegrees > 0.1 {
+                            var rightCtx = pillars
+                            rightCtx.clip(
+                                to: Self.rotaryWedgePath(
+                                    center: CGPoint(x: 75.2, y: 49.2),
+                                    radius: 120,
+                                    startDegrees: -124.0,
+                                    sweepDegrees: frame.rightSweepDegrees,
+                                    counterClockwise: false
+                                )
+                            )
+                            rightCtx.fill(BrandIconGeometry.cachedRightPillar, with: .color(mainColor))
+                        }
 
-                        var rightCtx = pillars
-                        rightCtx.translateBy(x: frame.rightPillarOffsetX, y: frame.pillarOffsetY)
-                        rightCtx.fill(BrandIconGeometry.cachedRightPillar, with: .color(mainColor))
-
-                        pillars.blendMode = .destinationOut
-                        pillars.fill(BrandIconGeometry.cachedCrankSilhouette, with: .color(.black))
-                        pillars.stroke(
+                        // Carve exact 6.8pt obsidian moat aligned to the active Steam crank transform
+                        var moatCtx = pillars
+                        moatCtx.blendMode = .destinationOut
+                        moatCtx.translateBy(x: 65, y: 62 + frame.crankOffsetY)
+                        moatCtx.rotate(by: .degrees(frame.crankRotationDegrees))
+                        moatCtx.scaleBy(x: frame.crankScale, y: frame.crankScale)
+                        moatCtx.translateBy(x: -65, y: -62)
+                        moatCtx.fill(BrandIconGeometry.cachedCrankSilhouette, with: .color(.black))
+                        moatCtx.stroke(
                             BrandIconGeometry.cachedCrankSilhouette,
                             with: .color(.black),
                             style: StrokeStyle(lineWidth: 6.8, lineCap: .round, lineJoin: .round)
@@ -221,11 +241,12 @@ public struct ChoreographedBrandEmblemCanvas: View {
                     }
                 }
 
-                // Phase 1: Pure white floating Steam piston crank appearing first
+                // Phase 1: Pure white floating Steam piston crank arriving first with subtle torque pulse
                 if frame.crankOpacity > 0.001 {
                     clipped.drawLayer { crank in
                         crank.opacity = frame.crankOpacity
                         crank.translateBy(x: 65, y: 62 + frame.crankOffsetY)
+                        crank.rotate(by: .degrees(frame.crankRotationDegrees))
                         crank.scaleBy(x: frame.crankScale, y: frame.crankScale)
                         crank.translateBy(x: -65, y: -62)
 
@@ -239,17 +260,46 @@ public struct ChoreographedBrandEmblemCanvas: View {
                 }
             }
 
-            // 3. Quiet perimeter hairline ring completing gently around the emblem
+            // 3. Quiet perimeter hairline ring completing clockwise from 12 o'clock
             if frame.ringTrim > 0.001 {
-                let ringArc = discPath.trimmedPath(from: 0, to: frame.ringTrim)
+                var ringArc = Path()
+                ringArc.addArc(
+                    center: CGPoint(x: 60, y: 60),
+                    radius: 58.2,
+                    startAngle: .degrees(-90.0),
+                    endAngle: .degrees(-90.0 + 360.0 * Double(frame.ringTrim)),
+                    clockwise: false
+                )
                 context.stroke(
                     ringArc,
-                    with: .color(Color.white.opacity(0.18)),
+                    with: .color(Color.white.opacity(0.20)),
                     style: StrokeStyle(lineWidth: 1.8, lineCap: .round)
                 )
             }
         }
         .frame(width: size, height: size)
         .clipShape(Circle())
+    }
+
+    private static func rotaryWedgePath(
+        center: CGPoint,
+        radius: CGFloat,
+        startDegrees: Double,
+        sweepDegrees: Double,
+        counterClockwise: Bool
+    ) -> Path {
+        let clampedSweep = min(359.5, max(0.0, sweepDegrees))
+        let endDegrees = counterClockwise ? (startDegrees - clampedSweep) : (startDegrees + clampedSweep)
+        var path = Path()
+        path.move(to: center)
+        path.addArc(
+            center: center,
+            radius: radius,
+            startAngle: .degrees(startDegrees),
+            endAngle: .degrees(endDegrees),
+            clockwise: counterClockwise
+        )
+        path.closeSubpath()
+        return path
     }
 }
