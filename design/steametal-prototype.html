@@ -6947,9 +6947,9 @@
     ];
 
     const OV_PLAY_VARS = [
-      { id: "readiness-dial", idx: "01", name: "Readiness Dial", short: "Readiness Dial", desc: "Centered Adaptive Surface window leading with a circular FPS Readiness Ring, plain-English verdict, and a 3-column hairline preset strip before opening Mac Spec." },
-      { id: "editorial-split", idx: "02", name: "Editorial Split", short: "Editorial Split", desc: "Pairs wide 16:10 game cover artwork on the left with a centered vertical hairline into massive typographic FPS and pure hairline preset rows on the right." },
-      { id: "steam-navy-stage", idx: "03", name: "Steam Navy Stage", short: "Steam Navy", desc: "Opaque Steam Navy (#162A45) hero verdict surface with big tabular FPS and a flush readiness meter above a clean borderless Adaptive Surface preset strip." }
+      { id: "precision-ring", idx: "01", name: "Precision Ring", short: "Precision Ring", desc: "Editorial Split with wide 16:10 artwork left and a centered thin-machined 360-degree verdict-colored FPS ring above 3 hairline preset rows on the right." },
+      { id: "soft-tint-ring", idx: "02", name: "Soft Tint Ring", short: "Soft Tint Ring", desc: "Editorial Split adding a delicate flat 8% verdict-tinted interior disc inside a slightly bolder 6.5px centered FPS ring so the readiness color glows cleanly." },
+      { id: "open-gauge-arc", idx: "03", name: "Open Gauge Arc", short: "Open Gauge", desc: "Editorial Split framing the centered tabular FPS inside a 270-degree open instrument arc in verdict base color with the FPS unit tucked neatly in the base notch." }
     ];
 
     const OV_PERF_VARS = [
@@ -7222,35 +7222,40 @@
 
     function renderOvPlayMiniThumb(idx) {
       if (idx === 0) {
-        // 01 Readiness Dial: centered circular FPS dial + 3-col hairline strip
+        // 01 Precision Ring: Editorial Split + crisp thin 360 ring right
         return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="46" height="30" viewBox="0 0 46 30" fill="none">
           <rect x="4" y="3" width="38" height="24" rx="5" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.2"/>
-          <circle cx="23" cy="12.5" r="5" stroke="#30c48d" stroke-width="1.8" stroke-dasharray="25 8"/>
-          <line x1="7" y1="21" x2="39" y2="21" stroke="currentColor" stroke-opacity="0.16" stroke-width="1"/>
-          <line x1="17.5" y1="21.5" x2="17.5" y2="25" stroke="currentColor" stroke-opacity="0.18" stroke-width="1"/>
-          <line x1="28.5" y1="21.5" x2="28.5" y2="25" stroke="currentColor" stroke-opacity="0.18" stroke-width="1"/>
-        </svg></div>`;
-      }
-      if (idx === 1) {
-        // 02 Editorial Split: 16:10 artwork left + vertical hairline + big FPS & rows right
-        return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="46" height="30" viewBox="0 0 46 30" fill="none">
-          <rect x="4" y="3" width="38" height="24" rx="5" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.2"/>
-          <rect x="7" y="7.5" width="13.5" height="9" rx="2.2" fill="currentColor" fill-opacity="0.18"/>
-          <rect x="7" y="19" width="10" height="2" rx="1" fill="#30c48d"/>
+          <rect x="7" y="7" width="13.5" height="8.5" rx="2.2" fill="currentColor" fill-opacity="0.18"/>
+          <rect x="7" y="18.5" width="9" height="2" rx="1" fill="#30c48d"/>
           <line x1="23" y1="6.5" x2="23" y2="23.5" stroke="currentColor" stroke-opacity="0.18" stroke-width="1"/>
-          <rect x="26" y="7.5" width="11" height="4.5" rx="1.2" fill="currentColor" fill-opacity="0.55"/>
-          <line x1="26" y1="15.5" x2="38.5" y2="15.5" stroke="currentColor" stroke-opacity="0.24" stroke-width="1"/>
+          <circle cx="32" cy="11.5" r="4.5" stroke="currentColor" stroke-opacity="0.16" stroke-width="1.3"/>
+          <circle cx="32" cy="11.5" r="4.5" stroke="#30c48d" stroke-width="1.4" stroke-dasharray="22 8" stroke-linecap="round"/>
           <line x1="26" y1="19" x2="38.5" y2="19" stroke="currentColor" stroke-opacity="0.24" stroke-width="1"/>
           <line x1="26" y1="22.5" x2="38.5" y2="22.5" stroke="currentColor" stroke-opacity="0.24" stroke-width="1"/>
         </svg></div>`;
       }
-      // 03 Steam Navy Stage: opaque #162A45 hero + flush meter + 3-col hairline strip below
+      if (idx === 1) {
+        // 02 Soft Tint Ring: Editorial Split + verdict-tinted 360 ring right
+        return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="46" height="30" viewBox="0 0 46 30" fill="none">
+          <rect x="4" y="3" width="38" height="24" rx="5" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.2"/>
+          <rect x="7" y="7" width="13.5" height="8.5" rx="2.2" fill="currentColor" fill-opacity="0.18"/>
+          <rect x="7" y="18.5" width="9" height="2" rx="1" fill="#30c48d"/>
+          <line x1="23" y1="6.5" x2="23" y2="23.5" stroke="currentColor" stroke-opacity="0.18" stroke-width="1"/>
+          <circle cx="32" cy="11.5" r="4.5" fill="#30c48d" fill-opacity="0.16" stroke="#30c48d" stroke-width="1.7" stroke-dasharray="23 7" stroke-linecap="round"/>
+          <line x1="26" y1="19" x2="38.5" y2="19" stroke="currentColor" stroke-opacity="0.24" stroke-width="1"/>
+          <line x1="26" y1="22.5" x2="38.5" y2="22.5" stroke="currentColor" stroke-opacity="0.24" stroke-width="1"/>
+        </svg></div>`;
+      }
+      // 03 Open Gauge Arc: Editorial Split + 270-degree open speedometer gauge right
       return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="46" height="30" viewBox="0 0 46 30" fill="none">
         <rect x="4" y="3" width="38" height="24" rx="5" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.2"/>
-        <path d="M 4.6 8 C 4.6 5.2 6.6 3.6 9 3.6 H 37 C 39.4 3.6 41.4 5.2 41.4 8 V 17 H 4.6 Z" fill="#162a45"/>
-        <line x1="4.6" y1="17" x2="34" y2="17" stroke="#30c48d" stroke-width="1.6"/>
-        <line x1="17.5" y1="19.5" x2="17.5" y2="24.5" stroke="currentColor" stroke-opacity="0.18" stroke-width="1"/>
-        <line x1="28.5" y1="19.5" x2="28.5" y2="24.5" stroke="currentColor" stroke-opacity="0.18" stroke-width="1"/>
+        <rect x="7" y="7" width="13.5" height="8.5" rx="2.2" fill="currentColor" fill-opacity="0.18"/>
+        <rect x="7" y="18.5" width="9" height="2" rx="1" fill="#30c48d"/>
+        <line x1="23" y1="6.5" x2="23" y2="23.5" stroke="currentColor" stroke-opacity="0.18" stroke-width="1"/>
+        <circle cx="32" cy="12" r="4.5" stroke="currentColor" stroke-opacity="0.16" stroke-width="1.5" stroke-dasharray="21.2 28.3" stroke-linecap="round" transform="rotate(135 32 12)"/>
+        <circle cx="32" cy="12" r="4.5" stroke="#30c48d" stroke-width="1.6" stroke-dasharray="17 28.3" stroke-linecap="round" transform="rotate(135 32 12)"/>
+        <line x1="26" y1="19" x2="38.5" y2="19" stroke="currentColor" stroke-opacity="0.24" stroke-width="1"/>
+        <line x1="26" y1="22.5" x2="38.5" y2="22.5" stroke="currentColor" stroke-opacity="0.24" stroke-width="1"/>
       </svg></div>`;
     }
 
@@ -7276,8 +7281,7 @@
       const mac = OV_MAC_TIERS[ovMacTier] || OV_MAC_TIERS[0];
       const g = OV_PLAY_GAMES[ovPlayGame] || OV_PLAY_GAMES[0];
       const r = evalOvPlayability(ovMacTier, ovPlayGame);
-      const ringCirc = 2 * Math.PI * 54;
-      const ringOff = +(ringCirc * (1 - r.score / 100)).toFixed(2);
+      const fillFrac = r.score === 0 ? 1.0 : Math.max(0.12, r.score / 100);
 
       // Update Mac & Game selector pills smoothly
       document.querySelectorAll("[data-ov-mac]").forEach(btn => {
@@ -7297,7 +7301,6 @@
 
       setTxt("ovPlayTitle", g.title);
       setTxt("ovPlayMac", `${mac.name} · ${mac.ram} GB Unified`);
-      setTxt("ovPlayMacFoot", `Expected on ${mac.name}`);
       const footNote = document.getElementById("ovPlayFooterNote");
       if (footNote) {
         const msg = `Checked for ${mac.name} · ${mac.ram} GB`;
@@ -7317,18 +7320,20 @@
       if (badge) {
         badge.textContent = r.verdict;
         badge.style.color = r.color;
-        badge.style.background = badge.hasAttribute("data-on-navy") ? `${r.color}28` : `${r.color}22`;
+        badge.style.background = `${r.color}22`;
       }
 
       const ringEl = document.getElementById("ovPlayRingArc");
       if (ringEl) {
-        ringEl.style.strokeDashoffset = String(ringOff);
+        const arcLen = parseFloat(ringEl.getAttribute("data-arclen") || "333.01");
+        const off = +(arcLen * (1 - fillFrac)).toFixed(2);
+        ringEl.style.strokeDashoffset = String(off);
         ringEl.style.stroke = r.color;
+        ringEl.style.strokeOpacity = r.score === 0 ? "0.78" : "1";
       }
-      const navyLine = document.getElementById("ovPlayNavyMeter");
-      if (navyLine) {
-        navyLine.style.width = `${Math.max(8, r.score)}%`;
-        navyLine.style.background = r.color;
+      const tintEl = document.getElementById("ovPlayRingTint");
+      if (tintEl) {
+        tintEl.style.fill = `${r.color}16`;
       }
 
       const cta = document.getElementById("ovPlayCta");
@@ -10203,8 +10208,6 @@
         const mac = OV_MAC_TIERS[ovMacTier] || OV_MAC_TIERS[0];
         const g = OV_PLAY_GAMES[ovPlayGame] || OV_PLAY_GAMES[0];
         const r = evalOvPlayability(ovMacTier, ovPlayGame);
-        const ringCirc = +(2 * Math.PI * 54).toFixed(2);
-        const ringOff = +(ringCirc * (1 - r.score / 100)).toFixed(2);
         const surfBg = isDark ? "#13151b" : "#ffffff";
         const surfBorder = isDark ? "rgba(255,255,255,0.10)" : "rgba(18,21,28,0.10)";
         const surfLine = isDark ? "rgba(255,255,255,0.09)" : "rgba(18,21,28,0.09)";
@@ -10213,199 +10216,115 @@
         const pillTrack = isDark ? "rgba(255,255,255,0.06)" : "rgba(18,21,28,0.05)";
         const pillActiveBg = isDark ? "rgba(255,255,255,0.14)" : "#ffffff";
         const pillActiveBorder = isDark ? "rgba(255,255,255,0.12)" : "rgba(18,21,28,0.10)";
-        const bareClose = (col) => `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="${col}" stroke-width="1.9" stroke-linecap="round"><path d="M6 6L18 18M18 6L6 18"/></svg>`;
-        const segControl = (onNavy = false) => `
-          <div class="inline-flex items-center p-[3px] rounded-full text-[11.5px] font-medium" style="background:${onNavy ? "rgba(255,255,255,0.08)" : pillTrack};border:1px solid ${onNavy ? "rgba(255,255,255,0.10)" : surfLine}">
-            <button type="button" class="px-3 py-1 rounded-full font-semibold cursor-default" style="background:${onNavy ? "rgba(255,255,255,0.18)" : pillActiveBg};color:${onNavy ? "#ffffff" : surfInk};border:1px solid ${onNavy ? "rgba(255,255,255,0.14)" : pillActiveBorder}">Expected</button>
-            <button type="button" onclick="nudgeMacSpecNext()" class="px-3 py-1 rounded-full cursor-pointer transition-opacity hover:opacity-90" style="color:${onNavy ? "rgba(255,255,255,0.62)" : "var(--muted)"};opacity:0.82">Mac Spec</button>
-          </div>`;
+        const bareClose = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 6L18 18M18 6L6 18"/></svg>`;
+        const fillFrac = r.score === 0 ? 1.0 : Math.max(0.12, r.score / 100);
+        const ringCirc = +(2 * Math.PI * 53).toFixed(2); // 333.01
 
-        let playCardHTML = "";
-
+        let ringDialHTML = "";
         if (vIdx === 0) {
-          // 01 · Readiness Dial: Centered circular FPS Readiness Ring + bold verdict + 3-col hairline preset strip
-          playCardHTML = `
-            <div id="ovPlayShell" class="w-full max-w-[680px] h-[446px] mx-auto rounded-[28px] overflow-hidden flex flex-col" style="background:${surfBg};border:1px solid ${surfBorder};color:${surfInk};transition:background-color 320ms ease,border-color 320ms ease">
-              <div class="px-6 py-4 flex items-center justify-between gap-4 shrink-0" style="border-bottom:1px solid ${surfLine}">
-                <div class="flex items-center gap-3 min-w-0">
-                  <img id="ovPlayArt" src="${g.art}" alt="" class="w-10 h-10 rounded-[10px] object-cover shrink-0" style="border:1px solid ${surfLine}"/>
-                  <div class="min-w-0">
-                    <h3 id="ovPlayTitle" class="text-[15.5px] font-semibold tracking-[-0.02em] truncate">${g.title}</h3>
-                    <p id="ovPlayMac" class="text-[11.5px] muted truncate">${mac.name} · ${mac.ram} GB Unified</p>
-                  </div>
-                </div>
-                <div class="flex items-center gap-3 shrink-0">
-                  ${segControl(false)}
-                  <button type="button" class="w-7 h-7 flex items-center justify-center opacity-55 hover:opacity-100 cursor-pointer" aria-label="Close">${bareClose("currentColor")}</button>
-                </div>
-              </div>
-
-              <div class="flex-1 flex flex-col items-center justify-center text-center px-8 py-4 gap-3.5">
-                <div class="relative w-[132px] h-[132px] flex items-center justify-center">
-                  <svg width="132" height="132" viewBox="0 0 132 132" fill="none" class="-rotate-90">
-                    <circle cx="66" cy="66" r="54" stroke="${barTrack}" stroke-width="6.5"/>
-                    <circle id="ovPlayRingArc" cx="66" cy="66" r="54" stroke="${r.color}" stroke-width="6.5" stroke-linecap="round" stroke-dasharray="${ringCirc}" stroke-dashoffset="${ringOff}" style="transition:stroke-dashoffset 460ms cubic-bezier(.22,1,.36,1),stroke 320ms ease"/>
-                  </svg>
-                  <div class="absolute inset-0 flex flex-col items-center justify-center">
-                    <span id="ovPlayFps" class="text-[40px] font-semibold tracking-[-0.045em] leading-none tabular-nums">${r.fps ? r.fps : "0"}</span>
-                    <span id="ovPlayFpsUnit" class="text-[11.5px] font-medium muted mt-1">${r.fps ? "FPS" : "Blocked"}</span>
-                  </div>
-                </div>
-
-                <div class="space-y-1.5 max-w-[560px]">
-                  <span id="ovPlayVerdict" class="inline-block px-3 py-0.5 rounded-full text-[11.5px] font-semibold" style="background:${r.color}22;color:${r.color};transition:color 300ms ease,background-color 300ms ease">${r.verdict}</span>
-                  <p id="ovPlayHeadline" class="text-[18.5px] font-semibold tracking-[-0.025em]">${r.headline}</p>
-                  <p id="ovPlaySummary" class="text-[12.5px] muted leading-snug">${r.summary}</p>
-                </div>
-              </div>
-
-              <div class="grid grid-cols-3 shrink-0" style="border-top:1px solid ${surfLine}">
-                <div class="px-6 py-3" style="border-right:1px solid ${surfLine}">
-                  <p class="text-[10.5px] uppercase tracking-[0.08em] muted">Smoothness</p>
-                  <p id="ovPlaySmooth" class="text-[13px] font-semibold tabular-nums mt-0.5 truncate">${r.smoothnessLabel}</p>
-                </div>
-                <div class="px-6 py-3" style="border-right:1px solid ${surfLine}">
-                  <p class="text-[10.5px] uppercase tracking-[0.08em] muted">Graphics</p>
-                  <p id="ovPlayGraphics" class="text-[13px] font-semibold mt-0.5 truncate">${r.graphicsLabel}</p>
-                </div>
-                <div class="px-6 py-3">
-                  <p class="text-[10.5px] uppercase tracking-[0.08em] muted">Upscaling</p>
-                  <p id="ovPlayUpscale" class="text-[13px] font-semibold mt-0.5 truncate">${r.upscaleLabel}</p>
-                </div>
-              </div>
-
-              <div class="px-6 py-3.5 flex items-center justify-between gap-3 shrink-0" style="border-top:1px solid ${surfLine}">
-                <span id="ovPlayFooterNote" class="text-[11.5px] muted transition-colors">Checked for ${mac.name} · ${mac.ram} GB</span>
-                <div class="flex items-center gap-2">
-                  <button type="button" class="tactile px-4 py-1.5 rounded-full text-[12px] font-medium cursor-pointer" style="background:var(--drawer-soft-bg)">Close</button>
-                  <button id="ovPlayCta" type="button" class="tactile cta-solid px-4 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer" style="opacity:${r.installable ? "1" : "0.42"};pointer-events:${r.installable ? "auto" : "none"};transition:opacity 240ms ease">${r.ctaLabel}</button>
-                </div>
+          // 01 · Precision Ring: Crisp 5.5px 360-degree verdict-colored arc around centered tabular FPS
+          const off = +(ringCirc * (1 - fillFrac)).toFixed(2);
+          ringDialHTML = `
+            <div class="relative w-[134px] h-[134px] flex items-center justify-center">
+              <svg width="134" height="134" viewBox="0 0 132 132" fill="none" class="-rotate-90">
+                <circle cx="66" cy="66" r="53" stroke="${barTrack}" stroke-width="5.5"/>
+                <circle id="ovPlayRingArc" cx="66" cy="66" r="53" stroke="${r.color}" stroke-opacity="${r.score === 0 ? "0.78" : "1"}" stroke-width="5.5" stroke-linecap="round" stroke-dasharray="${ringCirc}" stroke-dashoffset="${off}" data-arclen="${ringCirc}" style="transition:stroke-dashoffset 460ms cubic-bezier(.22,1,.36,1),stroke 320ms ease,stroke-opacity 260ms ease"/>
+              </svg>
+              <div class="absolute inset-0 flex flex-col items-center justify-center">
+                <span id="ovPlayFps" class="text-[38px] font-semibold tracking-[-0.045em] leading-none tabular-nums">${r.fps ? r.fps : "0"}</span>
+                <span id="ovPlayFpsUnit" class="text-[11px] font-medium muted mt-1">${r.fps ? "FPS" : "Blocked"}</span>
               </div>
             </div>`;
         } else if (vIdx === 1) {
-          // 02 · Editorial Split: Wide 16:10 cover artwork left + centered vertical hairline + big typographic FPS & hairline preset rows right
-          playCardHTML = `
-            <div id="ovPlayShell" class="w-full max-w-[680px] h-[446px] mx-auto rounded-[28px] overflow-hidden flex flex-col" style="background:${surfBg};border:1px solid ${surfBorder};color:${surfInk};transition:background-color 320ms ease,border-color 320ms ease">
-              <div class="px-6 py-4 flex items-center justify-between gap-4 shrink-0" style="border-bottom:1px solid ${surfLine}">
-                <div class="min-w-0">
-                  <h3 id="ovPlayTitle" class="text-[16px] font-semibold tracking-[-0.02em] truncate">${g.title}</h3>
-                  <p id="ovPlayMac" class="text-[11.5px] muted truncate">${mac.name} · ${mac.ram} GB Unified</p>
-                </div>
-                <div class="flex items-center gap-3 shrink-0">
-                  ${segControl(false)}
-                  <button type="button" class="w-7 h-7 flex items-center justify-center opacity-55 hover:opacity-100 cursor-pointer" aria-label="Close">${bareClose("currentColor")}</button>
-                </div>
-              </div>
-
-              <div class="flex-1 grid grid-cols-1 md:grid-cols-12 min-h-0">
-                <div class="md:col-span-6 px-6 py-5 flex flex-col justify-between gap-3.5" style="border-right:1px solid ${surfLine}">
-                  <div class="w-full aspect-[16/10] rounded-[16px] overflow-hidden" style="border:1px solid ${surfLine}">
-                    <img id="ovPlayArt" src="${g.art}" alt="" class="w-full h-full object-cover"/>
-                  </div>
-                  <div class="space-y-1.5">
-                    <span id="ovPlayVerdict" class="inline-block px-3 py-0.5 rounded-full text-[11.5px] font-semibold" style="background:${r.color}22;color:${r.color};transition:color 300ms ease,background-color 300ms ease">${r.verdict}</span>
-                    <p id="ovPlayHeadline" class="text-[16.5px] font-semibold tracking-[-0.025em] leading-snug">${r.headline}</p>
-                    <p id="ovPlaySummary" class="text-[12px] muted leading-snug line-clamp-2">${r.summary}</p>
-                  </div>
-                </div>
-
-                <div class="md:col-span-6 px-6 py-5 flex flex-col justify-between">
-                  <div class="pt-1">
-                    <p id="ovPlayMacFoot" class="text-[11px] uppercase tracking-[0.10em] muted">Expected on ${mac.name}</p>
-                    <div class="flex items-baseline gap-2 mt-2">
-                      <span id="ovPlayFps" class="text-[58px] font-semibold tracking-[-0.05em] leading-none tabular-nums">${r.fps ? r.fps : "0"}</span>
-                      <span id="ovPlayFpsUnit" class="text-[16px] font-medium muted">${r.fps ? "FPS" : "Blocked"}</span>
-                    </div>
-                  </div>
-
-                  <div class="text-[12.5px]">
-                    <div class="py-3 flex items-center justify-between gap-2" style="border-top:1px solid ${surfLine}">
-                      <span class="muted">Smoothness</span>
-                      <span id="ovPlaySmooth" class="font-semibold tabular-nums">${r.smoothnessLabel}</span>
-                    </div>
-                    <div class="py-3 flex items-center justify-between gap-2" style="border-top:1px solid ${surfLine}">
-                      <span class="muted">Graphics</span>
-                      <span id="ovPlayGraphics" class="font-semibold">${r.graphicsLabel}</span>
-                    </div>
-                    <div class="py-3 flex items-center justify-between gap-2" style="border-top:1px solid ${surfLine}">
-                      <span class="muted">Upscaling</span>
-                      <span id="ovPlayUpscale" class="font-semibold">${r.upscaleLabel}</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div class="px-6 py-3.5 flex items-center justify-between gap-3 shrink-0" style="border-top:1px solid ${surfLine}">
-                <span id="ovPlayFooterNote" class="text-[11.5px] muted transition-colors">Checked for ${mac.name} · ${mac.ram} GB</span>
-                <div class="flex items-center gap-2">
-                  <button type="button" class="tactile px-4 py-1.5 rounded-full text-[12px] font-medium cursor-pointer" style="background:var(--drawer-soft-bg)">Close</button>
-                  <button id="ovPlayCta" type="button" class="tactile cta-solid px-4 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer" style="opacity:${r.installable ? "1" : "0.42"};pointer-events:${r.installable ? "auto" : "none"};transition:opacity 240ms ease">${r.ctaLabel}</button>
-                </div>
+          // 02 · Soft Tint Ring: 6.5px verdict-colored arc + delicate flat 8% verdict-tinted interior disc
+          const off = +(ringCirc * (1 - fillFrac)).toFixed(2);
+          ringDialHTML = `
+            <div class="relative w-[134px] h-[134px] flex items-center justify-center">
+              <svg width="134" height="134" viewBox="0 0 132 132" fill="none" class="-rotate-90">
+                <circle id="ovPlayRingTint" cx="66" cy="66" r="47.5" fill="${r.color}16" style="transition:fill 320ms ease"/>
+                <circle cx="66" cy="66" r="53" stroke="${barTrack}" stroke-width="6.5"/>
+                <circle id="ovPlayRingArc" cx="66" cy="66" r="53" stroke="${r.color}" stroke-opacity="${r.score === 0 ? "0.78" : "1"}" stroke-width="6.5" stroke-linecap="round" stroke-dasharray="${ringCirc}" stroke-dashoffset="${off}" data-arclen="${ringCirc}" style="transition:stroke-dashoffset 460ms cubic-bezier(.22,1,.36,1),stroke 320ms ease,stroke-opacity 260ms ease"/>
+              </svg>
+              <div class="absolute inset-0 flex flex-col items-center justify-center">
+                <span id="ovPlayFps" class="text-[38px] font-semibold tracking-[-0.045em] leading-none tabular-nums">${r.fps ? r.fps : "0"}</span>
+                <span id="ovPlayFpsUnit" class="text-[11px] font-medium muted mt-1">${r.fps ? "FPS" : "Blocked"}</span>
               </div>
             </div>`;
         } else {
-          // 03 · Steam Navy Stage: Opaque #162A45 hero verdict surface + flush meter + clean Adaptive Surface 3-col preset strip
-          playCardHTML = `
-            <div id="ovPlayShell" class="w-full max-w-[680px] h-[446px] mx-auto rounded-[28px] overflow-hidden flex flex-col" style="background:${surfBg};border:1px solid ${surfBorder};color:${surfInk}">
-              <!-- Top Steam Navy Hero Stage -->
-              <div class="bg-[#162a45] text-white flex-1 flex flex-col justify-between">
-                <div class="px-6 py-4 flex items-center justify-between gap-4" style="border-bottom:1px solid rgba(255,255,255,0.10)">
-                  <div class="flex items-center gap-3 min-w-0">
-                    <img id="ovPlayArt" src="${g.art}" alt="" class="w-10 h-10 rounded-[10px] object-cover shrink-0" style="border:1px solid rgba(255,255,255,0.14)"/>
-                    <div class="min-w-0">
-                      <h3 id="ovPlayTitle" class="text-[15.5px] font-semibold tracking-[-0.02em] truncate">${g.title}</h3>
-                      <p id="ovPlayMac" class="text-[11.5px] text-white/65 truncate">${mac.name} · ${mac.ram} GB Unified</p>
-                    </div>
-                  </div>
-                  <div class="flex items-center gap-3 shrink-0">
-                    ${segControl(true)}
-                    <button type="button" class="w-7 h-7 flex items-center justify-center opacity-60 hover:opacity-100 cursor-pointer" aria-label="Close">${bareClose("#ffffff")}</button>
-                  </div>
-                </div>
-
-                <div class="px-6 my-auto py-5 flex items-center gap-6">
-                  <div class="flex items-baseline gap-2 shrink-0">
-                    <span id="ovPlayFps" class="text-[60px] font-semibold tracking-[-0.05em] leading-none tabular-nums">${r.fps ? r.fps : "0"}</span>
-                    <span id="ovPlayFpsUnit" class="text-[15px] font-medium text-white/65">${r.fps ? "FPS" : "Blocked"}</span>
-                  </div>
-                  <div class="min-w-0 flex-1 pl-6 space-y-1.5" style="border-left:1px solid rgba(255,255,255,0.14)">
-                    <span id="ovPlayVerdict" data-on-navy="1" class="inline-block px-3 py-0.5 rounded-full text-[11.5px] font-semibold" style="background:${r.color}28;color:${r.color};transition:color 300ms ease,background-color 300ms ease">${r.verdict}</span>
-                    <p id="ovPlayHeadline" class="text-[19px] font-semibold tracking-[-0.025em] leading-snug truncate">${r.headline}</p>
-                    <p id="ovPlaySummary" class="text-[12.5px] text-white/70 leading-snug line-clamp-2">${r.summary}</p>
-                  </div>
-                </div>
-
-                <!-- Flush Readiness Meter Edge -->
-                <div class="h-[3px] w-full bg-white/10 overflow-hidden">
-                  <div id="ovPlayNavyMeter" class="h-full" style="width:${Math.max(8, r.score)}%;background:${r.color};transition:width 460ms cubic-bezier(.22,1,.36,1),background-color 300ms ease"></div>
-                </div>
+          // 03 · Open Gauge Arc: 270-degree open instrument arc in verdict base color with FPS nestled in base notch
+          const arcLen = +(ringCirc * 0.75).toFixed(2); // 249.76
+          const off = +(arcLen * (1 - fillFrac)).toFixed(2);
+          ringDialHTML = `
+            <div class="relative w-[134px] h-[134px] flex items-center justify-center">
+              <svg width="134" height="134" viewBox="0 0 132 132" fill="none">
+                <circle cx="66" cy="66" r="53" stroke="${barTrack}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${arcLen} ${ringCirc}" transform="rotate(135 66 66)"/>
+                <circle id="ovPlayRingArc" cx="66" cy="66" r="53" stroke="${r.color}" stroke-opacity="${r.score === 0 ? "0.78" : "1"}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${arcLen} ${ringCirc}" stroke-dashoffset="${off}" data-arclen="${arcLen}" transform="rotate(135 66 66)" style="transition:stroke-dashoffset 460ms cubic-bezier(.22,1,.36,1),stroke 320ms ease,stroke-opacity 260ms ease"/>
+              </svg>
+              <div class="absolute inset-0 flex flex-col items-center justify-center -mt-1">
+                <span id="ovPlayFps" class="text-[40px] font-semibold tracking-[-0.045em] leading-none tabular-nums">${r.fps ? r.fps : "0"}</span>
               </div>
-
-              <!-- Bottom Adaptive Surface 3-Column Preset Strip -->
-              <div class="grid grid-cols-3 shrink-0">
-                <div class="px-6 py-4" style="border-right:1px solid ${surfLine}">
-                  <p class="text-[10.5px] uppercase tracking-[0.08em] muted">Smoothness</p>
-                  <p id="ovPlaySmooth" class="text-[13.5px] font-semibold tabular-nums mt-1 truncate">${r.smoothnessLabel}</p>
-                </div>
-                <div class="px-6 py-4" style="border-right:1px solid ${surfLine}">
-                  <p class="text-[10.5px] uppercase tracking-[0.08em] muted">Graphics</p>
-                  <p id="ovPlayGraphics" class="text-[13.5px] font-semibold mt-1 truncate">${r.graphicsLabel}</p>
-                </div>
-                <div class="px-6 py-4">
-                  <p class="text-[10.5px] uppercase tracking-[0.08em] muted">Upscaling</p>
-                  <p id="ovPlayUpscale" class="text-[13.5px] font-semibold mt-1 truncate">${r.upscaleLabel}</p>
-                </div>
-              </div>
-
-              <div class="px-6 py-3.5 flex items-center justify-between gap-3 shrink-0" style="border-top:1px solid ${surfLine}">
-                <span id="ovPlayFooterNote" class="text-[11.5px] muted transition-colors">Checked for ${mac.name} · ${mac.ram} GB</span>
-                <div class="flex items-center gap-2">
-                  <button type="button" class="tactile px-4 py-1.5 rounded-full text-[12px] font-medium cursor-pointer" style="background:var(--drawer-soft-bg)">Close</button>
-                  <button id="ovPlayCta" type="button" class="tactile cta-solid px-4 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer" style="opacity:${r.installable ? "1" : "0.42"};pointer-events:${r.installable ? "auto" : "none"};transition:opacity 240ms ease">${r.ctaLabel}</button>
-                </div>
-              </div>
+              <span id="ovPlayFpsUnit" class="absolute bottom-[10px] text-[11px] font-semibold tracking-[0.06em] uppercase muted">${r.fps ? "FPS" : "Blocked"}</span>
             </div>`;
         }
+
+        const playCardHTML = `
+          <div id="ovPlayShell" class="w-full max-w-[680px] h-[446px] mx-auto rounded-[28px] overflow-hidden flex flex-col" style="background:${surfBg};border:1px solid ${surfBorder};color:${surfInk};transition:background-color 320ms ease,border-color 320ms ease">
+            <div class="px-6 py-4 flex items-center justify-between gap-4 shrink-0" style="border-bottom:1px solid ${surfLine}">
+              <div class="min-w-0">
+                <h3 id="ovPlayTitle" class="text-[16px] font-semibold tracking-[-0.02em] truncate">${g.title}</h3>
+                <p id="ovPlayMac" class="text-[11.5px] muted truncate">${mac.name} · ${mac.ram} GB Unified</p>
+              </div>
+              <div class="flex items-center gap-3 shrink-0">
+                <div class="inline-flex items-center p-[3px] rounded-full text-[11.5px] font-medium" style="background:${pillTrack};border:1px solid ${surfLine}">
+                  <button type="button" class="px-3 py-1 rounded-full font-semibold cursor-default" style="background:${pillActiveBg};color:${surfInk};border:1px solid ${pillActiveBorder}">Expected</button>
+                  <button type="button" onclick="nudgeMacSpecNext()" class="px-3 py-1 rounded-full cursor-pointer transition-opacity hover:opacity-90" style="color:var(--muted);opacity:0.82">Mac Spec</button>
+                </div>
+                <button type="button" class="w-7 h-7 flex items-center justify-center opacity-55 hover:opacity-100 cursor-pointer" aria-label="Close">${bareClose}</button>
+              </div>
+            </div>
+
+            <div class="flex-1 grid grid-cols-1 md:grid-cols-12 min-h-0">
+              <div class="md:col-span-6 px-6 py-5 flex flex-col justify-between gap-3.5" style="border-right:1px solid ${surfLine}">
+                <div class="w-full aspect-[16/10] rounded-[16px] overflow-hidden" style="border:1px solid ${surfLine}">
+                  <img id="ovPlayArt" src="${g.art}" alt="" class="w-full h-full object-cover"/>
+                </div>
+                <div class="space-y-1.5">
+                  <span id="ovPlayVerdict" class="inline-block px-3 py-0.5 rounded-full text-[11.5px] font-semibold" style="background:${r.color}22;color:${r.color};transition:color 300ms ease,background-color 300ms ease">${r.verdict}</span>
+                  <p id="ovPlayHeadline" class="text-[16.5px] font-semibold tracking-[-0.025em] leading-snug">${r.headline}</p>
+                  <p id="ovPlaySummary" class="text-[12px] muted leading-snug line-clamp-2">${r.summary}</p>
+                </div>
+              </div>
+
+              <div class="md:col-span-6 px-6 py-4 flex flex-col justify-between">
+                <div class="flex-1 flex items-center justify-center py-1">
+                  ${ringDialHTML}
+                </div>
+
+                <div class="text-[12.5px] shrink-0">
+                  <div class="py-2.5 flex items-center justify-between gap-2" style="border-top:1px solid ${surfLine}">
+                    <span class="muted">Smoothness</span>
+                    <span id="ovPlaySmooth" class="font-semibold tabular-nums">${r.smoothnessLabel}</span>
+                  </div>
+                  <div class="py-2.5 flex items-center justify-between gap-2" style="border-top:1px solid ${surfLine}">
+                    <span class="muted">Graphics</span>
+                    <span id="ovPlayGraphics" class="font-semibold">${r.graphicsLabel}</span>
+                  </div>
+                  <div class="py-2.5 flex items-center justify-between gap-2" style="border-top:1px solid ${surfLine}">
+                    <span class="muted">Upscaling</span>
+                    <span id="ovPlayUpscale" class="font-semibold">${r.upscaleLabel}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="px-6 py-3.5 flex items-center justify-between gap-3 shrink-0" style="border-top:1px solid ${surfLine}">
+              <span id="ovPlayFooterNote" class="text-[11.5px] muted transition-colors">Checked for ${mac.name} · ${mac.ram} GB</span>
+              <div class="flex items-center gap-2">
+                <button type="button" class="tactile px-4 py-1.5 rounded-full text-[12px] font-medium cursor-pointer" style="background:var(--drawer-soft-bg)">Close</button>
+                <button id="ovPlayCta" type="button" class="tactile cta-solid px-4 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer" style="opacity:${r.installable ? "1" : "0.42"};pointer-events:${r.installable ? "auto" : "none"};transition:opacity 240ms ease">${r.ctaLabel}</button>
+              </div>
+            </div>
+          </div>`;
 
         stage.innerHTML = `
           <div class="space-y-4">
