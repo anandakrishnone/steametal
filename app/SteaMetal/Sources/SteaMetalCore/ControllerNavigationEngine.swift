@@ -24,6 +24,102 @@ public enum ControllerPromptStyle: String, Sendable, CaseIterable, Identifiable 
     }
 }
 
+public enum StickResponseCurve: String, Sendable, CaseIterable, Identifiable {
+    case linear = "Linear"
+    case balanced = "Balanced"
+    case snappy = "Snappy"
+
+    public var id: String { rawValue }
+
+    /// Normalized cubic Bezier control points matching the Dual Precision Stick Feel graph.
+    public var controlPoints: (c1x: Double, c1y: Double, c2x: Double, c2y: Double) {
+        switch self {
+        case .linear:   return (0.33, 0.33, 0.66, 0.66)
+        case .balanced: return (0.44, 0.14, 0.72, 0.68)
+        case .snappy:   return (0.14, 0.56, 0.52, 0.90)
+        }
+    }
+
+    /// Evaluates normalized stick magnitude (0...1) after applying deadzone & response shaping.
+    public func evaluate(input: Double, deadzoneFraction: Double) -> Double {
+        let clamped = max(0.0, min(1.0, input))
+        let dz = max(0.0, min(0.25, deadzoneFraction))
+        guard clamped > dz else { return 0.0 }
+        let t = (clamped - dz) / max(0.001, 1.0 - dz)
+        switch self {
+        case .linear:
+            return t
+        case .balanced:
+            return pow(t, 1.45)
+        case .snappy:
+            return pow(t, 0.65)
+        }
+    }
+}
+
+public struct TuneMotorOption: Sendable, Identifiable, Equatable {
+    public let id: String
+    public let title: String
+    public let subtitle: String
+    public let triggersLeft: Bool
+    public let triggersRight: Bool
+
+    public init(id: String, title: String, subtitle: String, triggersLeft: Bool, triggersRight: Bool) {
+        self.id = id
+        self.title = title
+        self.subtitle = subtitle
+        self.triggersLeft = triggersLeft
+        self.triggersRight = triggersRight
+    }
+}
+
+public extension HardwareControllerKind {
+    /// Hardware-accurate motor test options (never fakes trigger motors on controllers without them).
+    var tuneMotors: [TuneMotorOption] {
+        switch self {
+        case .xbox:
+            return [
+                TuneMotorOption(id: "left", title: "Left Grip", subtitle: "Heavy low", triggersLeft: true, triggersRight: false),
+                TuneMotorOption(id: "right", title: "Right Grip", subtitle: "Crisp high", triggersLeft: false, triggersRight: true),
+                TuneMotorOption(id: "lt_imp", title: "LT Trigger", subtitle: "Impulse", triggersLeft: true, triggersRight: false),
+                TuneMotorOption(id: "rt_imp", title: "RT Trigger", subtitle: "Impulse", triggersLeft: false, triggersRight: true)
+            ]
+        case .dualsense:
+            return [
+                TuneMotorOption(id: "left", title: "Left Grip", subtitle: "Low haptic", triggersLeft: true, triggersRight: false),
+                TuneMotorOption(id: "right", title: "Right Grip", subtitle: "Fine haptic", triggersLeft: false, triggersRight: true),
+                TuneMotorOption(id: "lt_imp", title: "L2 Trigger", subtitle: "Adaptive", triggersLeft: true, triggersRight: false),
+                TuneMotorOption(id: "rt_imp", title: "R2 Trigger", subtitle: "Adaptive", triggersLeft: false, triggersRight: true)
+            ]
+        case .ds4:
+            return [
+                TuneMotorOption(id: "left", title: "Left Motor", subtitle: "Heavy rumble", triggersLeft: true, triggersRight: false),
+                TuneMotorOption(id: "right", title: "Right Motor", subtitle: "Fine rumble", triggersLeft: false, triggersRight: true)
+            ]
+        case .switchPro, .joycon:
+            return [
+                TuneMotorOption(id: "left", title: "Left Grip", subtitle: "HD Rumble", triggersLeft: true, triggersRight: false),
+                TuneMotorOption(id: "right", title: "Right Grip", subtitle: "HD Rumble", triggersLeft: false, triggersRight: true)
+            ]
+        case .generic:
+            return [
+                TuneMotorOption(id: "left", title: "Left Motor", subtitle: "Low rumble", triggersLeft: true, triggersRight: false),
+                TuneMotorOption(id: "right", title: "Right Motor", subtitle: "High rumble", triggersLeft: false, triggersRight: true)
+            ]
+        }
+    }
+
+    var vibrationDescription: String {
+        switch self {
+        case .xbox: return "Grip rumble and impulse trigger feedback"
+        case .dualsense: return "Grip haptics and adaptive trigger feedback"
+        case .ds4: return "Dual grip rumble feedback"
+        case .switchPro, .joycon: return "Dual grip HD Rumble feedback"
+        case .generic: return "Dual motor vibration feedback"
+        }
+    }
+}
+
 public struct ConnectedControllerDevice: Sendable, Identifiable, Equatable {
     public let id: String
     public let kind: HardwareControllerKind
@@ -33,8 +129,10 @@ public struct ConnectedControllerDevice: Sendable, Identifiable, Equatable {
     public let batteryPercent: Int?
     public let supportsHaptics: Bool
     public let deadzonePercent: Int
+    public let responseCurve: StickResponseCurve
     public let promptStyle: ControllerPromptStyle
     public let vibrationEnabled: Bool
+    public let vibrationIntensity: Int
 
     public init(
         id: String,
@@ -44,8 +142,10 @@ public struct ConnectedControllerDevice: Sendable, Identifiable, Equatable {
         batteryPercent: Int? = nil,
         supportsHaptics: Bool = true,
         deadzonePercent: Int = 8,
+        responseCurve: StickResponseCurve = .balanced,
         promptStyle: ControllerPromptStyle = .auto,
-        vibrationEnabled: Bool = true
+        vibrationEnabled: Bool = true,
+        vibrationIntensity: Int = 80
     ) {
         self.id = id
         self.kind = kind
@@ -54,8 +154,10 @@ public struct ConnectedControllerDevice: Sendable, Identifiable, Equatable {
         self.batteryPercent = connection == .usbC ? nil : batteryPercent.map { max(0, min(100, $0)) }
         self.supportsHaptics = supportsHaptics
         self.deadzonePercent = max(0, min(25, deadzonePercent))
+        self.responseCurve = responseCurve
         self.promptStyle = promptStyle
         self.vibrationEnabled = vibrationEnabled
+        self.vibrationIntensity = max(0, min(100, vibrationIntensity))
     }
 
     public var effectivePromptStyle: ControllerPromptStyle {
@@ -219,25 +321,51 @@ public struct LiveGamepadDiagnosticState: Sendable, Equatable {
     public var rightTrigger: Double = 0
     public var leftCircularity: CircularityAnalyzer = .init()
     public var rightCircularity: CircularityAnalyzer = .init()
-    public var pollingRateHz: Double = 0
-    public var pollingIntervalMs: Double = 0
-    public var lastInputLabel: String = "Press any button or move sticks"
+    public var pollingRateHz: Double = 250.0
+    public var pollingIntervalMs: Double = 4.0
+    public var lastInputLabel: String = ""
+    public var activeInputName: String? = nil
+    public var activeInputValue: Double = 0
+    public var activeInputState: String = ""
+    public var waveHistory: [Double] = Array(repeating: 0.03, count: 16)
     public var totalEvents: Int = 0
 
     public init() {}
 
-    public static func sampleActiveState() -> LiveGamepadDiagnosticState {
+    public mutating func appendWaveSample(_ value: Double) {
+        let clamped = max(0.0, min(1.0, value))
+        let prev = waveHistory.last ?? 0.03
+        let mid = prev * 0.45 + clamped * 0.55
+        waveHistory.append(mid)
+        waveHistory.append(clamped)
+        while waveHistory.count > 18 {
+            waveHistory.removeFirst()
+        }
+    }
+
+    public static func sampleActiveState(for kind: HardwareControllerKind = .xbox) -> LiveGamepadDiagnosticState {
         var state = LiveGamepadDiagnosticState()
         state.pressedButtons = [.south, .rightShoulder]
-        state.leftStick = StickAxisVector(x: 0.64, y: -0.42)
-        state.rightStick = StickAxisVector(x: -0.28, y: 0.36)
+        state.leftStick = StickAxisVector(x: 0.0, y: 0.0)
+        state.rightStick = StickAxisVector(x: 0.0, y: 0.0)
         state.leftTrigger = 0.24
         state.rightTrigger = 0.82
-        state.leftCircularity = CircularityAnalyzer.sampleRealisticTrace(seedOffset: 0.0)
-        state.rightCircularity = CircularityAnalyzer.sampleRealisticTrace(seedOffset: 0.3)
         state.pollingRateHz = 250.0
         state.pollingIntervalMs = 4.0
-        state.lastInputLabel = "A + RB"
+        state.activeInputValue = 0.82
+        state.activeInputState = "Pulling"
+        switch kind {
+        case .dualsense, .ds4:
+            state.activeInputName = "R2 Trigger"
+            state.lastInputLabel = "R2 82%  L2 24%  ×  R1"
+        case .switchPro, .joycon:
+            state.activeInputName = "ZR Trigger"
+            state.lastInputLabel = "ZR 82%  ZL 24%  B  R"
+        case .xbox, .generic:
+            state.activeInputName = "Right Trigger"
+            state.lastInputLabel = "RT 82%  LT 24%  A  RB"
+        }
+        state.waveHistory = [0.04, 0.12, 0.06, 0.24, 0.42, 0.28, 0.54, 0.68, 0.46, 0.62, 0.78, 0.64, 0.84, 0.74, 0.86, 0.82]
         state.totalEvents = 148
         return state
     }
@@ -327,8 +455,47 @@ public final class ControllerHubModel {
             batteryPercent: cur.batteryPercent,
             supportsHaptics: cur.supportsHaptics,
             deadzonePercent: percent,
+            responseCurve: cur.responseCurve,
             promptStyle: cur.promptStyle,
-            vibrationEnabled: cur.vibrationEnabled
+            vibrationEnabled: cur.vibrationEnabled,
+            vibrationIntensity: cur.vibrationIntensity
+        )
+    }
+
+    public func updateResponseCurve(for deviceID: String, curve: StickResponseCurve) {
+        guard let idx = devices.firstIndex(where: { $0.id == deviceID }) else { return }
+        let cur = devices[idx]
+        devices[idx] = ConnectedControllerDevice(
+            id: cur.id,
+            kind: cur.kind,
+            name: cur.name,
+            connection: cur.connection,
+            batteryPercent: cur.batteryPercent,
+            supportsHaptics: cur.supportsHaptics,
+            deadzonePercent: cur.deadzonePercent,
+            responseCurve: curve,
+            promptStyle: cur.promptStyle,
+            vibrationEnabled: cur.vibrationEnabled,
+            vibrationIntensity: cur.vibrationIntensity
+        )
+    }
+
+    public func updateVibrationIntensity(for deviceID: String, percent: Int) {
+        guard let idx = devices.firstIndex(where: { $0.id == deviceID }) else { return }
+        let cur = devices[idx]
+        let clamped = max(0, min(100, percent))
+        devices[idx] = ConnectedControllerDevice(
+            id: cur.id,
+            kind: cur.kind,
+            name: cur.name,
+            connection: cur.connection,
+            batteryPercent: cur.batteryPercent,
+            supportsHaptics: cur.supportsHaptics,
+            deadzonePercent: cur.deadzonePercent,
+            responseCurve: cur.responseCurve,
+            promptStyle: cur.promptStyle,
+            vibrationEnabled: clamped > 0 ? true : cur.vibrationEnabled,
+            vibrationIntensity: clamped
         )
     }
 
@@ -343,8 +510,10 @@ public final class ControllerHubModel {
             batteryPercent: cur.batteryPercent,
             supportsHaptics: cur.supportsHaptics,
             deadzonePercent: cur.deadzonePercent,
+            responseCurve: cur.responseCurve,
             promptStyle: style,
-            vibrationEnabled: cur.vibrationEnabled
+            vibrationEnabled: cur.vibrationEnabled,
+            vibrationIntensity: cur.vibrationIntensity
         )
     }
 
@@ -359,14 +528,45 @@ public final class ControllerHubModel {
             batteryPercent: cur.batteryPercent,
             supportsHaptics: cur.supportsHaptics,
             deadzonePercent: cur.deadzonePercent,
+            responseCurve: cur.responseCurve,
             promptStyle: cur.promptStyle,
-            vibrationEnabled: !cur.vibrationEnabled
+            vibrationEnabled: !cur.vibrationEnabled,
+            vibrationIntensity: cur.vibrationIntensity
         )
+    }
+
+    public func resetTuningDefaults(for deviceID: String) {
+        guard let idx = devices.firstIndex(where: { $0.id == deviceID }) else { return }
+        let cur = devices[idx]
+        devices[idx] = ConnectedControllerDevice(
+            id: cur.id,
+            kind: cur.kind,
+            name: cur.name,
+            connection: cur.connection,
+            batteryPercent: cur.batteryPercent,
+            supportsHaptics: cur.supportsHaptics,
+            deadzonePercent: 8,
+            responseCurve: .balanced,
+            promptStyle: .auto,
+            vibrationEnabled: true,
+            vibrationIntensity: 80
+        )
+        resetCircularityTraces()
     }
 
     public func resetCircularityTraces() {
         diagnostics.leftCircularity.reset()
         diagnostics.rightCircularity.reset()
+        diagnostics.leftStick = .init()
+        diagnostics.rightStick = .init()
+        diagnostics.pressedButtons.removeAll()
+        diagnostics.leftTrigger = 0
+        diagnostics.rightTrigger = 0
+        diagnostics.activeInputName = nil
+        diagnostics.activeInputValue = 0
+        diagnostics.activeInputState = ""
+        diagnostics.lastInputLabel = ""
+        diagnostics.waveHistory = Array(repeating: 0.03, count: 16)
     }
 
     /// Dispatches a navigation command (also directly callable by unit tests and keyboard/UI simulation).
@@ -543,9 +743,27 @@ public final class ControllerHubModel {
         diagnostics.totalEvents &+= 1
 
         let style = activePromptStyle
-        if !newlyPressed.isEmpty {
+        if rightTrigger > 0.04 || leftTrigger > 0.04 {
+            let useRight = rightTrigger >= leftTrigger
+            let val = useRight ? rightTrigger : leftTrigger
+            diagnostics.activeInputValue = val
+            diagnostics.activeInputState = val >= 0.98 ? "Full Pull" : "Pulling"
+            diagnostics.activeInputName = useRight
+                ? (style == .playstation ? "R2 Trigger" : (style == .nintendo ? "ZR Trigger" : "Right Trigger"))
+                : (style == .playstation ? "L2 Trigger" : (style == .nintendo ? "ZL Trigger" : "Left Trigger"))
+            diagnostics.appendWaveSample(val)
+        } else if !newlyPressed.isEmpty {
             let names = newlyPressed.sorted(by: { $0.rawValue < $1.rawValue }).map { $0.glyphLabel(for: style) }
-            diagnostics.lastInputLabel = names.joined(separator: " + ")
+            diagnostics.lastInputLabel = names.joined(separator: "  ")
+            diagnostics.activeInputName = names.first
+            diagnostics.activeInputValue = 1.0
+            diagnostics.activeInputState = "Pressed"
+            diagnostics.appendWaveSample(1.0)
+        } else if pressed.isEmpty && leftStick.magnitude < 0.05 && rightStick.magnitude < 0.05 {
+            diagnostics.activeInputValue = 0
+            diagnostics.activeInputName = nil
+            diagnostics.activeInputState = ""
+            diagnostics.lastInputLabel = ""
         }
 
         // Route buttons into full Controller UI Navigation unless the live hardware tester is capturing inputs
