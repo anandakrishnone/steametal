@@ -1862,4 +1862,68 @@ final class SteaMetalTests: XCTestCase {
         XCTAssertEqual(phase3.rightPillarOffsetX, 0.0, accuracy: 1e-6)
         XCTAssertEqual(phase3.wordmarkOpacity, 1.0, accuracy: 1e-6)
     }
+
+    // MARK: - 26. Locked Controller Tester CAD Geometry & Dual Precision Tune Engine
+
+    @MainActor
+    func testLockedDualAngleCADGeometryAndDualPrecisionTuningState() {
+        // 1. All 4 locked controller CAD paths parse to non-empty, accurately proportioned geometry
+        let xboxBounds = ControllerCADGeometry.xboxShell.boundingRect
+        XCTAssertGreaterThan(xboxBounds.width, 780)
+        XCTAssertGreaterThan(xboxBounds.height, 520)
+        XCTAssertEqual(xboxBounds.width / xboxBounds.height, 1.47, accuracy: 0.08)
+
+        let ds5Bounds = ControllerCADGeometry.ds5LeftHat.boundingRect.union(ControllerCADGeometry.ds5RightHat.boundingRect)
+        XCTAssertGreaterThan(ds5Bounds.width, 950)
+        XCTAssertGreaterThan(ds5Bounds.height, 680)
+
+        let ds4Bounds = ControllerCADGeometry.ds4Shell.boundingRect
+        XCTAssertGreaterThan(ds4Bounds.width, 520)
+        XCTAssertEqual(ds4Bounds.width / ds4Bounds.height, 1.65, accuracy: 0.12)
+
+        let swBounds = ControllerCADGeometry.swProShell.boundingRect
+        XCTAssertGreaterThan(swBounds.width, 800)
+        XCTAssertEqual(swBounds.width / swBounds.height, 1.56, accuracy: 0.08)
+
+        // 2. Hardware-accurate motor tables (4 motors on Xbox/DualSense, 2 motors on DS4/Switch Pro)
+        XCTAssertEqual(HardwareControllerKind.xbox.tuneMotors.count, 4)
+        XCTAssertEqual(HardwareControllerKind.dualsense.tuneMotors.count, 4)
+        XCTAssertEqual(HardwareControllerKind.ds4.tuneMotors.count, 2)
+        XCTAssertEqual(HardwareControllerKind.switchPro.tuneMotors.count, 2)
+        XCTAssertEqual(HardwareControllerKind.dualsense.tuneMotors[2].title, "L2 Trigger")
+        XCTAssertEqual(HardwareControllerKind.switchPro.tuneMotors[0].subtitle, "HD Rumble")
+
+        // 3. StickResponseCurve deadzone clamping & shaping order (Snappy > Linear > Balanced at mid tilt)
+        let dz = 0.10
+        XCTAssertEqual(StickResponseCurve.linear.evaluate(input: 0.05, deadzoneFraction: dz), 0.0, accuracy: 1e-6)
+        XCTAssertEqual(StickResponseCurve.balanced.evaluate(input: 0.10, deadzoneFraction: dz), 0.0, accuracy: 1e-6)
+        XCTAssertEqual(StickResponseCurve.snappy.evaluate(input: 1.0, deadzoneFraction: dz), 1.0, accuracy: 1e-6)
+        let midBal = StickResponseCurve.balanced.evaluate(input: 0.55, deadzoneFraction: dz)
+        let midLin = StickResponseCurve.linear.evaluate(input: 0.55, deadzoneFraction: dz)
+        let midSnp = StickResponseCurve.snappy.evaluate(input: 0.55, deadzoneFraction: dz)
+        XCTAssertLessThan(midBal, midLin)
+        XCTAssertLessThan(midLin, midSnp)
+
+        // 4. ControllerHubModel tuning updates & Reset Defaults restoration
+        let hub = ControllerHubModel(initialDevices: ConnectedControllerDevice.samplePreviewDevices())
+        guard let xboxID = hub.devices.first?.id else {
+            XCTFail("Expected Xbox preview device")
+            return
+        }
+        hub.updateDeadzone(for: xboxID, percent: 18)
+        hub.updateResponseCurve(for: xboxID, curve: .snappy)
+        hub.updateVibrationIntensity(for: xboxID, percent: 45)
+        hub.updatePromptStyle(for: xboxID, style: .nintendo)
+        XCTAssertEqual(hub.devices[0].deadzonePercent, 18)
+        XCTAssertEqual(hub.devices[0].responseCurve, .snappy)
+        XCTAssertEqual(hub.devices[0].vibrationIntensity, 45)
+        XCTAssertEqual(hub.devices[0].promptStyle, .nintendo)
+
+        hub.resetTuningDefaults(for: xboxID)
+        XCTAssertEqual(hub.devices[0].deadzonePercent, 8)
+        XCTAssertEqual(hub.devices[0].responseCurve, .balanced)
+        XCTAssertEqual(hub.devices[0].vibrationIntensity, 80)
+        XCTAssertEqual(hub.devices[0].promptStyle, .auto)
+        XCTAssertTrue(hub.devices[0].vibrationEnabled)
+    }
 }
