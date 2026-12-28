@@ -307,7 +307,7 @@ public struct HomeStageView: View {
                 }
 
                 if let testerDevice {
-                    ControllersDrawerSpec.scrimFill(isDark: theme.isDark)
+                    Color.black.opacity(theme.isDark ? 0.64 : 0.28)
                         .ignoresSafeArea()
                         .contentShape(Rectangle())
                         .onTapGesture { onCloseControllerTester?() }
@@ -333,7 +333,7 @@ public struct HomeStageView: View {
                 }
 
                 if let playabilitySheetGame, let playabilitySheetReport {
-                    ControllersDrawerSpec.scrimFill(isDark: theme.isDark)
+                    Color.black.opacity(theme.isDark ? 0.64 : 0.28)
                         .ignoresSafeArea()
                         .contentShape(Rectangle())
                         .onTapGesture { onClosePlayabilitySheet?() }
@@ -398,6 +398,14 @@ public struct HomeStageView: View {
             }
 
             if press.key == .escape {
+                if playabilitySheetGame != nil {
+                    onClosePlayabilitySheet?()
+                    return .handled
+                }
+                if testerDevice != nil {
+                    onCloseControllerTester?()
+                    return .handled
+                }
                 if isControllersPanelOpen {
                     setControllersPanelOpen(false)
                     return .handled
@@ -457,7 +465,7 @@ public struct HomeStageView: View {
             )
             .frame(maxWidth: 1152)
             .padding(.horizontal, 44)
-            .padding(.top, 26)
+            .padding(.top, 30)
 
             // Main Viewport Stage: Library Carousel / All Games / Performance & Logs / System
             ZStack {
