@@ -3669,4 +3669,46 @@ final class SteaMetalTests: XCTestCase {
             XCTAssertFalse(contents.contains("\u{2014}"), "\(rel) must not contain em dashes")
         }
     }
+
+    // MARK: - 41. Locked 03 Dead-Center Primary CTA Hero Bar, Install Download Glyph & Long Title Fit
+
+    func testHeroBarDeadCenterSpecDownloadGlyphBoundsAndRemovedInfoClutter() throws {
+        // 1. Grid-locked wing symmetry & long-title scale constants
+        XCTAssertEqual(MinimalSymmetricHeroBarSpec.wingWidth, 112.0, accuracy: 1e-6)
+        XCTAssertEqual(MinimalSymmetricHeroBarSpec.wingSpacing, 12.0, accuracy: 1e-6)
+        XCTAssertEqual(MinimalSymmetricHeroBarSpec.rightWingInnerSpacing, 10.0, accuracy: 1e-6)
+        XCTAssertEqual(MinimalSymmetricHeroBarSpec.titleFontSize, 42.0, accuracy: 1e-6)
+        XCTAssertEqual(MinimalSymmetricHeroBarSpec.titleMaxWidth, 840.0, accuracy: 1e-6)
+        XCTAssertEqual(MinimalSymmetricHeroBarSpec.titleHorizontalPadding, 44.0, accuracy: 1e-6)
+        XCTAssertEqual(MinimalSymmetricHeroBarSpec.titleMinimumScaleFactor, 0.62, accuracy: 1e-6)
+
+        // 2. HeroDownloadGlyph vector path bounds inside 24x24 unit frame
+        let downloadBounds = HeroDownloadGlyph().path(in: CGRect(x: 0, y: 0, width: 24, height: 24)).boundingRect
+        XCTAssertEqual(downloadBounds.minX, 5.2, accuracy: 0.05)
+        XCTAssertEqual(downloadBounds.maxX, 18.8, accuracy: 0.05)
+        XCTAssertEqual(downloadBounds.minY, 4.5, accuracy: 0.05)
+        XCTAssertEqual(downloadBounds.maxY, 19.0, accuracy: 0.05)
+
+        // 3. Removed (i) info button & whisper tray + zero em dashes across touched files
+        let packageRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let heroSrc = try String(
+            contentsOf: packageRoot.appendingPathComponent("Sources/SteaMetalCore/MinimalSymmetricHeroBarView.swift"),
+            encoding: .utf8
+        )
+        XCTAssertFalse(heroSrc.contains("HeroInfoCircleGlyph"))
+        XCTAssertFalse(heroSrc.contains("infoWhisperTray"))
+
+        for rel in [
+            "Sources/SteaMetalCore/MinimalSymmetricHeroBarView.swift",
+            "Sources/SteaMetalCore/HomeStageView.swift",
+            "Sources/SteaMetalSnapshots/main.swift",
+            "Tests/SteaMetalTests/SteaMetalTests.swift"
+        ] {
+            let contents = try String(contentsOf: packageRoot.appendingPathComponent(rel), encoding: .utf8)
+            XCTAssertFalse(contents.contains("\u{2014}"), "\(rel) must not contain em dashes")
+        }
+    }
 }
