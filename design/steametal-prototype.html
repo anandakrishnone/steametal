@@ -6961,9 +6961,9 @@
     ];
 
     const OV_PERF_VARS = [
-      { id: "spatial-dials", idx: "01", name: "Spatial Dials", short: "Spatial Dials", desc: "Full-canvas SteaMetal Performance tab with the locked Tick Dial hero, smooth frame-pacing wave, 4 matching open-arc hardware dials, and a quiet Live / Background / Logs switcher." },
-      { id: "cinema-bento", idx: "02", name: "Cinema Bento", short: "Cinema Bento", desc: "Three spacious sculpted surfaces on SteaMetal's obsidian canvas: full-width FPS + game art hero wave, living Apple Silicon micro-sparklines (zero static bars), and a clean Background / Logs card." },
-      { id: "pure-canvas", idx: "03", name: "Pure Canvas", short: "Pure Canvas", desc: "Zero cards, zero boxes: monumental SF Rounded FPS typography and an edge-to-edge living wave directly on the canvas above 4 open typographic columns and a quiet bottom switcher." }
+      { id: "spatial-open-floor", idx: "01", name: "Open Floor", short: "Open Floor", desc: "Your Spatial Dials baseline: sculpted top Tick Dial + Wave surface resting above 4 floating open-arc hardware dials on the dark canvas." },
+      { id: "spatial-unified-deck", idx: "02", name: "Unified Deck", short: "Unified Deck", desc: "Houses both the Hero Tick Dial + Wave and the 4 matching hardware dials inside one continuous sculpted surface so Live, Background, and Logs switch with zero outer frame shift." },
+      { id: "spatial-pure-floating", idx: "03", name: "Pure Floating", short: "Pure Floating", desc: "Removes card boxes altogether: the Hero Tick Dial, living wave, and 4 open-arc hardware dials float directly on SteaMetal's canvas separated by one hairline." }
     ];
 
     const OV_NAV_VARS = [
@@ -7851,36 +7851,39 @@
 
     function renderOvPerfMiniThumb(idx) {
       if (idx === 0) {
-        // 01 Spatial Dials: Hero dial + wave over 4 open-arc mini dials
+        // 01 Open Floor: Sculpted top hero card + 4 floating dials below
         return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="46" height="30" viewBox="0 0 46 30" fill="none">
-          <rect x="4" y="3" width="38" height="24" rx="5" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.2"/>
-          <circle cx="13" cy="11.5" r="4.2" stroke="#34d399" stroke-width="1.5" stroke-dasharray="16 9" stroke-linecap="round" transform="rotate(135 13 11.5)"/>
-          <path d="M 21 13 C 25 9.5, 29 13.5, 33 10.5 C 35.5 9, 37.5 11, 39 10" stroke="#34d399" stroke-width="1.4" stroke-linecap="round"/>
-          <circle cx="11" cy="21.5" r="2.6" stroke="currentColor" stroke-opacity="0.38" stroke-width="1.3" stroke-dasharray="10 6" stroke-linecap="round" transform="rotate(135 11 21.5)"/>
-          <circle cx="19" cy="21.5" r="2.6" stroke="currentColor" stroke-opacity="0.38" stroke-width="1.3" stroke-dasharray="10 6" stroke-linecap="round" transform="rotate(135 19 21.5)"/>
-          <circle cx="27" cy="21.5" r="2.6" stroke="currentColor" stroke-opacity="0.38" stroke-width="1.3" stroke-dasharray="10 6" stroke-linecap="round" transform="rotate(135 27 21.5)"/>
-          <circle cx="35" cy="21.5" r="2.6" stroke="#34d399" stroke-width="1.3" stroke-dasharray="10 6" stroke-linecap="round" transform="rotate(135 35 21.5)"/>
+          <rect x="4" y="3" width="38" height="13" rx="3.5" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.2"/>
+          <circle cx="12" cy="9.5" r="3.4" stroke="#34d399" stroke-width="1.4" stroke-dasharray="13 8" stroke-linecap="round" transform="rotate(135 12 9.5)"/>
+          <path d="M 19.5 11 C 23.5 8, 28 11.5, 32 9 C 35 7.8, 37 9.5, 39 8.8" stroke="#34d399" stroke-width="1.3" stroke-linecap="round"/>
+          <circle cx="10" cy="22.5" r="2.7" stroke="#34d399" stroke-width="1.3" stroke-dasharray="10 6" stroke-linecap="round" transform="rotate(135 10 22.5)"/>
+          <circle cx="18.5" cy="22.5" r="2.7" stroke="currentColor" stroke-opacity="0.42" stroke-width="1.3" stroke-dasharray="10 6" stroke-linecap="round" transform="rotate(135 18.5 22.5)"/>
+          <circle cx="27" cy="22.5" r="2.7" stroke="currentColor" stroke-opacity="0.42" stroke-width="1.3" stroke-dasharray="10 6" stroke-linecap="round" transform="rotate(135 27 22.5)"/>
+          <circle cx="35.5" cy="22.5" r="2.7" stroke="#34d399" stroke-width="1.3" stroke-dasharray="10 6" stroke-linecap="round" transform="rotate(135 35.5 22.5)"/>
         </svg></div>`;
       }
       if (idx === 1) {
-        // 02 Cinema Bento: 3 sculpted cards (hero top, 2 cards bottom)
+        // 02 Unified Deck: Single continuous card containing top hero + hairline + 4 dials
         return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="46" height="30" viewBox="0 0 46 30" fill="none">
-          <rect x="4" y="3" width="38" height="24" rx="5" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.1"/>
-          <rect x="7" y="6" width="32" height="9" rx="2.5" stroke="currentColor" stroke-opacity="0.32" stroke-width="1"/>
-          <path d="M 19 11.5 C 23 8.5, 28 12, 36 9.5" stroke="#34d399" stroke-width="1.3" stroke-linecap="round"/>
-          <rect x="7" y="17" width="13.5" height="7.5" rx="2.2" stroke="currentColor" stroke-opacity="0.32" stroke-width="1"/>
-          <rect x="22.5" y="17" width="16.5" height="7.5" rx="2.2" stroke="currentColor" stroke-opacity="0.32" stroke-width="1"/>
+          <rect x="4" y="3" width="38" height="24" rx="5" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.2"/>
+          <circle cx="12.5" cy="10" r="3.4" stroke="#34d399" stroke-width="1.4" stroke-dasharray="13 8" stroke-linecap="round" transform="rotate(135 12.5 10)"/>
+          <path d="M 19.5 11.5 C 23.5 8.5, 28 11.8, 32 9.5 C 35 8.2, 37 10, 38.5 9.2" stroke="#34d399" stroke-width="1.3" stroke-linecap="round"/>
+          <line x1="7" y1="16.2" x2="39" y2="16.2" stroke="currentColor" stroke-opacity="0.18" stroke-width="1"/>
+          <circle cx="11" cy="21.8" r="2.4" stroke="#34d399" stroke-width="1.2" stroke-dasharray="9 5" stroke-linecap="round" transform="rotate(135 11 21.8)"/>
+          <circle cx="19" cy="21.8" r="2.4" stroke="currentColor" stroke-opacity="0.40" stroke-width="1.2" stroke-dasharray="9 5" stroke-linecap="round" transform="rotate(135 19 21.8)"/>
+          <circle cx="27" cy="21.8" r="2.4" stroke="currentColor" stroke-opacity="0.40" stroke-width="1.2" stroke-dasharray="9 5" stroke-linecap="round" transform="rotate(135 27 21.8)"/>
+          <circle cx="35" cy="21.8" r="2.4" stroke="#34d399" stroke-width="1.2" stroke-dasharray="9 5" stroke-linecap="round" transform="rotate(135 35 21.8)"/>
         </svg></div>`;
       }
-      // 03 Pure Canvas: Monumental open wave + 4 open columns (zero boxes!)
+      // 03 Pure Floating: Zero card boxes, floating hero dial + wave + hairline + 4 dials
       return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="46" height="30" viewBox="0 0 46 30" fill="none">
-        <rect x="4" y="3" width="38" height="24" rx="5" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.1"/>
-        <path d="M 7 14 C 13 9, 20 15, 27 10.5 C 32 8, 36 12, 39 10" stroke="#34d399" stroke-width="1.6" stroke-linecap="round"/>
-        <line x1="7" y1="18.5" x2="39" y2="18.5" stroke="currentColor" stroke-opacity="0.18" stroke-width="1"/>
-        <line x1="9" y1="22.5" x2="14" y2="22.5" stroke="currentColor" stroke-opacity="0.36" stroke-width="1.5" stroke-linecap="round"/>
-        <line x1="17.5" y1="22.5" x2="22.5" y2="22.5" stroke="currentColor" stroke-opacity="0.36" stroke-width="1.5" stroke-linecap="round"/>
-        <line x1="26" y1="22.5" x2="31" y2="22.5" stroke="currentColor" stroke-opacity="0.36" stroke-width="1.5" stroke-linecap="round"/>
-        <line x1="34.5" y1="22.5" x2="38" y2="22.5" stroke="#34d399" stroke-width="1.5" stroke-linecap="round"/>
+        <circle cx="11.5" cy="9.5" r="3.8" stroke="#34d399" stroke-width="1.4" stroke-dasharray="15 9" stroke-linecap="round" transform="rotate(135 11.5 9.5)"/>
+        <path d="M 19 11 C 24 7.5, 29 11.5, 34 8.8 C 36.5 7.8, 38.5 9.5, 40 8.8" stroke="#34d399" stroke-width="1.4" stroke-linecap="round"/>
+        <line x1="6" y1="16" x2="40" y2="16" stroke="currentColor" stroke-opacity="0.18" stroke-width="1"/>
+        <circle cx="10.5" cy="22.2" r="2.6" stroke="#34d399" stroke-width="1.3" stroke-dasharray="10 6" stroke-linecap="round" transform="rotate(135 10.5 22.2)"/>
+        <circle cx="19" cy="22.2" r="2.6" stroke="currentColor" stroke-opacity="0.40" stroke-width="1.3" stroke-dasharray="10 6" stroke-linecap="round" transform="rotate(135 19 22.2)"/>
+        <circle cx="27.5" cy="22.2" r="2.6" stroke="currentColor" stroke-opacity="0.40" stroke-width="1.3" stroke-dasharray="10 6" stroke-linecap="round" transform="rotate(135 27.5 22.2)"/>
+        <circle cx="36" cy="22.2" r="2.6" stroke="#34d399" stroke-width="1.3" stroke-dasharray="10 6" stroke-linecap="round" transform="rotate(135 36 22.2)"/>
       </svg></div>`;
     }
 
@@ -11237,17 +11240,26 @@
           </svg>`;
         };
 
-        const renderSpaciousBgList = () => sc.bg.map((item, idx) => `
-          <div class="py-3.5 flex items-center justify-between gap-4" style="${idx > 0 ? `border-top:1px solid ${surfLine}` : ""}">
-            <div class="min-w-0">
-              <p class="text-[14px] font-semibold truncate" style="font-family:${f.title}">${item.name}</p>
-              <p class="text-[12px] muted truncate mt-0.5">${item.detail}</p>
+        const renderSpaciousBgList = () => `
+          <div class="h-full flex flex-col justify-between min-h-0">
+            <div class="flex items-center justify-between pb-3 shrink-0" style="border-bottom:1px solid ${surfLine}">
+              <span class="text-[11px] font-semibold uppercase tracking-[0.12em] muted">Active Processes</span>
+              <span class="text-[11.5px] muted tabular-nums">${sc.bg.filter(x => x.active).length} active · ${sc.memGB} GB used</span>
             </div>
-            <div class="text-right shrink-0">
-              <p class="text-[11px] font-semibold uppercase tracking-[0.10em]" style="font-family:${f.kicker};color:${item.active ? okCol : mutedInk}">${item.status}</p>
-              <p class="text-[12px] muted tabular-nums mt-0.5">${item.stats}</p>
+            <div class="flex-1 flex flex-col justify-evenly min-h-0">
+              ${sc.bg.map((item, idx) => `
+                <div class="py-3 flex items-center justify-between gap-4" style="${idx > 0 ? `border-top:1px solid ${surfLine}` : ""}">
+                  <div class="min-w-0">
+                    <p class="text-[14px] font-semibold truncate" style="font-family:${f.title}">${item.name}</p>
+                    <p class="text-[12px] muted truncate mt-0.5">${item.detail}</p>
+                  </div>
+                  <div class="text-right shrink-0">
+                    <p class="text-[11px] font-semibold uppercase tracking-[0.10em]" style="font-family:${f.kicker};color:${item.active ? okCol : mutedInk}">${item.status}</p>
+                    <p class="text-[12px] muted tabular-nums mt-0.5">${item.stats}</p>
+                  </div>
+                </div>`).join("")}
             </div>
-          </div>`).join("");
+          </div>`;
 
         const renderSpaciousLogView = (maxRows = 6) => `
           <div class="h-full flex flex-col gap-3 min-h-0">
@@ -11267,223 +11279,115 @@
             </div>
           </div>`;
 
+        const sub = ovPerfSubTab;
+        const dialsRowHTML = `
+          <div class="grid grid-cols-4 gap-6 px-4">
+            ${renderOvMiniArcDial("GPU", `${sc.gpuPct}%`, sc.gpuSub, sc.gpuPct / 100, gpuAccent, barTrack)}
+            ${renderOvMiniArcDial("CPU", `${sc.cpuPct}%`, sc.cpuSub, sc.cpuPct / 100, blueCol, barTrack)}
+            ${renderOvMiniArcDial("Memory", `${sc.memGB}`, `of ${sc.memTotal} GB`, memFrac, memAccent, barTrack, memCol, "GB")}
+            ${renderOvMiniArcDial("Thermal", sc.thermal, sc.thermalSub, sc.thermalPct / 100, thermCol, barTrack, thermCol)}
+          </div>`;
+
+        const heroSplitHTML = (waveW, waveH, gradId) => `
+          <div class="grid grid-cols-12 items-center gap-8">
+            <div class="col-span-4 flex flex-col items-center justify-center text-center gap-1.5">
+              ${renderOvPerfDialSVG(sc, accent, barTrack, 152, 128)}
+              <p class="text-[11px] font-semibold uppercase tracking-[0.14em]" style="font-family:${f.kicker};color:${thermCol}">${sc.fps > 0 ? sc.thermal : "Standby"}</p>
+              <p class="text-[11.5px] muted tabular-nums">${sc.fps > 0 ? `1% Low ${sc.low1} · Peak ${sc.peak}` : sc.thermalSub}</p>
+            </div>
+            <div class="col-span-8 flex flex-col gap-3">
+              <div class="flex items-baseline justify-between text-[11px] muted">
+                <span class="font-semibold uppercase tracking-[0.12em]">Live Frame Pacing</span>
+                <span class="tabular-nums" style="color:${sc.stutters === 0 ? okCol : amberCol};font-weight:600">${sc.fps > 0 ? `${sc.stutterLabel} · ${sc.frameMs}` : "Idle"}</span>
+              </div>
+              ${renderPerfWave(waveW, waveH, true, gradId)}
+            </div>
+          </div>`;
+
+        const segNavHTML = `
+          <div id="ovPerfSegWrap" class="relative inline-flex items-center p-[3px] rounded-full text-[12px]" style="background:${pillTrack};border:1px solid ${surfLine}">
+            <div id="ovPerfSegThumb" class="absolute top-[3px] bottom-[3px] left-0 rounded-full pointer-events-none" style="background:${pillActiveBg};transition:transform 320ms cubic-bezier(0.34,1.35,0.64,1),width 260ms ease"></div>
+            <button data-val="live" type="button" onclick="setOvPerfSubTab('live')" class="relative z-10 px-4 py-1 rounded-full cursor-pointer" style="color:${sub === "live" ? surfInk : mutedInk};font-weight:${sub === "live" ? "600" : "500"}">Live</button>
+            <button data-val="bg" type="button" onclick="setOvPerfSubTab('bg')" class="relative z-10 px-4 py-1 rounded-full cursor-pointer" style="color:${sub === "bg" ? surfInk : mutedInk};font-weight:${sub === "bg" ? "600" : "500"}">Background</button>
+            <button data-val="logs" type="button" onclick="setOvPerfSubTab('logs')" class="relative z-10 px-4 py-1 rounded-full cursor-pointer" style="color:${sub === "logs" ? surfInk : mutedInk};font-weight:${sub === "logs" ? "600" : "500"}">Logs</button>
+          </div>`;
+
         let perfCanvasBody = "";
         if (vIdx === 0) {
-          // 01 · Spatial Dials: Full-canvas Apple instrument gallery with Live | Background | Logs switcher
-          const sub = ovPerfSubTab;
+          // 01 · Open Floor: Sculpted top Tick Dial + Wave surface over 4 floating dials on the dark canvas
           perfCanvasBody = `
             <div class="flex-1 min-h-0 px-10 pb-8 pt-2 flex flex-col gap-6 overflow-hidden">
-              <!-- Context Header + Quiet Segmented Switcher -->
               <div class="flex items-center justify-between gap-4 shrink-0">
                 ${renderGameChip(false)}
-                <div id="ovPerfSegWrap" class="relative inline-flex items-center p-[3px] rounded-full text-[12px]" style="background:${pillTrack};border:1px solid ${surfLine}">
-                  <div id="ovPerfSegThumb" class="absolute top-[3px] bottom-[3px] left-0 rounded-full pointer-events-none" style="background:${pillActiveBg};transition:transform 320ms cubic-bezier(0.34,1.35,0.64,1),width 260ms ease"></div>
-                  <button data-val="live" type="button" onclick="setOvPerfSubTab('live')" class="relative z-10 px-4 py-1 rounded-full cursor-pointer" style="color:${sub === "live" ? surfInk : mutedInk};font-weight:${sub === "live" ? "600" : "500"}">Live</button>
-                  <button data-val="bg" type="button" onclick="setOvPerfSubTab('bg')" class="relative z-10 px-4 py-1 rounded-full cursor-pointer" style="color:${sub === "bg" ? surfInk : mutedInk};font-weight:${sub === "bg" ? "600" : "500"}">Background</button>
-                  <button data-val="logs" type="button" onclick="setOvPerfSubTab('logs')" class="relative z-10 px-4 py-1 rounded-full cursor-pointer" style="color:${sub === "logs" ? surfInk : mutedInk};font-weight:${sub === "logs" ? "600" : "500"}">Logs</button>
-                </div>
+                ${segNavHTML}
               </div>
 
-              <!-- Crossfading Full-Canvas Stage (Zero Height Jump) -->
               <div class="relative flex-1 min-h-0 overflow-hidden">
-                <!-- PANE LIVE: Sculptural Tick Dial + Smooth Wave + 4 Matching Open-Arc Hardware Dials -->
                 <div id="ovPerfPane_live" class="absolute inset-0 flex flex-col justify-between" style="opacity:${sub === "live" ? "1" : "0"};transform:${sub === "live" ? "translateY(0)" : "translateY(6px)"};pointer-events:${sub === "live" ? "auto" : "none"};transition:opacity 260ms ease,transform 300ms cubic-bezier(.22,1,.36,1)">
-                  <div class="rounded-[26px] px-8 py-6 grid grid-cols-12 items-center gap-8" style="background:${cardBg};border:1px solid ${surfBorder}">
-                    <div class="col-span-4 flex flex-col items-center justify-center text-center gap-1.5">
-                      ${renderOvPerfDialSVG(sc, accent, barTrack, 152, 128)}
-                      <p class="text-[11px] font-semibold uppercase tracking-[0.14em]" style="font-family:${f.kicker};color:${thermCol}">${sc.fps > 0 ? sc.thermal : "Standby"}</p>
-                      <p class="text-[11.5px] muted tabular-nums">${sc.fps > 0 ? `1% Low ${sc.low1} · Peak ${sc.peak}` : sc.thermalSub}</p>
-                    </div>
-                    <div class="col-span-8 flex flex-col gap-3">
-                      <div class="flex items-baseline justify-between text-[11px] muted">
-                        <span class="font-semibold uppercase tracking-[0.12em]">Live Frame Pacing</span>
-                        <span class="tabular-nums" style="color:${sc.stutters === 0 ? okCol : amberCol};font-weight:600">${sc.fps > 0 ? `${sc.stutterLabel} · ${sc.frameMs}` : "Idle"}</span>
-                      </div>
-                      ${renderPerfWave(540, 126, true, "ovPerfWG_01")}
-                    </div>
+                  <div class="rounded-[26px] px-8 py-6" style="background:${cardBg};border:1px solid ${surfBorder}">
+                    ${heroSplitHTML(540, 126, "ovPerfWG_01")}
                   </div>
-
-                  <div class="grid grid-cols-4 gap-6 px-4 pt-2">
-                    ${renderOvMiniArcDial("GPU", `${sc.gpuPct}%`, sc.gpuSub, sc.gpuPct / 100, gpuAccent, barTrack)}
-                    ${renderOvMiniArcDial("CPU", `${sc.cpuPct}%`, sc.cpuSub, sc.cpuPct / 100, blueCol, barTrack)}
-                    ${renderOvMiniArcDial("Memory", `${sc.memGB}`, `of ${sc.memTotal} GB`, memFrac, memAccent, barTrack, memCol, "GB")}
-                    ${renderOvMiniArcDial("Thermal", sc.thermal, sc.thermalSub, sc.thermalPct / 100, thermCol, barTrack, thermCol)}
-                  </div>
+                  <div class="pt-2">${dialsRowHTML}</div>
                 </div>
 
-                <!-- PANE BACKGROUND -->
                 <div id="ovPerfPane_bg" class="absolute inset-0 rounded-[26px] px-8 py-6 overflow-hidden" style="background:${cardBg};border:1px solid ${surfBorder};opacity:${sub === "bg" ? "1" : "0"};transform:${sub === "bg" ? "translateY(0)" : "translateY(6px)"};pointer-events:${sub === "bg" ? "auto" : "none"};transition:opacity 260ms ease,transform 300ms cubic-bezier(.22,1,.36,1)">
                   ${renderSpaciousBgList()}
                 </div>
 
-                <!-- PANE LOGS -->
                 <div id="ovPerfPane_logs" class="absolute inset-0 rounded-[26px] px-8 py-6 overflow-hidden" style="background:${cardBg};border:1px solid ${surfBorder};opacity:${sub === "logs" ? "1" : "0"};transform:${sub === "logs" ? "translateY(0)" : "translateY(6px)"};pointer-events:${sub === "logs" ? "auto" : "none"};transition:opacity 260ms ease,transform 300ms cubic-bezier(.22,1,.36,1)">
                   ${renderSpaciousLogView(6)}
                 </div>
               </div>
             </div>`;
         } else if (vIdx === 1) {
-          // 02 · Cinema Bento: 3 generous sculpted flat cards + living micro-sparklines (zero bars!)
-          const isLogs = ovPerfSubTab === "logs";
+          // 02 · Unified Deck: One continuous sculpted surface holding Hero + Hairline + 4 Dials (0px outer shift across tabs!)
           perfCanvasBody = `
-            <div class="flex-1 min-h-0 px-10 pb-8 pt-2 flex flex-col gap-4 overflow-hidden">
-              <!-- Card 1: Full-Width Hero FPS + Game Artwork + Smooth Wave -->
-              <div class="rounded-[26px] px-7 py-6 grid grid-cols-12 items-center gap-6 shrink-0" style="background:${cardBg};border:1px solid ${surfBorder}">
-                <div class="col-span-5 flex flex-col justify-between gap-4">
-                  ${renderGameChip(true)}
-                  <div class="flex items-baseline gap-3">
-                    <div class="flex items-baseline gap-1.5">
-                      <span class="text-[48px] font-semibold tracking-[-0.04em] leading-none tabular-nums ${sc.fps > 0 ? "" : "muted"}" style="font-family:${f.num}">${sc.fps > 0 ? sc.fps : "00"}</span>
-                      <span class="text-[12px] font-semibold uppercase tracking-[0.12em] muted" style="font-family:${f.kicker}">FPS</span>
-                    </div>
-                    <span class="text-[11px] font-semibold uppercase tracking-[0.14em]" style="font-family:${f.kicker};color:${thermCol}">${sc.thermal}</span>
-                  </div>
-                  <p class="text-[11.5px] muted tabular-nums">${sc.fps > 0 ? `1% Low ${sc.low1} · Peak ${sc.peak} · <span style="color:${sc.stutters === 0 ? okCol : amberCol};font-weight:600">${sc.stutterLabel}</span>` : sc.thermalSub}</p>
-                </div>
-                <div class="col-span-7">
-                  ${renderPerfWave(510, 134, true, "ovPerfWG_02")}
-                </div>
+            <div class="flex-1 min-h-0 px-10 pb-8 pt-2 flex flex-col gap-5 overflow-hidden">
+              <div class="flex items-center justify-between gap-4 shrink-0">
+                ${renderGameChip(false)}
+                ${segNavHTML}
               </div>
 
-              <!-- Bottom Row: Card 2 (Apple Silicon Live Micro-Waves) + Card 3 (Background | Logs) -->
-              <div class="grid grid-cols-12 gap-4 flex-1 min-h-0 overflow-hidden">
-                <div class="col-span-5 rounded-[26px] px-7 py-5 flex flex-col justify-between overflow-hidden" style="background:${cardBg};border:1px solid ${surfBorder}">
-                  <p class="text-[11px] font-semibold uppercase tracking-[0.12em] muted shrink-0">Apple Silicon</p>
-                  <div class="flex-1 flex flex-col justify-between pt-2">
-                    <div class="flex items-center justify-between gap-3 py-2">
-                      <div>
-                        <p class="text-[11px] muted">GPU · ${sc.gpuSub}</p>
-                        <p class="text-[20px] font-semibold tabular-nums leading-tight mt-0.5" style="font-family:${f.num}">${sc.gpuPct}%</p>
-                      </div>
-                      ${renderOvMicroSparkline(sc.gpuWave, 100, gpuAccent, 126, 30, "ms_gpu")}
-                    </div>
-                    <div class="flex items-center justify-between gap-3 py-2" style="border-top:1px solid ${surfLine}">
-                      <div>
-                        <p class="text-[11px] muted">CPU · ${sc.cpuSub}</p>
-                        <p class="text-[20px] font-semibold tabular-nums leading-tight mt-0.5" style="font-family:${f.num}">${sc.cpuPct}%</p>
-                      </div>
-                      ${renderOvMicroSparkline(sc.cpuWave, 100, blueCol, 126, 30, "ms_cpu")}
-                    </div>
-                    <div class="flex items-center justify-between gap-3 py-2" style="border-top:1px solid ${surfLine}">
-                      <div>
-                        <p class="text-[11px] muted">Memory · of ${sc.memTotal} GB</p>
-                        <p class="text-[20px] font-semibold tabular-nums leading-tight mt-0.5" style="font-family:${f.num};color:${memCol}">${sc.memGB} GB</p>
-                      </div>
-                      ${renderOvMicroSparkline(sc.memWave, sc.memTotal, memAccent, 126, 30, "ms_mem")}
-                    </div>
+              <div class="relative flex-1 min-h-0 rounded-[26px] overflow-hidden" style="background:${cardBg};border:1px solid ${surfBorder}">
+                <div id="ovPerfPane_live" class="absolute inset-0 px-8 py-6 flex flex-col justify-between" style="opacity:${sub === "live" ? "1" : "0"};transform:${sub === "live" ? "translateY(0)" : "translateY(6px)"};pointer-events:${sub === "live" ? "auto" : "none"};transition:opacity 260ms ease,transform 300ms cubic-bezier(.22,1,.36,1)">
+                  <div class="my-auto">${heroSplitHTML(540, 120, "ovPerfWG_02")}</div>
+                  <div class="pt-5" style="border-top:1px solid ${surfLine}">
+                    ${dialsRowHTML}
                   </div>
                 </div>
 
-                <div class="col-span-7 rounded-[26px] px-7 py-5 flex flex-col min-h-0 gap-3 overflow-hidden" style="background:${cardBg};border:1px solid ${surfBorder}">
-                  <div class="flex items-center justify-between gap-3 shrink-0">
-                    <div id="ovPerfSegWrap" class="relative inline-flex items-center p-[3px] rounded-full text-[11.5px]" style="background:${pillTrack};border:1px solid ${surfLine}">
-                      <div id="ovPerfSegThumb" class="absolute top-[3px] bottom-[3px] left-0 rounded-full pointer-events-none" style="background:${pillActiveBg};transition:transform 320ms cubic-bezier(0.34,1.35,0.64,1),width 260ms ease"></div>
-                      <button data-val="bg" type="button" onclick="setOvPerfSubTab('bg')" class="relative z-10 px-3.5 py-1 rounded-full cursor-pointer" style="color:${!isLogs ? surfInk : mutedInk};font-weight:${!isLogs ? "600" : "500"}">Background</button>
-                      <button data-val="logs" type="button" onclick="setOvPerfSubTab('logs')" class="relative z-10 px-3.5 py-1 rounded-full cursor-pointer" style="color:${isLogs ? surfInk : mutedInk};font-weight:${isLogs ? "600" : "500"}">Logs</button>
-                    </div>
-                    <button id="ovPerfBentoCopy" type="button" onclick="copyOvPerfLogs()" class="tactile px-3 py-1 rounded-full text-[11px] font-medium cursor-pointer" style="display:${isLogs ? "" : "none"};background:${pillTrack};color:${surfInk}">${ovPerfCopied ? "Copied" : "Copy Logs"}</button>
-                    <span id="ovPerfBentoCount" class="text-[11.5px] muted tabular-nums" style="display:${isLogs ? "none" : ""}">${sc.bg.filter(x => x.active).length} active</span>
-                  </div>
+                <div id="ovPerfPane_bg" class="absolute inset-0 px-8 py-6 overflow-hidden" style="opacity:${sub === "bg" ? "1" : "0"};transform:${sub === "bg" ? "translateY(0)" : "translateY(6px)"};pointer-events:${sub === "bg" ? "auto" : "none"};transition:opacity 260ms ease,transform 300ms cubic-bezier(.22,1,.36,1)">
+                  ${renderSpaciousBgList()}
+                </div>
 
-                  <div class="relative flex-1 min-h-0 overflow-hidden">
-                    <div id="ovPerfPane_bg" class="absolute inset-0 overflow-hidden" style="opacity:${!isLogs ? "1" : "0"};transform:${!isLogs ? "translateY(0)" : "translateY(5px)"};pointer-events:${!isLogs ? "auto" : "none"};transition:opacity 240ms ease,transform 260ms ease">
-                      ${sc.bg.slice(0, 3).map((item, idx) => `
-                        <div class="py-3 flex items-center justify-between gap-3" style="${idx > 0 ? `border-top:1px solid ${surfLine}` : ""}">
-                          <div class="min-w-0">
-                            <p class="text-[13px] font-semibold truncate" style="font-family:${f.title}">${item.name}</p>
-                            <p class="text-[11px] muted truncate">${item.detail}</p>
-                          </div>
-                          <div class="text-right shrink-0">
-                            <p class="text-[10.5px] font-semibold uppercase tracking-[0.08em]" style="font-family:${f.kicker};color:${item.active ? okCol : mutedInk}">${item.status}</p>
-                            <p class="text-[11px] muted tabular-nums">${item.stats}</p>
-                          </div>
-                        </div>`).join("")}
-                    </div>
-
-                    <div id="ovPerfPane_logs" class="absolute inset-0 overflow-hidden" style="opacity:${isLogs ? "1" : "0"};transform:${isLogs ? "translateY(0)" : "translateY(5px)"};pointer-events:${isLogs ? "auto" : "none"};transition:opacity 240ms ease,transform 260ms ease">
-                      ${filteredLogs.slice(0, 5).map((l, idx) => `
-                        <div class="py-2.5 flex items-baseline gap-3 text-[11.5px]" style="${idx > 0 ? `border-top:1px solid ${surfLine}` : ""}">
-                          <span class="text-[10.5px] tabular-nums muted shrink-0 w-[52px]">${l.time}</span>
-                          <span class="font-semibold shrink-0 w-[68px]" style="color:${l.level === "notice" ? blueCol : mutedInk}">${l.cat}</span>
-                          <span class="truncate" style="opacity:0.88">${l.msg}</span>
-                        </div>`).join("")}
-                    </div>
-                  </div>
+                <div id="ovPerfPane_logs" class="absolute inset-0 px-8 py-6 overflow-hidden" style="opacity:${sub === "logs" ? "1" : "0"};transform:${sub === "logs" ? "translateY(0)" : "translateY(6px)"};pointer-events:${sub === "logs" ? "auto" : "none"};transition:opacity 260ms ease,transform 300ms cubic-bezier(.22,1,.36,1)">
+                  ${renderSpaciousLogView(6)}
                 </div>
               </div>
             </div>`;
         } else {
-          // 03 · Pure Canvas: Zero cards, zero boxes, monumental typography & edge-to-edge living wave
-          const sub = ovPerfSubTab;
+          // 03 · Pure Floating: Zero card boxes, Hero Tick Dial, living wave, and 4 dials float directly on SteaMetal's canvas
           perfCanvasBody = `
-            <div class="flex-1 min-h-0 px-10 pb-6 pt-3 flex flex-col justify-between overflow-hidden">
+            <div class="flex-1 min-h-0 px-10 pb-8 pt-2 flex flex-col gap-5 overflow-hidden">
+              <div class="flex items-center justify-between gap-4 pb-4 shrink-0" style="border-bottom:1px solid ${surfLine}">
+                ${renderGameChip(false)}
+                ${segNavHTML}
+              </div>
+
               <div class="relative flex-1 min-h-0 overflow-hidden">
-                <!-- PANE LIVE: Pure Typographic & Wave Canvas -->
-                <div id="ovPerfPane_live" class="absolute inset-0 flex flex-col justify-between" style="opacity:${sub === "live" ? "1" : "0"};transform:${sub === "live" ? "translateY(0)" : "translateY(6px)"};pointer-events:${sub === "live" ? "auto" : "none"};transition:opacity 260ms ease,transform 300ms cubic-bezier(.22,1,.36,1)">
-                  <div class="flex items-end justify-between gap-6">
-                    <div class="flex items-baseline gap-4">
-                      <div class="flex items-baseline gap-2">
-                        <span class="text-[64px] font-semibold tracking-[-0.045em] leading-[0.92] tabular-nums ${sc.fps > 0 ? "" : "muted"}" style="font-family:${f.num}">${sc.fps > 0 ? sc.fps : "00"}</span>
-                        <span class="text-[14px] font-semibold uppercase tracking-[0.14em] muted" style="font-family:${f.kicker}">FPS</span>
-                      </div>
-                      <span class="text-[11.5px] font-semibold uppercase tracking-[0.16em]" style="font-family:${f.kicker};color:${thermCol}">${sc.fps > 0 ? sc.thermal : "Standby"}</span>
-                    </div>
-                    <div class="flex items-center gap-3 text-right">
-                      <div>
-                        <p class="text-[14px] font-semibold tracking-[-0.015em]" style="font-family:${f.title}">${sc.game}</p>
-                        <p class="text-[11.5px] muted tabular-nums mt-0.5">${sc.fps > 0 ? `1% Low ${sc.low1} · Peak ${sc.peak} · ${sc.stutterLabel}` : sc.preset}</p>
-                      </div>
-                      ${sc.art ? `<img src="${sc.art}" alt="" class="w-10 h-10 rounded-[11px] object-cover shrink-0" style="border:1px solid ${surfBorder}"/>` : ""}
-                    </div>
-                  </div>
-
-                  <div class="my-auto py-3">
-                    ${renderPerfWave(960, 152, true, "ovPerfWG_03")}
-                  </div>
-
-                  <div class="grid grid-cols-4 pt-6 pb-2" style="border-top:1px solid ${surfLine}">
-                    <div class="pr-6">
-                      <p class="text-[10.5px] font-semibold uppercase tracking-[0.12em] muted">GPU</p>
-                      <p class="text-[26px] font-semibold tracking-[-0.03em] tabular-nums mt-1.5" style="font-family:${f.num}">${sc.gpuPct}%</p>
-                      <p class="text-[11.5px] muted mt-0.5">${sc.gpuSub}</p>
-                    </div>
-                    <div class="px-6" style="border-left:1px solid ${surfLine}">
-                      <p class="text-[10.5px] font-semibold uppercase tracking-[0.12em] muted">CPU</p>
-                      <p class="text-[26px] font-semibold tracking-[-0.03em] tabular-nums mt-1.5" style="font-family:${f.num}">${sc.cpuPct}%</p>
-                      <p class="text-[11.5px] muted mt-0.5">${sc.cpuSub}</p>
-                    </div>
-                    <div class="px-6" style="border-left:1px solid ${surfLine}">
-                      <p class="text-[10.5px] font-semibold uppercase tracking-[0.12em] muted">Memory</p>
-                      <p class="text-[26px] font-semibold tracking-[-0.03em] tabular-nums mt-1.5" style="font-family:${f.num};color:${memCol}">${sc.memGB} GB</p>
-                      <p class="text-[11.5px] muted mt-0.5">of ${sc.memTotal} GB Unified</p>
-                    </div>
-                    <div class="pl-6" style="border-left:1px solid ${surfLine}">
-                      <p class="text-[10.5px] font-semibold uppercase tracking-[0.12em] muted">Thermal</p>
-                      <p class="text-[26px] font-semibold tracking-[-0.03em] mt-1.5" style="font-family:${f.num};color:${thermCol}">${sc.thermal}</p>
-                      <p class="text-[11.5px] muted mt-0.5">${sc.thermalSub}</p>
-                    </div>
+                <div id="ovPerfPane_live" class="absolute inset-0 flex flex-col justify-between py-2" style="opacity:${sub === "live" ? "1" : "0"};transform:${sub === "live" ? "translateY(0)" : "translateY(6px)"};pointer-events:${sub === "live" ? "auto" : "none"};transition:opacity 260ms ease,transform 300ms cubic-bezier(.22,1,.36,1)">
+                  <div class="my-auto">${heroSplitHTML(600, 132, "ovPerfWG_03")}</div>
+                  <div class="pt-6" style="border-top:1px solid ${surfLine}">
+                    ${dialsRowHTML}
                   </div>
                 </div>
 
-                <!-- PANE BACKGROUND -->
                 <div id="ovPerfPane_bg" class="absolute inset-0 py-2 overflow-hidden" style="opacity:${sub === "bg" ? "1" : "0"};transform:${sub === "bg" ? "translateY(0)" : "translateY(6px)"};pointer-events:${sub === "bg" ? "auto" : "none"};transition:opacity 260ms ease,transform 300ms cubic-bezier(.22,1,.36,1)">
-                  <p class="text-[11px] font-semibold uppercase tracking-[0.14em] muted mb-3">Background Activity · ${sc.bg.filter(x => x.active).length} active</p>
                   ${renderSpaciousBgList()}
                 </div>
 
-                <!-- PANE LOGS -->
                 <div id="ovPerfPane_logs" class="absolute inset-0 py-2 overflow-hidden" style="opacity:${sub === "logs" ? "1" : "0"};transform:${sub === "logs" ? "translateY(0)" : "translateY(6px)"};pointer-events:${sub === "logs" ? "auto" : "none"};transition:opacity 260ms ease,transform 300ms cubic-bezier(.22,1,.36,1)">
                   ${renderSpaciousLogView(6)}
-                </div>
-              </div>
-
-              <!-- Quiet Centered Bottom Dock Switcher -->
-              <div class="pt-4 flex items-center justify-center shrink-0">
-                <div id="ovPerfSegWrap" class="relative inline-flex items-center p-[3px] rounded-full text-[12px]" style="background:${pillTrack};border:1px solid ${surfLine}">
-                  <div id="ovPerfSegThumb" class="absolute top-[3px] bottom-[3px] left-0 rounded-full pointer-events-none" style="background:${pillActiveBg};transition:transform 320ms cubic-bezier(0.34,1.35,0.64,1),width 260ms ease"></div>
-                  <button data-val="live" type="button" onclick="setOvPerfSubTab('live')" class="relative z-10 px-4 py-1 rounded-full cursor-pointer" style="color:${sub === "live" ? surfInk : mutedInk};font-weight:${sub === "live" ? "600" : "500"}">Live</button>
-                  <button data-val="bg" type="button" onclick="setOvPerfSubTab('bg')" class="relative z-10 px-4 py-1 rounded-full cursor-pointer" style="color:${sub === "bg" ? surfInk : mutedInk};font-weight:${sub === "bg" ? "600" : "500"}">Background</button>
-                  <button data-val="logs" type="button" onclick="setOvPerfSubTab('logs')" class="relative z-10 px-4 py-1 rounded-full cursor-pointer" style="color:${sub === "logs" ? surfInk : mutedInk};font-weight:${sub === "logs" ? "600" : "500"}">Logs</button>
                 </div>
               </div>
             </div>`;
@@ -11507,7 +11411,7 @@
             </div>
           </div>`;
 
-        requestAnimationFrame(() => positionSegThumb("ovPerfSegWrap", "ovPerfSegThumb", vIdx === 1 ? bentoSub : ovPerfSubTab));
+        requestAnimationFrame(() => positionSegThumb("ovPerfSegWrap", "ovPerfSegThumb", ovPerfSubTab));
       } else {
         const glyphs = ovNavPrompt === "PS"
           ? { a: "×", b: "○", x: "□", y: "△", lb: "L1", rb: "R1" }
