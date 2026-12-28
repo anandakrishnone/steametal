@@ -6,7 +6,8 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_PKG_DIR="$ROOT_DIR/app/SteaMetal"
-VERSION="${STEAMETAL_VERSION:-0.4.0}"
+VERSION="${STEAMETAL_VERSION:-0.2.0-beta}"
+BUILD_VERSION="${VERSION%%-*}"
 BUNDLE_ID="in.airaai.steametal"
 SIGN_IDENTITY="${SIGN_IDENTITY:--}"
 
@@ -94,7 +95,7 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
   <key>CFBundleShortVersionString</key>
   <string>${VERSION}</string>
   <key>CFBundleVersion</key>
-  <string>${VERSION}</string>
+  <string>${BUILD_VERSION}</string>
   <key>LSApplicationCategoryType</key>
   <string>public.app-category.games</string>
   <key>LSArchitecturePriority</key>
