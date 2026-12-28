@@ -10,7 +10,11 @@ public struct SignInView: View {
 
     @Binding public var accountName: String
     @Binding public var password: String
+    @Binding public var guardCode: String
     public let isPasswordVisible: Bool
+    public let qrChallengeURL: String?
+    public let guardCodePrompt: String?
+    public let isAuthenticating: Bool
     public let errorMessage: String?
     public let shakeProgress: CGFloat
     public let setupSample: SetupCurveSample
@@ -20,6 +24,7 @@ public struct SignInView: View {
     public let onTogglePasswordVisibility: () -> Void
     public let onQRScan: () -> Void
     public let onSubmit: () -> Void
+    public let onSubmitGuardCode: (() -> Void)?
     public let onBackToWelcome: (() -> Void)?
 
     @FocusState private var focusedField: Field?
@@ -29,12 +34,17 @@ public struct SignInView: View {
     private enum Field: Hashable {
         case account
         case password
+        case guardCode
     }
 
     public init(
         accountName: Binding<String>,
         password: Binding<String>,
+        guardCode: Binding<String> = .constant(""),
         isPasswordVisible: Bool = false,
+        qrChallengeURL: String? = nil,
+        guardCodePrompt: String? = nil,
+        isAuthenticating: Bool = false,
         errorMessage: String? = nil,
         shakeProgress: CGFloat = 0,
         setupSample: SetupCurveSample,
@@ -44,11 +54,16 @@ public struct SignInView: View {
         onTogglePasswordVisibility: @escaping () -> Void,
         onQRScan: @escaping () -> Void,
         onSubmit: @escaping () -> Void,
+        onSubmitGuardCode: (() -> Void)? = nil,
         onBackToWelcome: (() -> Void)? = nil
     ) {
         self._accountName = accountName
         self._password = password
+        self._guardCode = guardCode
         self.isPasswordVisible = isPasswordVisible
+        self.qrChallengeURL = qrChallengeURL
+        self.guardCodePrompt = guardCodePrompt
+        self.isAuthenticating = isAuthenticating
         self.errorMessage = errorMessage
         self.shakeProgress = shakeProgress
         self.setupSample = setupSample
@@ -58,6 +73,7 @@ public struct SignInView: View {
         self.onTogglePasswordVisibility = onTogglePasswordVisibility
         self.onQRScan = onQRScan
         self.onSubmit = onSubmit
+        self.onSubmitGuardCode = onSubmitGuardCode
         self.onBackToWelcome = onBackToWelcome
     }
 
@@ -87,6 +103,7 @@ public struct SignInView: View {
 
                     LiquidCeramicQRView(
                         size: 176,
+                        challengeURL: isSnapshot ? nil : qrChallengeURL,
                         showCaption: true,
                         onTap: onQRScan
                     )
@@ -111,6 +128,18 @@ public struct SignInView: View {
                     groupedCredentialsBox
                         .modifier(SpringShakeEffect(progress: shakeProgress))
 
+                    // Minimal inline 5-character Steam Guard code entry when requested by Valve
+                    if let guardCodePrompt {
+                        steamGuardInlineBox(prompt: guardCodePrompt)
+                            .padding(.top, 10)
+                            .transition(
+                                .asymmetric(
+                                    insertion: .opacity.combined(with: .offset(y: -4)),
+                                    removal: .opacity
+                                )
+                            )
+                    }
+
                     // Smooth unfolding error caption
                     if let errorMessage {
                         Text(errorMessage)
@@ -127,8 +156,18 @@ public struct SignInView: View {
                     }
 
                     // Full-width solid flat Sign in pill (zero >, zero arrows, zero shadows)
-                    Button(action: onSubmit) {
-                        Text("Sign in")
+                    Button {
+                        if guardCodePrompt != nil, let onSubmitGuardCode {
+                            onSubmitGuardCode()
+                        } else {
+                            onSubmit()
+                        }
+                    } label: {
+                        Text(
+                            guardCodePrompt != nil
+                                ? "Verify Steam Guard"
+                                : (isAuthenticating ? "Signing in..." : "Sign in")
+                        )
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(theme.ctaForeground)
                             .frame(maxWidth: .infinity)
@@ -284,6 +323,48 @@ public struct SignInView: View {
         .padding(.leading, 18)
         .padding(.trailing, 12)
         .frame(height: 50)
+    }
+
+    private func steamGuardInlineBox(prompt: String) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        return VStack(spacing: 8) {
+            Text(prompt)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(theme.mutedInk)
+                .multilineTextAlignment(.center)
+
+            ZStack(alignment: .center) {
+                if guardCode.isEmpty {
+                    Text("STEAM GUARD CODE")
+                        .font(.system(size: 13.5, weight: .semibold, design: .monospaced))
+                        .tracking(2.0)
+                        .foregroundStyle(theme.placeholderInk)
+                        .allowsHitTesting(false)
+                }
+                if !isSnapshot {
+                    TextField("", text: $guardCode)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                        .tracking(3.0)
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(theme.primaryInk)
+                        .focused($focusedField, equals: .guardCode)
+                        .onChange(of: guardCode) { _, next in
+                            let clean = String(next.uppercased().filter { $0.isLetter || $0.isNumber }.prefix(5))
+                            if clean != next {
+                                guardCode = clean
+                            }
+                        }
+                        .onSubmit {
+                            onSubmitGuardCode?()
+                        }
+                }
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 44)
+            .background(shape.fill(theme.groupedBackground(isFocused: focusedField == .guardCode, isError: hasError)))
+            .overlay(shape.strokeBorder(theme.groupedHairline(isFocused: focusedField == .guardCode, isError: hasError), lineWidth: 1))
+        }
     }
 
     @ViewBuilder
