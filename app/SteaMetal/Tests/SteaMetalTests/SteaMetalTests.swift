@@ -1737,6 +1737,36 @@ final class SteaMetalTests: XCTestCase {
         let cpMax = PlayabilityEngine.evaluate(game: cyberpunk, hardware: m4Max64)
         XCTAssertLessThan(cpM1.predictedAvgFPS, cpMax.predictedAvgFPS)
         XCTAssertEqual(cpMax.verdict, .runsGreat)
+        XCTAssertEqual(ittM4.verdict.displayBadgeTitle, "Optimal")
+        XCTAssertEqual(ittM4.primaryActionTitle, "Install with Preset")
+        XCTAssertEqual(apexReport.primaryActionTitle, "Not Supported")
+        XCTAssertTrue(ittLowDisk.primaryActionTitle.hasPrefix("Free "))
+
+        // Recorded Original Benchmark: populates only after real gameplay and persists cleanly
+        let sampleBench = RecordedGameBenchmark.sampleRecorded(for: itTakesTwo, report: ittM4, hardware: m4Base16)
+        XCTAssertNotNil(sampleBench)
+        XCTAssertEqual(sampleBench?.delta(vsExpected: ittM4.predictedAvgFPS), 4)
+        XCTAssertEqual(sampleBench?.deltaLabel(vsExpected: ittM4.predictedAvgFPS), "+4 vs Expected")
+        XCTAssertEqual(sampleBench?.stutterLabel, "0 hitches")
+        XCTAssertEqual(sampleBench?.sessionDurationLabel, "42m recorded")
+        XCTAssertNil(RecordedGameBenchmark.sampleRecorded(for: games[0], report: apexReport, hardware: m4Max64))
+
+        let tempBenchURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("steametal_bench_test_\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: tempBenchURL) }
+        let store = RecordedBenchmarkStore(storageURL: tempBenchURL)
+        XCTAssertNil(store.benchmark(for: itTakesTwo.id))
+        if let sampleBench {
+            store.save(sampleBench)
+            let reloaded = RecordedBenchmarkStore(storageURL: tempBenchURL)
+            XCTAssertEqual(reloaded.benchmark(for: itTakesTwo.id)?.averageFPS, sampleBench.averageFPS)
+            reloaded.clear(for: itTakesTwo.id)
+            XCTAssertNil(reloaded.benchmark(for: itTakesTwo.id))
+        }
+
+        // Fixed locked sheet geometry (zero jump across Expected and Benchmark)
+        XCTAssertEqual(PlayabilityReportSheetView.windowWidth, 680)
+        XCTAssertEqual(PlayabilityReportSheetView.windowHeight, 446)
     }
 
     // MARK: - 24. Background Auto-Update Checker (SemVer, ETag 304, Offline Silence, SHA-256)
