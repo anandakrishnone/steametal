@@ -238,6 +238,7 @@ public struct HomeStageView: View {
                         backgroundTasks: backgroundTasks,
                         logStore: logStore ?? SteaMetalLogStore(),
                         updateChecker: updateChecker ?? AutoUpdateChecker(),
+                        toastCenter: toastCenter,
                         isGpuGuardEnabled: isGpuGuardEnabled,
                         onPlayGame: { game in onPlayGame?(game) },
                         onCheckGame: { game in onTuneGame?(game) },
