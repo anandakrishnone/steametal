@@ -726,8 +726,13 @@ public struct HomeStageView: View {
             if press.key == .return {
                 let outcome = cur.activateFocusedMenuRow()
                 consoleModeBinding.wrappedValue = cur
-                if outcome == .openControllerTune, let dev = connectedDevices.first {
-                    onConfigureController?(dev)
+                if outcome == .openControllerTune {
+                    if let dev = connectedDevices.first {
+                        onConfigureController?(dev)
+                    } else {
+                        setConsoleModeActive(false)
+                        setControllersPanelOpen(true)
+                    }
                 }
                 return .handled
             }
@@ -807,6 +812,18 @@ public struct HomeStageView: View {
             cur.heroDirection = 1
             consoleModeBinding.wrappedValue = cur
             activeGameIndex = (clampedActiveIndex + 1) % count
+            return .handled
+        }
+        if press.key == .return && cur.activeTab == .library {
+            if let game = activeGame {
+                onPlayGame?(game)
+            }
+            return .handled
+        }
+        if press.characters.lowercased() == "i" && press.modifiers.isEmpty && cur.activeTab == .library {
+            if let game = activeGame {
+                onTuneGame?(game)
+            }
             return .handled
         }
         if press.characters.lowercased() == "m" && press.modifiers.isEmpty {
