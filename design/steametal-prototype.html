@@ -7138,7 +7138,7 @@
     let ovPerfFrames = Array.from({ length: 48 }, (_, i) => (i === 18 || i === 37) ? 21.4 : +(16.45 + ((i * 19) % 9) * 0.08).toFixed(2));
 
     // Console Mode & Gamepad Navigation Studio state
-    let ovNavPrompt = "Xbox"; // Xbox | PS | Switch
+    let ovNavPrompt = "PS"; // Xbox (Locked Kenney Outline) | PS (Iterating) | Switch (Locked Kenney Outline)
     let ovNavConsoleMode = true; // true: Full-Screen Console Mode | false: Desktop Mode with Entry Trigger
     let ovNavTabIdx = 0; // 0: Library, 1: Performance, 2: System
     let ovNavCardIdx = 0; // 0..5
@@ -7174,9 +7174,9 @@
     ];
 
     const OV_NAV_VARS = [
-      { id: "pack-kenney-outline", idx: "01", name: "Kenney Outline (CC0)", short: "Kenney Outline", desc: "Real CC0 vector SVGs from Kenney Input Prompts (kenney.nl) + Simple Icons PS mark: pure crisp flat outlines with zero fill weight." },
-      { id: "pack-kenney-color", idx: "02", name: "Kenney Color (CC0)", short: "Kenney Color", desc: "Real CC0 solid vector SVGs from Kenney Input Prompts (kenney.nl) + Simple Icons PS mark: authentic flat console color discs and white bumpers." },
-      { id: "pack-al2009-steam", idx: "03", name: "AL2009man Pack (MIT)", short: "AL2009man", desc: "Real MIT vector SVGs from AL2009man/Gamepad-Prompt-Asset-Pack (Steam Input style): dark matte charcoal face buttons with colored legends and official Guide/PS/Home." }
+      { id: "ps-tabler-outline", idx: "01", name: "PS · Tabler Outline (MIT)", short: "Tabler Outline", desc: "Xbox & Switch locked on Kenney Outline (CC0). PlayStation face buttons use Tabler Icons (MIT) crisp outline rings with balanced breathing room and uniform stroke weight." },
+      { id: "ps-promptfont", idx: "02", name: "PS · PromptFont (SIL OFL)", short: "PromptFont", desc: "Xbox & Switch locked on Kenney Outline (CC0). PlayStation face buttons use Shinmera PromptFont (SIL OFL) crisp solid knock-out discs with refined PS5 thin-line symbols." },
+      { id: "ps-al2009-matte", idx: "03", name: "PS · AL2009man Matte (MIT)", short: "AL2009man Matte", desc: "Xbox & Switch locked on Kenney Outline (CC0). PlayStation face buttons use AL2009man (MIT) dark matte DualSense discs with thin colored Cross, Circle, Square, and Triangle." }
     ];
 
     const OV_MAC_TIERS = [
@@ -7583,68 +7583,50 @@
 
     let ovCapUid = 0;
 
-    const OV_SVG_PACK_DIRS = ["kenney_outline", "kenney_color", "al2009_steam"];
+    const OV_PS_PACK_DIRS = ["tabler_outline", "promptfont", "al2009_color"];
 
     function renderOvGamepadCapSVG(btn, style, inverted = false, size = 20, onDark = null, variantOverride = null) {
-      const vMode = variantOverride !== null ? variantOverride : (ovVarIdx[4] || 0); // 0: Kenney Outline | 1: Kenney Color | 2: AL2009man
-      const pack = OV_SVG_PACK_DIRS[vMode] || "kenney_outline";
+      const vMode = variantOverride !== null ? variantOverride : (ovVarIdx[4] || 0); // 0: Tabler Outline | 1: PromptFont | 2: AL2009man Matte
       const darkSurface = onDark === null ? isDark : onDark;
       const onLightBg = (darkSurface && inverted) || (!darkSurface && !inverted);
       const brandPrefix = style === "PS" ? "ps" : (style === "Switch" ? "sw" : "xbox");
       const key = btn === "dpad_lr" ? "dpad" : btn;
-      const src = `scratch/gamepad_svgs/${pack}/${brandPrefix}_${key}.svg`;
+      const isFace = key === "a" || key === "b" || key === "x" || key === "y";
 
-      // Optical size normalization (Kenney SVGs have 12.5% padding inside 64x64; AL2009man fills edge-to-edge)
-      const isKenney = pack.startsWith("kenney_");
+      // Xbox & Switch locked on Kenney Outline (CC0); PlayStation face buttons iterate 3 real open-source internet packs
+      if (brandPrefix === "ps" && isFace) {
+        const psPack = OV_PS_PACK_DIRS[vMode] || "tabler_outline";
+        const src = `scratch/gamepad_svgs/ps_candidates/${psPack}/ps_${key}.svg`;
+        const wPx = psPack === "al2009_color" ? Math.round(size * 1.04) : Math.round(size * 1.12);
+        const needsInvert = onLightBg && psPack !== "al2009_color";
+        return `<img src="${src}" alt="PS ${btn}" draggable="false" class="ov-cap-svg shrink-0 select-none" style="width:${wPx}px;height:${wPx}px;object-fit:contain;${needsInvert ? "filter:invert(1);" : ""}"/>`;
+      }
+
+      const src = `scratch/gamepad_svgs/kenney_outline/${brandPrefix}_${key}.svg`;
       const isBumper = key === "lb" || key === "rb";
-      const isPsMark = isKenney && brandPrefix === "ps" && key === "home";
-      let wPx = size;
-      let hPx = size;
-      if (isKenney) {
-        if (isPsMark) {
-          wPx = Math.round(size * 1.05);
-          hPx = Math.round(size * 0.90);
-        } else if (isBumper) {
-          wPx = Math.round(size * 1.48);
-          hPx = Math.round(size * 1.48);
-        } else {
-          wPx = Math.round(size * 1.32);
-          hPx = Math.round(size * 1.32);
-        }
-      } else {
-        if (isBumper) {
-          wPx = Math.round(size * 1.44);
-          hPx = Math.round(size * 0.96);
-        } else {
-          wPx = Math.round(size * 1.04);
-          hPx = Math.round(size * 1.04);
-        }
+      const isPsMark = brandPrefix === "ps" && key === "home";
+      let wPx = Math.round(size * 1.32);
+      let hPx = Math.round(size * 1.32);
+      if (isPsMark) {
+        wPx = Math.round(size * 1.05);
+        hPx = Math.round(size * 0.90);
+      } else if (isBumper) {
+        wPx = Math.round(size * 1.48);
+        hPx = Math.round(size * 1.48);
       }
-
-      // Invert pure white vector packs cleanly when placed on a silk-white pill or Light Mode surface
-      let filterStyle = "";
-      if (onLightBg) {
-        if (pack === "kenney_outline") {
-          filterStyle = "filter:invert(1);";
-        } else if (pack === "kenney_color") {
-          const isColoredKenney = (brandPrefix === "xbox" || brandPrefix === "ps") && (key === "a" || key === "b" || key === "x" || key === "y");
-          const isColoredDpad = key === "dpad";
-          if (!isColoredKenney && !isColoredDpad) filterStyle = "filter:invert(1);";
-        }
-      }
-
+      const filterStyle = onLightBg ? "filter:invert(1);" : "";
       return `<img src="${src}" alt="${style} ${btn}" draggable="false" class="ov-cap-svg shrink-0 select-none" style="width:${wPx}px;height:${hPx}px;object-fit:contain;${filterStyle}"/>`;
     }
 
     function renderOvNavMiniThumb(idx) {
-      const pack = OV_SVG_PACK_DIRS[idx] || "kenney_outline";
-      const invLight = !isDark && pack === "kenney_outline" ? "filter:invert(1);" : "";
-      const swInv = !isDark && pack.startsWith("kenney_") ? "filter:invert(1);" : "";
-      const sz = pack.startsWith("kenney_") ? 26 : 21;
-      return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center gap-2.5">
-        <img src="scratch/gamepad_svgs/${pack}/xbox_a.svg" alt="" style="width:${sz}px;height:${sz}px;object-fit:contain;${invLight}"/>
-        <img src="scratch/gamepad_svgs/${pack}/ps_a.svg" alt="" style="width:${sz}px;height:${sz}px;object-fit:contain;${invLight}"/>
-        <img src="scratch/gamepad_svgs/${pack}/sw_a.svg" alt="" style="width:${sz}px;height:${sz}px;object-fit:contain;${swInv}"/>
+      const psPack = OV_PS_PACK_DIRS[idx] || "tabler_outline";
+      const invLight = !isDark && psPack !== "al2009_color" ? "filter:invert(1);" : "";
+      const sz = 21;
+      return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center gap-2">
+        <img src="scratch/gamepad_svgs/ps_candidates/${psPack}/ps_a.svg" alt="" style="width:${sz}px;height:${sz}px;object-fit:contain;${invLight}"/>
+        <img src="scratch/gamepad_svgs/ps_candidates/${psPack}/ps_b.svg" alt="" style="width:${sz}px;height:${sz}px;object-fit:contain;${invLight}"/>
+        <img src="scratch/gamepad_svgs/ps_candidates/${psPack}/ps_x.svg" alt="" style="width:${sz}px;height:${sz}px;object-fit:contain;${invLight}"/>
+        <img src="scratch/gamepad_svgs/ps_candidates/${psPack}/ps_y.svg" alt="" style="width:${sz}px;height:${sz}px;object-fit:contain;${invLight}"/>
       </div>`;
     }
 
