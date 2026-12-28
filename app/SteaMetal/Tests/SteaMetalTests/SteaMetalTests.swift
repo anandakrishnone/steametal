@@ -3145,4 +3145,171 @@ final class SteaMetalTests: XCTestCase {
         )
         XCTAssertEqual(discoveredPaths.benchDylib.standardizedFileURL, bundledDylib.standardizedFileURL)
     }
+
+    // MARK: - 38. Locked Notifications Bell, 02 Steam Navy Hero Drawer & Manual-Only Updates
+
+    @MainActor
+    func testNotificationsDrawerStateBadgesMutualExclusionManualOnlyUpdatesAndHygiene() throws {
+        // 1. Locked geometry & copy tokens
+        XCTAssertEqual(NotificationsDrawerSpec.width, 372)
+        XCTAssertEqual(NotificationsDrawerSpec.cornerRadius, 28)
+        XCTAssertEqual(NotificationsDrawerSpec.steamNavyHex, 0x162A45)
+        XCTAssertEqual(NotificationsDrawerSpec.emptyTitle, "No recent notifications")
+        XCTAssertEqual(NotificationsDrawerSpec.emptySubtitle, "You're all caught up")
+
+        // 2. Relative timestamps
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertEqual(
+            NotificationActivityItem(kind: .sync, title: "A", subtitle: "B", timestamp: now.addingTimeInterval(-15)).relativeTimeLabel(now: now),
+            "Just now"
+        )
+        XCTAssertEqual(
+            NotificationActivityItem(kind: .sync, title: "A", subtitle: "B", timestamp: now.addingTimeInterval(-300)).relativeTimeLabel(now: now),
+            "5m"
+        )
+        XCTAssertEqual(
+            NotificationActivityItem(kind: .sync, title: "A", subtitle: "B", timestamp: now.addingTimeInterval(-10_800)).relativeTimeLabel(now: now),
+            "3h"
+        )
+        XCTAssertEqual(
+            NotificationActivityItem(kind: .sync, title: "A", subtitle: "B", timestamp: now.addingTimeInterval(-172_800)).relativeTimeLabel(now: now),
+            "2d"
+        )
+
+        // 3. AppFlowModel notifications state, badges, mutual exclusion, and clearing
+        let checker = AutoUpdateChecker(currentVersion: SteaMetalVersion(major: 0, minor: 4, patch: 0))
+        let model = AppFlowModel(
+            games: GameLibraryCatalog.defaultGames(resolveLocalArt: false),
+            initialBeat: .home,
+            updateChecker: checker
+        )
+        XCTAssertFalse(model.isNotificationsPanelOpen)
+        XCTAssertFalse(model.hasNotificationBadge)
+        XCTAssertFalse(model.isUpdateReadyBadge)
+
+        // Recording unread activity lights up the Bell badge
+        model.recordNotificationActivity(kind: .sync, title: "Library synced", subtitle: "4 games ready", markUnread: true)
+        XCTAssertEqual(model.notificationActivities.count, 1)
+        XCTAssertTrue(model.hasUnreadNotifications)
+        XCTAssertTrue(model.hasNotificationBadge)
+        XCTAssertFalse(model.isUpdateReadyBadge)
+
+        // Opening Notifications clears unread badge and closes Controllers drawer
+        model.isControllersPanelOpen = true
+        model.toggleNotificationsPanel()
+        XCTAssertTrue(model.isNotificationsPanelOpen)
+        XCTAssertFalse(model.isControllersPanelOpen)
+        XCTAssertFalse(model.hasUnreadNotifications)
+        XCTAssertFalse(model.hasNotificationBadge)
+
+        // Opening Controllers closes Notifications drawer
+        model.toggleControllersPanel()
+        XCTAssertTrue(model.isControllersPanelOpen)
+        XCTAssertFalse(model.isNotificationsPanelOpen)
+
+        // Update available lights up blue Bell badge; staged lights up emerald ready badge
+        let release = ReleaseUpdateInfo(
+            version: SteaMetalVersion(major: 0, minor: 4, patch: 1),
+            tagName: "v0.4.1",
+            title: "SteaMetal 0.4.1",
+            releaseNotes: "Manual update test.",
+            downloadURL: URL(string: "https://github.com/anandakrishnone/steametal/releases/download/v0.4.1/SteaMetal-0.4.1-AppleSilicon.dmg")!
+        )
+        checker.status = .updateAvailable(release)
+        XCTAssertTrue(model.hasNotificationBadge)
+        XCTAssertFalse(model.isUpdateReadyBadge)
+
+        checker.status = .staged(release, stagedAppURL: URL(fileURLWithPath: "/tmp/SteaMetal.app"))
+        XCTAssertTrue(model.hasNotificationBadge)
+        XCTAssertTrue(model.isUpdateReadyBadge)
+
+        // Entering Console Mode closes Notifications drawer; Clear empties feed
+        model.toggleNotificationsPanel()
+        XCTAssertTrue(model.isNotificationsPanelOpen)
+        model.enterConsoleMode()
+        XCTAssertFalse(model.isNotificationsPanelOpen)
+        model.exitConsoleMode()
+
+        model.clearNotifications()
+        XCTAssertTrue(model.notificationActivities.isEmpty)
+
+        // 4. Production model strictly enforces manual user-triggered updates (never auto-stages)
+        let prod = AppFlowModel.makeLiveProductionModel(initialBeat: .home)
+        XCTAssertFalse(prod.updateChecker.autoStageOnDiscovery)
+
+        // 5. GitHub /releases array parser discovers beta pre-releases, skips drafts, and ranks SemVer cleanly
+        let betaArrayJSON = """
+        [
+          {
+            "tag_name": "v0.9.0-beta",
+            "name": "Draft Future Beta",
+            "draft": true,
+            "prerelease": true,
+            "html_url": "https://github.com/anandakrishnone/steametal/releases/tag/v0.9.0-beta",
+            "body": "Draft",
+            "assets": []
+          },
+          {
+            "tag_name": "v0.1.0-beta",
+            "name": "SteaMetal v0.1.0-beta",
+            "draft": false,
+            "prerelease": true,
+            "html_url": "https://github.com/anandakrishnone/steametal/releases/tag/v0.1.0-beta",
+            "body": "Initial beta.",
+            "assets": [
+              {
+                "name": "SteaMetal-0.1.0-beta-AppleSilicon.dmg",
+                "browser_download_url": "https://github.com/anandakrishnone/steametal/releases/download/v0.1.0-beta/SteaMetal-0.1.0-beta-AppleSilicon.dmg"
+              }
+            ]
+          },
+          {
+            "tag_name": "v0.2.0-beta",
+            "name": "SteaMetal v0.2.0-beta",
+            "draft": false,
+            "prerelease": true,
+            "html_url": "https://github.com/anandakrishnone/steametal/releases/tag/v0.2.0-beta",
+            "body": "Current beta.",
+            "assets": [
+              {
+                "name": "SteaMetal-0.2.0-beta-AppleSilicon.dmg",
+                "browser_download_url": "https://github.com/anandakrishnone/steametal/releases/download/v0.2.0-beta/SteaMetal-0.2.0-beta-AppleSilicon.dmg"
+              },
+              {
+                "name": "SteaMetal-0.2.0-beta-AppleSilicon.dmg.sha256",
+                "browser_download_url": "https://github.com/anandakrishnone/steametal/releases/download/v0.2.0-beta/SteaMetal-0.2.0-beta-AppleSilicon.dmg.sha256"
+              }
+            ]
+          }
+        ]
+        """.data(using: .utf8)!
+        let parsedBeta = try XCTUnwrap(AutoUpdateChecker.parseGitHubRelease(data: betaArrayJSON))
+        XCTAssertEqual(parsedBeta.version, SteaMetalVersion(major: 0, minor: 2, patch: 0, prerelease: "beta"))
+        XCTAssertTrue(SteaMetalVersion(parsing: "v0.1.0-beta")! < parsedBeta.version)
+        XCTAssertTrue(parsedBeta.version < SteaMetalVersion(parsing: "v0.2.0")!)
+        XCTAssertTrue(parsedBeta.downloadURL.absoluteString.hasSuffix("SteaMetal-0.2.0-beta-AppleSilicon.dmg"))
+        XCTAssertTrue(parsedBeta.sha256AssetURL?.absoluteString.hasSuffix("SteaMetal-0.2.0-beta-AppleSilicon.dmg.sha256") == true)
+
+        // 6. No "Auto-Update" toggle remains in Notifications or System UI, and zero em dashes across touched files
+        let packageRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let notifSrc = try String(contentsOf: packageRoot.appendingPathComponent("Sources/SteaMetalCore/NotificationsSideDrawerView.swift"), encoding: .utf8)
+        let sysSrc = try String(contentsOf: packageRoot.appendingPathComponent("Sources/SteaMetalCore/SystemStageView.swift"), encoding: .utf8)
+        XCTAssertFalse(notifSrc.localizedCaseInsensitiveContains("Auto-Update"))
+        XCTAssertFalse(sysSrc.localizedCaseInsensitiveContains("Auto-Update"))
+
+        for rel in [
+            "Sources/SteaMetalCore/NotificationsSideDrawerView.swift",
+            "Sources/SteaMetalCore/HomeHeaderView.swift",
+            "Sources/SteaMetalCore/HomeStageView.swift",
+            "Sources/SteaMetalCore/RootFlowView.swift",
+            "Sources/SteaMetalCore/SystemStageView.swift",
+            "Sources/SteaMetalSnapshots/main.swift"
+        ] {
+            let contents = try String(contentsOf: packageRoot.appendingPathComponent(rel), encoding: .utf8)
+            XCTAssertFalse(contents.contains("\u{2014}"), "\(rel) must not contain em dashes")
+        }
+    }
 }
