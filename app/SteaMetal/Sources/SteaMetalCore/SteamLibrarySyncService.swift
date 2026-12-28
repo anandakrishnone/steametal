@@ -284,12 +284,18 @@ public struct LiveSteamLibrarySyncService: SteamLibrarySyncing {
             )
             let playtimeMinutes = max(cloud?.playtimeMinutes ?? 0, usage?.playtimeMinutes ?? 0)
 
+            let knownOrCachedProfile = PlayabilityEngine.knownProfile(for: appID)
+                ?? SteamStoreSpecService.shared.cachedProfile(for: appID)
+
             let sizeLabel: String = {
                 if let bytes = manifest?.sizeOnDiskBytes, bytes > 0 {
                     return formatByteSize(bytes)
                 }
                 if let known { return known.sizeLabel }
-                return "Steam Cloud"
+                if let profile = knownOrCachedProfile, profile.installSizeGB > 0 {
+                    return formatSizeGB(profile.installSizeGB)
+                }
+                return "Steam Library"
             }()
 
             let cover = known?.cover ?? syntheticCoverSpec(forAppID: appID)
@@ -299,23 +305,35 @@ public struct LiveSteamLibrarySyncService: SteamLibrarySyncing {
                 id: appID,
                 title: title,
                 installed: installed,
-                tag: installed ? "Installed" : "Cloud",
+                tag: installed ? "Installed" : "Owned",
                 fpsLabel: known?.fpsLabel ?? "60 FPS",
                 engineLabel: platform == .macOSNative ? "Native Metal" : (known?.engineLabel ?? "DXMT + MSync"),
                 resolutionLabel: known?.resolutionLabel ?? "1080p",
                 sizeLabel: sizeLabel,
                 playedDetail: "",
                 metaSummary: "",
-                cover: cover
+                cover: cover,
+                installPlatform: platform
             )
-            let report = PlayabilityEngine.evaluate(game: probeItem, hardware: hardware)
+            let report = PlayabilityEngine.evaluate(
+                game: probeItem,
+                hardware: hardware,
+                cachedStoreProfile: knownOrCachedProfile
+            )
 
-            let resolvedEngine = platform == .macOSNative ? "Native Metal" : report.recommendedBackend
-            let resolvedFPS = report.predictedAvgFPS > 0 ? "\(report.predictedAvgFPS) FPS" : "60 FPS"
+            let resolvedEngine = report.verdict == .unsupported
+                ? "Blocked"
+                : (platform == .macOSNative ? "Native Metal" : report.recommendedBackend)
+            let resolvedFPS = report.verdict == .unsupported
+                ? "Not Supported"
+                : (report.predictedAvgFPS > 0 ? "\(report.predictedAvgFPS) FPS" : "60 FPS")
             let resolvedRes = report.recommendedResolution == "N/A" ? "1080p" : report.recommendedResolution
             let recency = formatRecency(lastPlayedEpoch: lastPlayed, installed: installed, playtimeMinutes: playtimeMinutes, now: now)
-            let metaSummary = installed ? "\(resolvedEngine) · \(resolvedFPS)" : "Steam Cloud · \(sizeLabel)"
-            let tag = platform == .macOSNative ? "Native" : (installed ? "Metal" : "Cloud")
+            let hasConcreteSize = GameLibraryItem.isConcreteSizeLabel(sizeLabel)
+            let metaSummary = installed
+                ? "\(resolvedEngine) · \(resolvedFPS)"
+                : (hasConcreteSize ? "Owned · \(sizeLabel)" : "Owned")
+            let tag = platform == .macOSNative ? "Native" : (installed ? "Metal" : "Owned")
 
             let heroURL = GameLibraryCatalog.discoverLocalArtworkURL(appId: appID, homeDirectory: homeDirectory)
             let logoURL = GameLibraryCatalog.discoverLocalLogoURL(appId: appID, homeDirectory: homeDirectory)
@@ -493,10 +511,14 @@ public struct LiveSteamLibrarySyncService: SteamLibrarySyncing {
 
     public static func formatByteSize(_ bytes: UInt64) -> String {
         let gb = Double(bytes) / 1_073_741_824.0
+        return formatSizeGB(gb)
+    }
+
+    public static func formatSizeGB(_ gb: Double) -> String {
         if gb >= 1.0 {
             return String(format: "%.1f GB", gb)
         }
-        let mb = max(1.0, Double(bytes) / 1_048_576.0)
+        let mb = max(1.0, gb * 1024.0)
         return String(format: "%.0f MB", mb)
     }
 
@@ -507,7 +529,7 @@ public struct LiveSteamLibrarySyncService: SteamLibrarySyncing {
         now: Date = Date()
     ) -> String {
         guard lastPlayedEpoch > 0 else {
-            return installed ? "Not played yet" : "Steam Cloud"
+            return installed ? "Not played yet" : "Not installed"
         }
         let elapsed = max(0, now.timeIntervalSince1970 - lastPlayedEpoch)
         let hours = Int(elapsed / 3600.0)
