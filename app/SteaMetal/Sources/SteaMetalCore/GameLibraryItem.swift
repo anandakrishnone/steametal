@@ -42,10 +42,21 @@ public struct GameCoverSpec: Sendable, Equatable {
 
 // MARK: - Game Library Model
 
+public enum GameInstallPlatform: String, Sendable, Equatable, Codable {
+    case windowsMetal
+    case macOSNative
+    case cloudOnly
+}
+
 public struct GameLibraryItem: Sendable, Identifiable, Equatable {
     public let id: String
     public let title: String
     public let installed: Bool
+    public let installPlatform: GameInstallPlatform
+    public let installDirName: String?
+    public let installLibraryPath: URL?
+    public let lastPlayedEpoch: TimeInterval
+    public let playtimeMinutes: Int
     public let tag: String
     public let fpsLabel: String
     public let engineLabel: String
@@ -74,11 +85,21 @@ public struct GameLibraryItem: Sendable, Identifiable, Equatable {
         cover: GameCoverSpec,
         localArtworkURL: URL? = nil,
         localLogoURL: URL? = nil,
-        localHeaderURL: URL? = nil
+        localHeaderURL: URL? = nil,
+        installPlatform: GameInstallPlatform? = nil,
+        installDirName: String? = nil,
+        installLibraryPath: URL? = nil,
+        lastPlayedEpoch: TimeInterval = 0,
+        playtimeMinutes: Int = 0
     ) {
         self.id = id
         self.title = title
         self.installed = installed
+        self.installPlatform = installPlatform ?? (installed ? .windowsMetal : .cloudOnly)
+        self.installDirName = installDirName
+        self.installLibraryPath = installLibraryPath
+        self.lastPlayedEpoch = lastPlayedEpoch
+        self.playtimeMinutes = playtimeMinutes
         self.tag = tag
         self.fpsLabel = fpsLabel
         self.engineLabel = engineLabel
@@ -91,6 +112,34 @@ public struct GameLibraryItem: Sendable, Identifiable, Equatable {
         self.localLogoURL = localLogoURL
         self.localHeaderURL = localHeaderURL
         self.searchIndex = "\(title) \(tag) \(engineLabel) \(fpsLabel) \(resolutionLabel)".lowercased()
+    }
+
+    public func withArtworkURLs(
+        hero: URL?,
+        logo: URL?,
+        header: URL?
+    ) -> GameLibraryItem {
+        GameLibraryItem(
+            id: id,
+            title: title,
+            installed: installed,
+            tag: tag,
+            fpsLabel: fpsLabel,
+            engineLabel: engineLabel,
+            resolutionLabel: resolutionLabel,
+            sizeLabel: sizeLabel,
+            playedDetail: playedDetail,
+            metaSummary: metaSummary,
+            cover: cover,
+            localArtworkURL: hero ?? localArtworkURL,
+            localLogoURL: logo ?? localLogoURL,
+            localHeaderURL: header ?? localHeaderURL,
+            installPlatform: installPlatform,
+            installDirName: installDirName,
+            installLibraryPath: installLibraryPath,
+            lastPlayedEpoch: lastPlayedEpoch,
+            playtimeMinutes: playtimeMinutes
+        )
     }
 
     public var primaryActionLabel: String {
@@ -240,9 +289,12 @@ public enum GameLibrarySearchEngine {
 
 public enum GameLibraryCatalog {
     /// Discovers cached local Steam header or hero artwork without requiring network access.
-    public static func discoverLocalArtworkURL(appId: String) -> URL? {
+    public static func discoverLocalArtworkURL(
+        appId: String,
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> URL? {
         let fm = FileManager.default
-        let home = fm.homeDirectoryForCurrentUser
+        let home = homeDirectory
         let candidates = [
             home.appendingPathComponent(".m4run/art/\(appId)_library_hero.jpg"),
             home.appendingPathComponent(".m4run/art/\(appId)_hero.jpg"),
@@ -256,9 +308,12 @@ public enum GameLibraryCatalog {
     }
 
     /// Discovers cached local transparent Steam game title logo (`logo.png`) for Console Mode Cinema Shelf.
-    public static func discoverLocalLogoURL(appId: String) -> URL? {
+    public static func discoverLocalLogoURL(
+        appId: String,
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> URL? {
         let fm = FileManager.default
-        let home = fm.homeDirectoryForCurrentUser
+        let home = homeDirectory
         let candidates = [
             home.appendingPathComponent(".m4run/art/\(appId)_logo.png"),
             home.appendingPathComponent("Library/Application Support/Steam/appcache/librarycache/\(appId)_logo.png"),
@@ -268,9 +323,12 @@ public enum GameLibraryCatalog {
     }
 
     /// Discovers cached local Steam poster (`header.jpg`) for Console Mode bottom poster shelf.
-    public static func discoverLocalHeaderURL(appId: String) -> URL? {
+    public static func discoverLocalHeaderURL(
+        appId: String,
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> URL? {
         let fm = FileManager.default
-        let home = fm.homeDirectoryForCurrentUser
+        let home = homeDirectory
         let candidates = [
             home.appendingPathComponent(".m4run/art/\(appId)_header.jpg"),
             home.appendingPathComponent("Library/Application Support/Steam/appcache/librarycache/\(appId)_header.jpg"),
