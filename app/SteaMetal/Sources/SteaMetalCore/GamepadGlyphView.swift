@@ -6,7 +6,7 @@ import AppKit
 /// Canonical button prompt glyphs bundled in `Resources/GamepadGlyphs/`:
 /// - Xbox (Kenney Outline, CC0 1.0): `xbox_{a,b,x,y,lb,rb,home,dpad}.svg`
 /// - Switch (Kenney Outline, CC0 1.0): `sw_{a,b,x,y,lb,rb,home,dpad}.svg`
-/// - PlayStation face buttons (AL2009man Matte, MIT): `ps_{a,b,x,y}.svg`
+/// - PlayStation face buttons (Tabler Icons PS5 Outline, MIT): `ps_{a,b,x,y}.svg`
 /// - PlayStation shoulders/D-pad (Kenney Outline, CC0 1.0) + standalone PS mark (Simple Icons, CC0 1.0): `ps_{lb,rb,dpad,home}.svg`
 public enum GamepadPromptGlyph: String, Sendable, CaseIterable, Identifiable {
     case a
@@ -50,10 +50,10 @@ public enum GamepadGlyphPack {
         "\(brandPrefix(for: style))_\(glyph.rawValue)"
     }
 
-    /// AL2009man Matte PlayStation face buttons are full-color dark matte discs with colored symbols
-    /// and must always render with `.original` mode (never monochrome inverted).
+    /// All 24 bundled glyphs (Tabler Icons PS5 Outline, Kenney Outline, and Simple Icons) are monochrome
+    /// template vectors that adapt cleanly across light, Silk-White, matte obsidian, and Steam Navy surfaces.
     public static func preservesOriginalColor(glyph: GamepadPromptGlyph, style: ControllerPromptStyle) -> Bool {
-        style == .playstation && glyph.isFaceButton
+        false
     }
 
     public static func resourceURL(glyph: GamepadPromptGlyph, style: ControllerPromptStyle) -> URL? {
@@ -70,8 +70,8 @@ public enum GamepadGlyphPack {
 
     /// Optical frame sizing matching the locked Console Mode & Desktop Entry prototype proportions.
     public static func opticalSize(glyph: GamepadPromptGlyph, style: ControllerPromptStyle, baseSize: CGFloat) -> CGSize {
-        if preservesOriginalColor(glyph: glyph, style: style) {
-            let side = (baseSize * 1.04).rounded()
+        if style == .playstation && glyph.isFaceButton {
+            let side = (baseSize * 1.12).rounded()
             return CGSize(width: side, height: side)
         }
         if style == .playstation && glyph == .home {
@@ -109,8 +109,8 @@ public final class GamepadGlyphCache {
 }
 
 /// Renders a real bundled open-source gamepad SVG prompt at crisp Retina resolution.
-/// Monochrome Kenney Outline and Simple Icons SVGs adapt cleanly to light/silk-white surfaces;
-/// AL2009man Matte PlayStation face buttons preserve their authentic dark matte discs and colored symbols.
+/// All 24 monochrome Tabler PS5 Outline, Kenney Outline, and Simple Icons SVGs adapt cleanly
+/// to dark, light, Silk-White, matte obsidian, and Steam Navy surfaces via template tinting.
 public struct GamepadGlyphView: View {
     public let glyph: GamepadPromptGlyph
     public let style: ControllerPromptStyle
