@@ -416,6 +416,14 @@ public struct ConsoleModeView: View {
         return shelfGames[clampedShelfIndex]
     }
 
+    private var isUsingKeyboard: Bool {
+        activeDevice == nil
+    }
+
+    private var activeInputMode: ConsolePromptInputMode {
+        activeDevice != nil ? .gamepad(promptStyle) : .keyboard
+    }
+
     private var resolvedControllerKind: HardwareControllerKind {
         if let activeDevice { return activeDevice.kind }
         switch promptStyle {
@@ -426,14 +434,12 @@ public struct ConsoleModeView: View {
     }
 
     private var resolvedControllerName: String {
-        activeDevice?.name ?? resolvedControllerKind.displayName
+        activeDevice?.name ?? "Mac Keyboard"
     }
 
     private var resolvedBatteryPercent: Int? {
-        if let activeDevice {
-            return activeDevice.connection == .usbC ? nil : activeDevice.batteryPercent
-        }
-        return 84
+        guard let activeDevice else { return nil }
+        return activeDevice.connection == .usbC ? nil : activeDevice.batteryPercent
     }
 
     private var effectiveUpdateStage: ConsoleSystemUpdateStage {
@@ -630,7 +636,8 @@ public struct ConsoleModeView: View {
             cardWidth: SteamNavyPopupSpec.consoleFlushWidth,
             cardCornerRadius: SteamNavyPopupSpec.consoleFlushCornerRadius,
             contentPadding: SteamNavyPopupSpec.consoleFlushPadding,
-            consolePromptStyle: promptStyle,
+            consolePromptStyle: activeDevice != nil ? promptStyle : nil,
+            consoleInputMode: activeInputMode,
             onHoverChanged: { hovering in
                 toastCenter?.setPaused(hovering, for: item.id)
             },
@@ -763,7 +770,7 @@ public struct ConsoleModeView: View {
                 Button {
                     stepTab(-1)
                 } label: {
-                    GamepadGlyphView(glyph: .lb, style: promptStyle, size: 20, onLightSurface: false)
+                    ConsoleInputPromptView(glyph: .lb, inputMode: activeInputMode, size: 20, onLightSurface: false, compactKeyboard: true)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Previous Tab")
@@ -796,7 +803,7 @@ public struct ConsoleModeView: View {
                 Button {
                     stepTab(1)
                 } label: {
-                    GamepadGlyphView(glyph: .rb, style: promptStyle, size: 20, onLightSurface: false)
+                    ConsoleInputPromptView(glyph: .rb, inputMode: activeInputMode, size: 20, onLightSurface: false, compactKeyboard: true)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Next Tab")
@@ -804,18 +811,26 @@ public struct ConsoleModeView: View {
 
             Spacer(minLength: 12)
 
-            // Right: Controller Battery + Clock
+            // Right: Active Controller Battery (or Mac Keyboard) + Clock
             HStack(spacing: 16) {
                 Button {
                     toggleMenu(true)
                 } label: {
                     HStack(spacing: 6) {
-                        BootstrapControllerIconView(size: 16)
-                            .foregroundStyle(ConsoleModeSpec.theaterMuted)
-                        if let pct = resolvedBatteryPercent {
-                            Text("\(pct)%")
-                                .font(.system(size: 12.5, weight: .medium).monospacedDigit())
+                        if isUsingKeyboard {
+                            ConsoleKeyboardIconView(size: 16)
                                 .foregroundStyle(ConsoleModeSpec.theaterMuted)
+                            Text("Keyboard")
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(ConsoleModeSpec.theaterMuted)
+                        } else {
+                            BootstrapControllerIconView(size: 16)
+                                .foregroundStyle(ConsoleModeSpec.theaterMuted)
+                            if let pct = resolvedBatteryPercent {
+                                Text("\(pct)%")
+                                    .font(.system(size: 12.5, weight: .medium).monospacedDigit())
+                                    .foregroundStyle(ConsoleModeSpec.theaterMuted)
+                            }
                         }
                     }
                     .contentShape(Rectangle())
@@ -875,9 +890,9 @@ public struct ConsoleModeView: View {
                             onPlayGame(game)
                         } label: {
                             HStack(spacing: 8) {
-                                GamepadGlyphView(
+                                ConsoleInputPromptView(
                                     glyph: .a,
-                                    style: promptStyle,
+                                    inputMode: activeInputMode,
                                     size: 21,
                                     onLightSurface: true
                                 )
@@ -897,9 +912,9 @@ public struct ConsoleModeView: View {
                             onCheckGame(game)
                         } label: {
                             HStack(spacing: 8) {
-                                GamepadGlyphView(
+                                ConsoleInputPromptView(
                                     glyph: .x,
-                                    style: promptStyle,
+                                    inputMode: activeInputMode,
                                     size: 19,
                                     onLightSurface: false
                                 )
@@ -926,9 +941,9 @@ public struct ConsoleModeView: View {
                             toggleMenu(true)
                         } label: {
                             HStack(spacing: 8) {
-                                GamepadGlyphView(
+                                ConsoleInputPromptView(
                                     glyph: .y,
-                                    style: promptStyle,
+                                    inputMode: activeInputMode,
                                     size: 19,
                                     onLightSurface: false
                                 )
@@ -992,7 +1007,7 @@ public struct ConsoleModeView: View {
                 // Bottom Whisper Hints
                 HStack {
                     HStack(spacing: 8) {
-                        GamepadGlyphView(glyph: .dpad, style: promptStyle, size: 18, onLightSurface: false)
+                        ConsoleInputPromptView(glyph: .dpad, inputMode: activeInputMode, size: 18, onLightSurface: false, compactKeyboard: true)
                         Text("Browse Library (\(clampedShelfIndex + 1) / \(shelfGames.count))")
                             .font(.system(size: 11.5, weight: .medium).monospacedDigit())
                             .foregroundStyle(ConsoleModeSpec.theaterMuted)
@@ -1002,7 +1017,7 @@ public struct ConsoleModeView: View {
 
                     Button(action: onExitConsoleMode) {
                         HStack(spacing: 8) {
-                            GamepadGlyphView(glyph: .home, style: promptStyle, size: 18, onLightSurface: false)
+                            ConsoleInputPromptView(glyph: .home, inputMode: activeInputMode, size: 18, onLightSurface: false, compactKeyboard: true)
                             Text("Exit Console")
                                 .font(.system(size: 11.5, weight: .medium))
                                 .foregroundStyle(ConsoleModeSpec.theaterMuted)
@@ -1121,7 +1136,7 @@ public struct ConsoleModeView: View {
             // Bottom HUD Bar: D-Pad + Spring-Sliding Silk-White Sub-Tab Pill | Menu + Exit Console
             HStack(spacing: 16) {
                 HStack(spacing: 10) {
-                    GamepadGlyphView(glyph: .dpad, style: promptStyle, size: 18, onLightSurface: false)
+                    ConsoleInputPromptView(glyph: .dpad, inputMode: activeInputMode, size: 18, onLightSurface: false, compactKeyboard: true)
 
                     HStack(spacing: 4) {
                         ForEach(PerformanceSubTab.allCases, id: \.self) { subTab in
@@ -1537,11 +1552,11 @@ public struct ConsoleModeView: View {
 
             Spacer(minLength: 0)
 
-            // Bottom HUD Bar: D-Pad Navigate + A/Cross Select | Y/Triangle Menu + Guide/PS/Home Exit Console
+            // Bottom HUD Bar: D-Pad / Up-Down Navigate + A/Cross/Return Select | Menu + Exit Console
             HStack(spacing: 16) {
                 HStack(spacing: 20) {
                     HStack(spacing: 6) {
-                        GamepadGlyphView(glyph: .dpad, style: promptStyle, size: 18, onLightSurface: false)
+                        ConsoleInputPromptView(glyph: .dpad, inputMode: activeInputMode, size: 18, onLightSurface: false, compactKeyboard: true, verticalArrows: true)
                         Text("Navigate")
                     }
 
@@ -1549,7 +1564,7 @@ public struct ConsoleModeView: View {
                         onActivateSystemRow(state.focusedSystemRow)
                     } label: {
                         HStack(spacing: 6) {
-                            GamepadGlyphView(glyph: .a, style: promptStyle, size: 16, onLightSurface: false)
+                            ConsoleInputPromptView(glyph: .a, inputMode: activeInputMode, size: 16, onLightSurface: false, compactKeyboard: true)
                             Text("Select")
                         }
                         .contentShape(Rectangle())
@@ -1631,7 +1646,7 @@ public struct ConsoleModeView: View {
                 toggleMenu(true)
             } label: {
                 HStack(spacing: 6) {
-                    GamepadGlyphView(glyph: .y, style: promptStyle, size: 16, onLightSurface: false)
+                    ConsoleInputPromptView(glyph: .y, inputMode: activeInputMode, size: 16, onLightSurface: false, compactKeyboard: true)
                     Text("Menu")
                 }
                 .contentShape(Rectangle())
@@ -1640,7 +1655,7 @@ public struct ConsoleModeView: View {
 
             Button(action: onExitConsoleMode) {
                 HStack(spacing: 6) {
-                    GamepadGlyphView(glyph: .home, style: promptStyle, size: 16, onLightSurface: false)
+                    ConsoleInputPromptView(glyph: .home, inputMode: activeInputMode, size: 16, onLightSurface: false, compactKeyboard: true)
                     Text("Exit Console")
                 }
                 .contentShape(Rectangle())
@@ -1705,7 +1720,7 @@ public struct ConsoleModeView: View {
                 // Compact Bottom Footer (Exit to Desktop lives strictly here, never a full-width menu row)
                 HStack(spacing: 24) {
                     HStack(spacing: 6) {
-                        GamepadGlyphView(glyph: .a, style: promptStyle, size: 16, onLightSurface: false)
+                        ConsoleInputPromptView(glyph: .a, inputMode: activeInputMode, size: 16, onLightSurface: false, compactKeyboard: true)
                         Text("Select")
                     }
 
@@ -1713,7 +1728,7 @@ public struct ConsoleModeView: View {
                         toggleMenu(false)
                     } label: {
                         HStack(spacing: 6) {
-                            GamepadGlyphView(glyph: .b, style: promptStyle, size: 16, onLightSurface: false)
+                            ConsoleInputPromptView(glyph: .b, inputMode: activeInputMode, size: 16, onLightSurface: false, compactKeyboard: true)
                             Text("Close")
                         }
                         .contentShape(Rectangle())
@@ -1722,7 +1737,7 @@ public struct ConsoleModeView: View {
 
                     Button(action: onExitConsoleMode) {
                         HStack(spacing: 6) {
-                            GamepadGlyphView(glyph: .home, style: promptStyle, size: 16, onLightSurface: false)
+                            ConsoleInputPromptView(glyph: .home, inputMode: activeInputMode, size: 16, onLightSurface: false, compactKeyboard: true, useDesktopShortcut: true)
                             Text("Desktop")
                         }
                         .contentShape(Rectangle())
@@ -1751,8 +1766,14 @@ public struct ConsoleModeView: View {
             onOpenControllerTune()
         } label: {
             HStack(spacing: 12) {
-                HardwareControllerIconView(kind: resolvedControllerKind, baseWidth: 28, color: iconColor)
-                    .frame(width: 32, alignment: .center)
+                if isUsingKeyboard {
+                    ConsoleKeyboardIconView(size: 22)
+                        .foregroundStyle(iconColor)
+                        .frame(width: 32, alignment: .center)
+                } else {
+                    HardwareControllerIconView(kind: resolvedControllerKind, baseWidth: 28, color: iconColor)
+                        .frame(width: 32, alignment: .center)
+                }
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(resolvedControllerName)
@@ -1760,33 +1781,40 @@ public struct ConsoleModeView: View {
                         .foregroundStyle(primaryColor)
                         .lineLimit(1)
 
-                    HStack(spacing: 6) {
-                        if let pct = resolvedBatteryPercent {
-                            BatteryGlyphView(
-                                percent: pct,
-                                isCharging: false,
-                                knockoutColor: isFocused ? ConsoleModeSpec.silkWhiteFill : ConsoleModeSpec.theaterBg,
-                                tintColor: iconColor
-                            )
-                            Text("\(pct)%")
-                                .font(.system(size: 11, weight: .medium).monospacedDigit())
-                                .foregroundStyle(secondaryColor)
-                            ConnectionSymbolView(
-                                connection: .bluetooth,
-                                scale: 0.78,
-                                strokeOpacity: 0.76,
-                                color: iconColor
-                            )
-                        } else {
-                            ConnectionSymbolView(
-                                connection: .usbC,
-                                scale: 0.78,
-                                strokeOpacity: 0.76,
-                                color: iconColor
-                            )
-                            Text("Connected")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(secondaryColor)
+                    if isUsingKeyboard {
+                        Text("No controller connected · Pair Bluetooth")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(secondaryColor)
+                            .lineLimit(1)
+                    } else {
+                        HStack(spacing: 6) {
+                            if let pct = resolvedBatteryPercent {
+                                BatteryGlyphView(
+                                    percent: pct,
+                                    isCharging: false,
+                                    knockoutColor: isFocused ? ConsoleModeSpec.silkWhiteFill : ConsoleModeSpec.theaterBg,
+                                    tintColor: iconColor
+                                )
+                                Text("\(pct)%")
+                                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                                    .foregroundStyle(secondaryColor)
+                                ConnectionSymbolView(
+                                    connection: .bluetooth,
+                                    scale: 0.78,
+                                    strokeOpacity: 0.76,
+                                    color: iconColor
+                                )
+                            } else {
+                                ConnectionSymbolView(
+                                    connection: .usbC,
+                                    scale: 0.78,
+                                    strokeOpacity: 0.76,
+                                    color: iconColor
+                                )
+                                Text("Connected")
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(secondaryColor)
+                            }
                         }
                     }
                 }
