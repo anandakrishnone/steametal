@@ -20,6 +20,9 @@ public struct HomeStageView: View {
     @Binding public var libraryFilter: GameLibraryFilter
     @Binding public var librarySearchQuery: String
     public let isLibrarySyncing: Bool
+    public let notificationActivities: [NotificationActivityItem]
+    public let hasNotificationBadge: Bool
+    public let isUpdateReadyBadge: Bool
     public let toastCenter: PopupToastCenter?
     public let connectedDevices: [ConnectedControllerDevice]
     public let testerDevice: ConnectedControllerDevice?
@@ -64,11 +67,16 @@ public struct HomeStageView: View {
     public var onToggleAppearance: (() -> Void)?
     public var onActivateConsoleSystemRow: ((ConsoleSystemRow) -> Void)?
     public var onSignOutOrSignIn: (() -> Void)?
+    public var onToggleNotifications: (() -> Void)?
+    public var onClearNotifications: (() -> Void)?
+    public var onNotificationUpdateAction: (() -> Void)?
     public var externalTabBinding: Binding<HomeNavTab>?
     public var externalConsoleModeBinding: Binding<ConsoleModeState>?
+    public var externalNotificationsPanelBinding: Binding<Bool>?
 
     @State private var internalActiveTab: HomeNavTab = .library
     @State private var internalConsoleMode = ConsoleModeState()
+    @State private var internalNotificationsPanelOpen: Bool = false
     @State private var stageBounceOffset: CGFloat = 0
     @State private var stageBounceResetTask: Task<Void, Never>?
 
@@ -78,6 +86,10 @@ public struct HomeStageView: View {
         isInfoExpanded: Binding<Bool> = .constant(false),
         isAllGamesOpen: Binding<Bool> = .constant(false),
         isControllersPanelOpen: Binding<Bool> = .constant(false),
+        isNotificationsPanelOpen: Binding<Bool>? = nil,
+        notificationActivities: [NotificationActivityItem] = [],
+        hasNotificationBadge: Bool = false,
+        isUpdateReadyBadge: Bool = false,
         libraryFilter: Binding<GameLibraryFilter> = .constant(.all),
         librarySearchQuery: Binding<String> = .constant(""),
         isLibrarySyncing: Bool = false,
@@ -126,13 +138,20 @@ public struct HomeStageView: View {
         onToggleGpuGuard: (() -> Void)? = nil,
         onToggleAppearance: (() -> Void)? = nil,
         onActivateConsoleSystemRow: ((ConsoleSystemRow) -> Void)? = nil,
-        onSignOutOrSignIn: (() -> Void)? = nil
+        onSignOutOrSignIn: (() -> Void)? = nil,
+        onToggleNotifications: (() -> Void)? = nil,
+        onClearNotifications: (() -> Void)? = nil,
+        onNotificationUpdateAction: (() -> Void)? = nil
     ) {
         self.games = games
         self._activeGameIndex = activeGameIndex
         self._isInfoExpanded = isInfoExpanded
         self._isAllGamesOpen = isAllGamesOpen
         self._isControllersPanelOpen = isControllersPanelOpen
+        self.externalNotificationsPanelBinding = isNotificationsPanelOpen
+        self.notificationActivities = notificationActivities
+        self.hasNotificationBadge = hasNotificationBadge
+        self.isUpdateReadyBadge = isUpdateReadyBadge
         self._libraryFilter = libraryFilter
         self._librarySearchQuery = librarySearchQuery
         self.isLibrarySyncing = isLibrarySyncing
@@ -182,6 +201,9 @@ public struct HomeStageView: View {
         self.onToggleAppearance = onToggleAppearance
         self.onActivateConsoleSystemRow = onActivateConsoleSystemRow
         self.onSignOutOrSignIn = onSignOutOrSignIn
+        self.onToggleNotifications = onToggleNotifications
+        self.onClearNotifications = onClearNotifications
+        self.onNotificationUpdateAction = onNotificationUpdateAction
     }
 
     private var activeTabBinding: Binding<HomeNavTab> {
@@ -190,6 +212,14 @@ public struct HomeStageView: View {
 
     private var consoleModeBinding: Binding<ConsoleModeState> {
         externalConsoleModeBinding ?? $internalConsoleMode
+    }
+
+    private var notificationsPanelBinding: Binding<Bool> {
+        externalNotificationsPanelBinding ?? $internalNotificationsPanelOpen
+    }
+
+    private var isNotificationsPanelOpen: Bool {
+        notificationsPanelBinding.wrappedValue
     }
 
     private var isConsoleModeActive: Bool {
@@ -263,6 +293,50 @@ public struct HomeStageView: View {
                     )
                     .transition(Self.consoleModeTransition)
                     .zIndex(40)
+                }
+
+                if isNotificationsPanelOpen && !isConsoleModeActive {
+                    // Dismissible soft scrim behind the floating right Notifications Side Drawer
+                    ControllersDrawerSpec.scrimFill(isDark: theme.isDark)
+                        .ignoresSafeArea()
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            setNotificationsPanelOpen(false)
+                        }
+                        .transition(.opacity)
+                        .zIndex(50)
+
+                    let resolvedDrawerWidth = min(
+                        NotificationsDrawerSpec.width,
+                        max(280, windowProxy.size.width - NotificationsDrawerSpec.minHorizontalMargin)
+                    )
+
+                    NotificationsSideDrawerView(
+                        drawerWidth: resolvedDrawerWidth,
+                        updateChecker: updateChecker ?? AutoUpdateChecker(),
+                        activities: notificationActivities,
+                        onClose: {
+                            setNotificationsPanelOpen(false)
+                        },
+                        onClearActivities: {
+                            onClearNotifications?()
+                        },
+                        onUpdateAction: {
+                            if let onNotificationUpdateAction {
+                                onNotificationUpdateAction()
+                            } else if let onActivateConsoleSystemRow {
+                                onActivateConsoleSystemRow(.updates)
+                            } else {
+                                onCheckUpdatesNow?()
+                            }
+                        }
+                    )
+                    .padding(.top, NotificationsDrawerSpec.topInset)
+                    .padding(.trailing, NotificationsDrawerSpec.trailingInset)
+                    .padding(.bottom, NotificationsDrawerSpec.bottomInset)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .transition(Self.drawerTransition)
+                    .zIndex(60)
                 }
 
                 if isControllersPanelOpen && !isConsoleModeActive {
@@ -362,7 +436,7 @@ public struct HomeStageView: View {
                         HStack {
                             ControllerNavHintBar(
                                 style: controllerPromptStyle,
-                                isDrawerOrModalOpen: isControllersPanelOpen || testerDevice != nil || playabilitySheetGame != nil
+                                isDrawerOrModalOpen: isControllersPanelOpen || isNotificationsPanelOpen || testerDevice != nil || playabilitySheetGame != nil
                             )
                             Spacer()
                         }
@@ -380,6 +454,7 @@ public struct HomeStageView: View {
                 }
             }
             .animation(isSnapshot ? nil : SteaMetalTheme.Motion.glide, value: isControllersPanelOpen)
+            .animation(isSnapshot ? nil : SteaMetalTheme.Motion.glide, value: isNotificationsPanelOpen)
             .animation(isSnapshot ? nil : .spring(response: 0.42, dampingFraction: 0.86), value: isConsoleModeActive)
         }
         .focusable()
@@ -406,6 +481,10 @@ public struct HomeStageView: View {
                     onCloseControllerTester?()
                     return .handled
                 }
+                if isNotificationsPanelOpen {
+                    setNotificationsPanelOpen(false)
+                    return .handled
+                }
                 if isControllersPanelOpen {
                     setControllersPanelOpen(false)
                     return .handled
@@ -415,6 +494,11 @@ public struct HomeStageView: View {
                     return .handled
                 }
                 return .ignored
+            }
+
+            if press.characters.lowercased() == "n" && press.modifiers.isEmpty && !effectiveAllGamesOpen {
+                toggleNotificationsPanel()
+                return .handled
             }
 
             if press.characters.lowercased() == "c" && press.modifiers.isEmpty && !effectiveAllGamesOpen {
@@ -454,12 +538,16 @@ public struct HomeStageView: View {
             HomeHeaderView(
                 activeTab: activeTabBinding,
                 isAllGamesOpen: effectiveAllGamesOpen,
+                isNotificationsPanelOpen: isNotificationsPanelOpen,
+                hasNotificationBadge: hasNotificationBadge,
+                isUpdateReadyBadge: isUpdateReadyBadge,
                 isControllersPanelOpen: isControllersPanelOpen,
                 gameCount: currentTab == .library ? games.count : 0,
                 isControllerConnected: !connectedDevices.isEmpty,
                 controllerPromptStyle: connectedDevices.first?.effectivePromptStyle ?? controllerPromptStyle,
                 onEnterConsoleMode: { setConsoleModeActive(true) },
                 onSelectLibraryCarousel: { setAllGamesOpen(false) },
+                onToggleNotifications: { toggleNotificationsPanel() },
                 onToggleControllers: { toggleControllersPanel() },
                 onOpenAllGames: { setAllGamesOpen(true) }
             )
@@ -566,6 +654,7 @@ public struct HomeStageView: View {
                 next.toastMessage = nil
             } else {
                 isControllersPanelOpen = false
+                notificationsPanelBinding.wrappedValue = false
                 isAllGamesOpen = false
             }
             consoleModeBinding.wrappedValue = next
@@ -836,9 +925,31 @@ public struct HomeStageView: View {
     private func setControllersPanelOpen(_ open: Bool) {
         if isSnapshot {
             isControllersPanelOpen = open
+            if open { notificationsPanelBinding.wrappedValue = false }
         } else {
             withAnimation(SteaMetalTheme.Motion.glide) {
                 isControllersPanelOpen = open
+                if open { notificationsPanelBinding.wrappedValue = false }
+            }
+        }
+    }
+
+    private func toggleNotificationsPanel() {
+        if let onToggleNotifications {
+            onToggleNotifications()
+        } else {
+            setNotificationsPanelOpen(!isNotificationsPanelOpen)
+        }
+    }
+
+    private func setNotificationsPanelOpen(_ open: Bool) {
+        if isSnapshot {
+            notificationsPanelBinding.wrappedValue = open
+            if open { isControllersPanelOpen = false }
+        } else {
+            withAnimation(SteaMetalTheme.Motion.glide) {
+                notificationsPanelBinding.wrappedValue = open
+                if open { isControllersPanelOpen = false }
             }
         }
     }
