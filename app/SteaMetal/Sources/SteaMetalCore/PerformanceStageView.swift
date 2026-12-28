@@ -1,11 +1,17 @@
 import SwiftUI
 import AppKit
 
-// MARK: - Performance, Telemetry, Background Usage & Structured Logs View
+// MARK: - Locked Pure Floating Performance, Background & Logs Stage
+
+public enum PerformanceSubTab: String, CaseIterable, Sendable, Equatable {
+    case live = "Live"
+    case background = "Background"
+    case logs = "Logs"
+}
 
 public struct PerformanceStageView: View {
     @Environment(\.steametalTheme) private var theme
-    @Environment(\.steametalSnapshotMode) private var isSnapshot
+    @Namespace private var segNamespace
 
     public let hardware: MacHardwareSpec
     public let telemetry: SystemTelemetrySnapshot
@@ -13,11 +19,12 @@ public struct PerformanceStageView: View {
     public let frametimeMetrics: FrametimeMetrics
     public let backgroundTasks: [BackgroundTaskUsage]
     public let logStore: SteaMetalLogStore
+    public let activeGame: GameLibraryItem?
     public let onRefreshTelemetry: () -> Void
     public let onSimulateFrameBurst: () -> Void
 
+    @State private var selectedSubTab: PerformanceSubTab
     @State private var selectedLogCategory: SteaMetalLogCategory? = nil
-    @State private var logSearchQuery: String = ""
     @State private var copiedBadgeVisible: Bool = false
 
     public init(
@@ -27,6 +34,8 @@ public struct PerformanceStageView: View {
         frametimeMetrics: FrametimeMetrics,
         backgroundTasks: [BackgroundTaskUsage],
         logStore: SteaMetalLogStore,
+        activeGame: GameLibraryItem? = nil,
+        initialSubTab: PerformanceSubTab = .live,
         onRefreshTelemetry: @escaping () -> Void = {},
         onSimulateFrameBurst: @escaping () -> Void = {}
     ) {
@@ -36,272 +45,463 @@ public struct PerformanceStageView: View {
         self.frametimeMetrics = frametimeMetrics
         self.backgroundTasks = backgroundTasks
         self.logStore = logStore
+        self.activeGame = activeGame
+        self._selectedSubTab = State(initialValue: initialSubTab)
         self.onRefreshTelemetry = onRefreshTelemetry
         self.onSimulateFrameBurst = onSimulateFrameBurst
     }
 
     private var isDark: Bool { theme.isDark }
-    private var ink: Color { theme.primaryInk }
-    private var mutedInk: Color { theme.mutedInk }
-    private var cardBg: Color { ControllersDrawerSpec.softSurfaceFill(isDark: isDark) }
-    private var borderStroke: Color { ControllersDrawerSpec.borderStroke(isDark: isDark) }
-    private var accentBlue: Color { Color(hex: 0x1C72E2) }
+    private var ink: Color { isDark ? Color(hex: 0xF2F4F8) : Color(hex: 0x12151C) }
+    private var mutedInk: Color { isDark ? Color(hex: 0xF2F4F8).opacity(0.52) : Color(hex: 0x12151C).opacity(0.52) }
+    private var surfLine: Color { isDark ? Color.white.opacity(0.08) : Color(hex: 0x12151C).opacity(0.08) }
+    private var surfBorder: Color { isDark ? Color.white.opacity(0.09) : Color(hex: 0x12151C).opacity(0.09) }
+    private var barTrack: Color { isDark ? Color.white.opacity(0.10) : Color(hex: 0x12151C).opacity(0.09) }
+    private var pillTrack: Color { isDark ? Color.white.opacity(0.055) : Color(hex: 0x12151C).opacity(0.05) }
+    private var pillActiveBg: Color { isDark ? Color.white.opacity(0.13) : Color.white }
+
+    private var okColor: Color { isDark ? Color(hex: 0x34D399) : Color(hex: 0x159365) }
+    private var blueColor: Color { isDark ? Color(hex: 0x4EA1FF) : Color(hex: 0x1C72E2) }
+    private var amberColor: Color { isDark ? Color(hex: 0xF5A623) : Color(hex: 0xC97B0C) }
+
+    // Derived consumer telemetry metrics
+    private var hasLiveSession: Bool {
+        frametimeMetrics.sampleCount > 0 && frametimeMetrics.avgFps > 0
+    }
+
+    private var liveFPS: Int {
+        guard hasLiveSession else { return 0 }
+        return max(1, Int(frametimeMetrics.avgFps.rounded()))
+    }
+
+    private var low1PctFPS: Int {
+        guard hasLiveSession else { return 0 }
+        return max(1, Int(frametimeMetrics.low1PctFps.rounded()))
+    }
+
+    private var fpsSamples: [Double] {
+        guard hasLiveSession else { return [] }
+        let raw = frametimesMs.compactMap { ms -> Double? in
+            guard ms > 1.0 else { return nil }
+            return min(144.0, 1000.0 / ms)
+        }
+        guard !raw.isEmpty else { return Array(repeating: Double(liveFPS), count: 22) }
+        if raw.count <= 24 { return raw }
+        let step = Double(raw.count - 1) / 23.0
+        return (0..<24).map { idx in raw[min(raw.count - 1, Int((Double(idx) * step).rounded()))] }
+    }
+
+    private var peakFPS: Int {
+        guard hasLiveSession else { return 0 }
+        let maxSample = Int((fpsSamples.max() ?? Double(liveFPS)).rounded())
+        return max(liveFPS, maxSample)
+    }
+
+    private var fpsAccent: Color {
+        guard hasLiveSession else { return okColor }
+        if liveFPS >= 58 { return okColor }
+        if liveFPS >= 40 { return blueColor }
+        return amberColor
+    }
+
+    private var fpsDialFill: Double {
+        guard hasLiveSession else { return 0.0 }
+        let bonus = liveFPS >= 58 ? 35.0 : 22.0
+        let score = min(99.0, max(24.0, (Double(liveFPS) / 120.0) * 65.0 + bonus))
+        return score / 100.0
+    }
+
+    private var thermalTitle: String {
+        switch telemetry.thermal {
+        case .nominal, .fair: return "Cool"
+        case .serious, .critical: return "Warm"
+        }
+    }
+
+    private var thermalSubtitle: String {
+        if !hasLiveSession && telemetry.gpuPercent < 12 { return "Fans off" }
+        return thermalTitle == "Cool" ? "Quiet fans" : "Active fans"
+    }
+
+    private var thermalFill: Double {
+        switch telemetry.thermal {
+        case .nominal: return hasLiveSession ? 0.32 : 0.18
+        case .fair: return 0.52
+        case .serious: return 0.76
+        case .critical: return 0.94
+        }
+    }
+
+    private var thermalColor: Color {
+        thermalTitle == "Cool" ? okColor : amberColor
+    }
+
+    private var gpuPercent: Int {
+        min(100, max(0, Int(telemetry.gpuPercent.rounded())))
+    }
+
+    private var cpuPercent: Int {
+        min(100, max(0, Int(telemetry.cpuPercent.rounded())))
+    }
+
+    private var gpuAccent: Color {
+        gpuPercent >= 90 ? amberColor : okColor
+    }
+
+    private var memoryTight: Bool {
+        telemetry.memoryUsedGB > max(1.0, telemetry.metalWorkingSetMaxGB) * 0.96
+    }
+
+    private var memoryAccent: Color {
+        memoryTight ? amberColor : blueColor
+    }
+
+    private var stutterLabel: String {
+        frametimeMetrics.stutterCount == 0 ? "0 hitches" : "\(frametimeMetrics.stutterCount) hitches"
+    }
+
+    private var stutterColor: Color {
+        frametimeMetrics.stutterCount == 0 ? okColor : amberColor
+    }
+
+    private var sessionSubtitle: String {
+        if hasLiveSession {
+            let res = frametimeMetrics.renderHeight >= 1440 ? "1440p" : (frametimeMetrics.renderHeight >= 1080 ? "1080p" : "900p")
+            return "\(res) · \(hardware.chipName)"
+        }
+        return "\(hardware.chipName) · \(hardware.unifiedMemoryGB) GB Unified"
+    }
 
     public var body: some View {
-        let content = VStack(alignment: .leading, spacing: 18) {
-            // Row 1: FPS & Frametime Graph + Hardware Current Usage Gauges
-            HStack(alignment: .top, spacing: 16) {
-                fpsAndFrametimeCard
-                    .frame(maxWidth: .infinity)
-                currentUsageCard
-                    .frame(width: 356)
+        VStack(spacing: 0) {
+            // Pure Floating Header: Game Session Chip + Spring-Sliding Live | Background | Logs Pill
+            HStack(spacing: 16) {
+                sessionIdentityChip
+                Spacer(minLength: 16)
+                segmentedControl
             }
+            .padding(.bottom, 16)
 
-            // Row 2: Active Background Tasks + Live Runtime Logs
-            HStack(alignment: .top, spacing: 16) {
-                backgroundUsageCard
-                    .frame(width: 356)
-                structuredLogsCard
-                    .frame(maxWidth: .infinity)
+            Rectangle()
+                .fill(surfLine)
+                .frame(height: 1)
+
+            // Crossfading Full-Canvas Stage (Zero Card Boxes, Zero Layout Shift)
+            ZStack {
+                livePane
+                    .opacity(selectedSubTab == .live ? 1 : 0)
+                    .offset(y: selectedSubTab == .live ? 0 : 6)
+                    .allowsHitTesting(selectedSubTab == .live)
+
+                backgroundPane
+                    .opacity(selectedSubTab == .background ? 1 : 0)
+                    .offset(y: selectedSubTab == .background ? 0 : 6)
+                    .allowsHitTesting(selectedSubTab == .background)
+
+                logsPane
+                    .opacity(selectedSubTab == .logs ? 1 : 0)
+                    .offset(y: selectedSubTab == .logs ? 0 : 6)
+                    .allowsHitTesting(selectedSubTab == .logs)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+            .animation(.spring(response: 0.34, dampingFraction: 0.84), value: selectedSubTab)
         }
-        .padding(.bottom, 32)
+        .padding(.bottom, 28)
+    }
 
-        return Group {
-            if isSnapshot {
-                content
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    // MARK: - Top Session Identity & Spring-Sliding Sub-Tab Switcher
+
+    private var sessionIdentityChip: some View {
+        HStack(spacing: 12) {
+            if let game = activeGame, hasLiveSession {
+                GameCoverArtView(game: game)
+                    .frame(width: 44, height: 44)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(surfBorder, lineWidth: 1)
+                    )
             } else {
-                ScrollView(.vertical, showsIndicators: false) {
-                    content
-                }
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(pillTrack)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(surfLine, lineWidth: 1)
+                    )
+                    .overlay(
+                        Text(hardware.family.rawValue)
+                            .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                            .foregroundStyle(mutedInk)
+                    )
+                    .frame(width: 44, height: 44)
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(hasLiveSession ? (activeGame?.title ?? "Active Session") : "Ready to Play")
+                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .tracking(-0.3)
+                    .foregroundStyle(ink)
+                    .lineLimit(1)
+                Text(sessionSubtitle)
+                    .font(.system(size: 11.5, weight: .regular))
+                    .foregroundStyle(mutedInk)
+                    .lineLimit(1)
             }
         }
     }
 
-    // MARK: - Live FPS Hero & Frametime Sparkline
-
-    private var fpsAndFrametimeCard: some View {
-        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Frame Pacing & FPS")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(ink)
-                    Text("\(hardware.chipName)  \(frametimeMetrics.renderResolutionLabel)  L1 Ring Profiler")
-                        .font(.system(size: 11.5, weight: .regular))
-                        .foregroundStyle(mutedInk)
+    private var segmentedControl: some View {
+        HStack(spacing: 0) {
+            ForEach(PerformanceSubTab.allCases, id: \.self) { tab in
+                let isSelected = selectedSubTab == tab
+                Button {
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.80)) {
+                        selectedSubTab = tab
+                    }
+                } label: {
+                    Text(tab.rawValue)
+                        .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                        .foregroundStyle(isSelected ? ink : mutedInk)
+                        .padding(.horizontal, 16)
+                        .frame(height: 26)
+                        .background {
+                            if isSelected {
+                                Capsule()
+                                    .fill(pillActiveBg)
+                                    .matchedGeometryEffect(id: "perfSegThumb", in: segNamespace)
+                            }
+                        }
+                        .contentShape(Capsule())
                 }
-                Spacer()
-                HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    Text(frametimeMetrics.sampleCount > 0 ? "\(Int(frametimeMetrics.currentFps.rounded()))" : "60")
-                        .font(.system(size: 32, weight: .semibold).monospacedDigit())
-                        .tracking(-1.0)
-                        .foregroundStyle(ink)
-                    Text("FPS")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(mutedInk)
-                }
-            }
-
-            // Pure Flat 2D Frametime Sparkline Canvas with 16.67ms 60 FPS target hairline
-            FrametimeSparklineCanvas(
-                samplesMs: frametimesMs,
-                lineColor: accentBlue,
-                referenceColor: ink.opacity(0.18),
-                inkColor: mutedInk
-            )
-            .frame(height: 118)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(ink.opacity(isDark ? 0.035 : 0.03)))
-
-            // Percentile Stats Bar
-            HStack(spacing: 12) {
-                statPill(label: "Avg FPS", value: frametimeMetrics.sampleCount > 0 ? String(format: "%.1f", frametimeMetrics.avgFps) : "60.0")
-                statPill(label: "1% Low", value: frametimeMetrics.sampleCount > 0 ? String(format: "%.1f", frametimeMetrics.low1PctFps) : "57.4")
-                statPill(label: "p50", value: frametimeMetrics.sampleCount > 0 ? String(format: "%.2f ms", frametimeMetrics.p50Ms) : "16.65 ms")
-                statPill(label: "p99", value: frametimeMetrics.sampleCount > 0 ? String(format: "%.2f ms", frametimeMetrics.p99Ms) : "17.42 ms")
-                statPill(label: "Stutters", value: "\(frametimeMetrics.stutterCount)")
+                .buttonStyle(.plain)
             }
         }
-        .padding(20)
-        .background(shape.fill(cardBg))
-        .overlay(shape.strokeBorder(borderStroke, lineWidth: 1))
+        .padding(3)
+        .background(
+            Capsule()
+                .fill(pillTrack)
+                .overlay(Capsule().strokeBorder(surfLine, lineWidth: 1))
+        )
     }
 
-    private func statPill(label: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(label)
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(mutedInk)
-            Text(value)
-                .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                .foregroundStyle(ink)
-                .lineLimit(1)
+    // MARK: - Pane 1: Pure Floating Live Telemetry (Tick Dial + Wave + 4 Open-Arc Hardware Dials)
+
+    private var livePane: some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 16)
+
+            // Hero Split: Floating Tick Dial left + Floating Smooth Wave right
+            HStack(alignment: .center, spacing: 36) {
+                VStack(spacing: 6) {
+                    PlayabilityTickDialView(
+                        fillFraction: fpsDialFill,
+                        accent: fpsAccent,
+                        trackColor: barTrack,
+                        valueText: hasLiveSession ? "\(liveFPS)" : "00",
+                        unitText: hasLiveSession ? "FPS" : "IDLE",
+                        ink: hasLiveSession ? ink : mutedInk,
+                        mutedInk: mutedInk,
+                        isBlocked: false,
+                        dialWidth: 152,
+                        dialHeight: 128,
+                        valueSize: 44,
+                        unitSize: 10
+                    )
+
+                    Text((hasLiveSession ? thermalTitle : "Standby").uppercased())
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .tracking(1.54)
+                        .foregroundStyle(thermalColor)
+
+                    Text(hasLiveSession ? "1% Low \(low1PctFPS) · Peak \(peakFPS)" : thermalSubtitle)
+                        .font(.system(size: 11.5, weight: .regular).monospacedDigit())
+                        .foregroundStyle(mutedInk)
+                }
+                .frame(width: 260)
+
+                VStack(spacing: 12) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("LIVE FRAME PACING")
+                            .font(.system(size: 11, weight: .semibold))
+                            .tracking(1.32)
+                            .foregroundStyle(mutedInk)
+                        Spacer()
+                        Text(hasLiveSession ? "\(stutterLabel) · \(String(format: "%.1f ms", frametimeMetrics.avgMs))" : "Idle")
+                            .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(hasLiveSession ? stutterColor : mutedInk)
+                    }
+
+                    PerformanceLiveWaveCanvas(
+                        fpsSamples: fpsSamples,
+                        averageFPS: liveFPS,
+                        accent: fpsAccent,
+                        referenceLineColor: ink.opacity(0.14),
+                        labelColor: ink.opacity(0.42)
+                    )
+                    .frame(height: 136)
+                }
+                .frame(maxWidth: .infinity)
+            }
+
+            Spacer(minLength: 20)
+
+            Rectangle()
+                .fill(surfLine)
+                .frame(height: 1)
+
+            // 4 Matching Floating Open-Arc Hardware Dials
+            HStack(spacing: 24) {
+                PerformanceMiniDialView(
+                    label: "GPU",
+                    valueText: "\(gpuPercent)%",
+                    unitText: nil,
+                    subtitle: "\(hardware.gpuCores)-Core \(hardware.family.rawValue)",
+                    fillFraction: Double(gpuPercent) / 100.0,
+                    accent: gpuAccent,
+                    trackColor: barTrack,
+                    valueColor: ink,
+                    ink: ink,
+                    mutedInk: mutedInk
+                )
+                .frame(maxWidth: .infinity)
+
+                PerformanceMiniDialView(
+                    label: "CPU",
+                    valueText: "\(cpuPercent)%",
+                    unitText: nil,
+                    subtitle: "\(hardware.performanceCores)P + \(hardware.efficiencyCores)E Cores",
+                    fillFraction: Double(cpuPercent) / 100.0,
+                    accent: blueColor,
+                    trackColor: barTrack,
+                    valueColor: ink,
+                    ink: ink,
+                    mutedInk: mutedInk
+                )
+                .frame(maxWidth: .infinity)
+
+                PerformanceMiniDialView(
+                    label: "Memory",
+                    valueText: String(format: "%.1f", telemetry.memoryUsedGB),
+                    unitText: "GB",
+                    subtitle: "of \(hardware.unifiedMemoryGB) GB",
+                    fillFraction: telemetry.memoryUsedFraction,
+                    accent: memoryAccent,
+                    trackColor: barTrack,
+                    valueColor: memoryTight ? amberColor : ink,
+                    ink: ink,
+                    mutedInk: mutedInk
+                )
+                .frame(maxWidth: .infinity)
+
+                PerformanceMiniDialView(
+                    label: "Thermal",
+                    valueText: thermalTitle,
+                    unitText: nil,
+                    subtitle: thermalSubtitle,
+                    fillFraction: thermalFill,
+                    accent: thermalColor,
+                    trackColor: barTrack,
+                    valueColor: thermalColor,
+                    ink: ink,
+                    mutedInk: mutedInk
+                )
+                .frame(maxWidth: .infinity)
+            }
+            .padding(.top, 26)
+            .padding(.horizontal, 16)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 10)
         .padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(ink.opacity(isDark ? 0.04 : 0.035)))
     }
 
-    // MARK: - Current System Resource Usage (IOAccelerator + Mach CPU + UMA + Thermal)
+    // MARK: - Pane 2: Pure Floating Background Processes
 
-    private var currentUsageCard: some View {
-        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-        return VStack(alignment: .leading, spacing: 14) {
+    private var backgroundPane: some View {
+        let activeCount = backgroundTasks.filter(\.isActive).count
+        return VStack(spacing: 0) {
             HStack {
-                Text("Current Usage")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(ink)
-                Spacer()
-                Text(telemetry.thermal.label)
+                Text("ACTIVE PROCESSES")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(telemetry.thermal == .nominal ? Color(hex: 0x30C48D) : Color(hex: 0xF5A623))
-                    .padding(.horizontal, 10)
-                    .frame(height: 22)
-                    .background(Capsule().fill((telemetry.thermal == .nominal ? Color(hex: 0x30C48D) : Color(hex: 0xF5A623)).opacity(0.14)))
-            }
-
-            usageRow(
-                title: "Apple Silicon GPU",
-                value: String(format: "%.0f%%", telemetry.gpuPercent),
-                sub: String(format: "Renderer %.0f%%  Tiler %.0f%%  %.0f MB active", telemetry.gpuRendererPercent, telemetry.gpuTilerPercent, telemetry.gpuInUseMemoryMB),
-                fraction: telemetry.gpuPercent / 100.0,
-                warn: telemetry.gpuPercent > 92.0
-            )
-
-            usageRow(
-                title: "CPU Utilization",
-                value: String(format: "%.0f%%", telemetry.cpuPercent),
-                sub: "\(hardware.performanceCores)P + \(hardware.efficiencyCores)E cores",
-                fraction: telemetry.cpuPercent / 100.0,
-                warn: telemetry.cpuPercent > 90.0
-            )
-
-            usageRow(
-                title: "Unified Memory",
-                value: String(format: "%.1f / %.0f GB", telemetry.memoryUsedGB, telemetry.memoryTotalGB),
-                sub: String(format: "Compressed %.1f GB  App %.0f MB", telemetry.memoryCompressedGB, telemetry.appMemoryMB),
-                fraction: telemetry.memoryUsedFraction,
-                warn: telemetry.memoryUsedFraction > 0.88
-            )
-
-            HStack {
-                Text("Metal Working Set Limit")
-                    .font(.system(size: 11.5, weight: .medium))
+                    .tracking(1.32)
                     .foregroundStyle(mutedInk)
                 Spacer()
-                Text(String(format: "%.1f GB", telemetry.metalWorkingSetMaxGB))
-                    .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(ink)
-            }
-            .padding(.top, 2)
-        }
-        .padding(20)
-        .background(shape.fill(cardBg))
-        .overlay(shape.strokeBorder(borderStroke, lineWidth: 1))
-    }
-
-    private func usageRow(title: String, value: String, sub: String, fraction: Double, warn: Bool) -> some View {
-        let clamped = max(0.03, min(1.0, fraction))
-        return VStack(alignment: .leading, spacing: 5) {
-            HStack {
-                Text(title)
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(ink)
-                Spacer()
-                Text(value)
-                    .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(warn ? Color(hex: 0xF26D78) : ink)
-            }
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(ink.opacity(0.10))
-                    Capsule()
-                        .fill(warn ? Color(hex: 0xF26D78) : accentBlue)
-                        .frame(width: geo.size.width * clamped)
-                }
-            }
-            .frame(height: 5)
-            Text(sub)
-                .font(.system(size: 10.5, weight: .regular).monospacedDigit())
-                .foregroundStyle(mutedInk)
-        }
-    }
-
-    // MARK: - Active Background Processes & Services
-
-    private var backgroundUsageCard: some View {
-        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Background Activity")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(ink)
-                Spacer()
-                Text("\(backgroundTasks.filter(\.isActive).count) active")
-                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                Text("\(activeCount) active · \(String(format: "%.1f GB used", telemetry.memoryUsedGB))")
+                    .font(.system(size: 11.5, weight: .regular).monospacedDigit())
                     .foregroundStyle(mutedInk)
             }
+            .padding(.top, 18)
+            .padding(.bottom, 14)
 
-            VStack(spacing: 8) {
-                ForEach(backgroundTasks) { task in
-                    HStack(spacing: 10) {
-                        VStack(alignment: .leading, spacing: 2) {
+            Rectangle()
+                .fill(surfLine)
+                .frame(height: 1)
+
+            VStack(spacing: 0) {
+                ForEach(Array(backgroundTasks.enumerated()), id: \.element.id) { idx, task in
+                    if idx > 0 {
+                        Rectangle()
+                            .fill(surfLine)
+                            .frame(height: 1)
+                    }
+                    HStack(spacing: 16) {
+                        VStack(alignment: .leading, spacing: 3) {
                             Text(task.name)
-                                .font(.system(size: 12.5, weight: .medium))
+                                .font(.system(size: 14, weight: .semibold, design: .rounded))
                                 .foregroundStyle(ink)
                                 .lineLimit(1)
                             Text(task.detail)
-                                .font(.system(size: 11, weight: .regular))
+                                .font(.system(size: 12, weight: .regular))
                                 .foregroundStyle(mutedInk)
                                 .lineLimit(1)
                         }
-                        Spacer(minLength: 8)
-                        VStack(alignment: .trailing, spacing: 2) {
-                            Text(task.stateLabel)
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(task.isActive ? accentBlue : mutedInk)
-                            Text(String(format: "%.1f%%  %.0f MB", task.cpuPercent, task.memoryMB))
-                                .font(.system(size: 10.5, weight: .regular).monospacedDigit())
+                        Spacer(minLength: 16)
+                        VStack(alignment: .trailing, spacing: 3) {
+                            Text(task.stateLabel.uppercased())
+                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                .tracking(1.1)
+                                .foregroundStyle(task.isActive ? okColor : mutedInk)
+                            Text(formatTaskStats(task))
+                                .font(.system(size: 12, weight: .regular).monospacedDigit())
                                 .foregroundStyle(mutedInk)
                         }
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 9)
-                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(ink.opacity(isDark ? 0.04 : 0.035)))
+                    .padding(.vertical, 18)
                 }
             }
+
+            Spacer(minLength: 0)
         }
-        .padding(20)
-        .background(shape.fill(cardBg))
-        .overlay(shape.strokeBorder(borderStroke, lineWidth: 1))
     }
 
-    // MARK: - Structured Filterable Live Logs
+    private func formatTaskStats(_ task: BackgroundTaskUsage) -> String {
+        if task.memoryMB >= 1024 {
+            return String(format: "%.1f%% · %.1f GB", task.cpuPercent, task.memoryMB / 1024.0)
+        }
+        return String(format: "%.1f%% · %.0f MB", task.cpuPercent, task.memoryMB)
+    }
 
-    private var structuredLogsCard: some View {
-        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+    // MARK: - Pane 3: Pure Floating Filterable Logs
+
+    private var logsPane: some View {
         let filteredEntries = logStore.entries(
             category: selectedLogCategory,
-            query: logSearchQuery,
+            query: "",
             newestFirst: true
         )
+        let categories: [SteaMetalLogCategory] = [.metal, .controller, .updater, .playability]
 
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                Text("Runtime Logs")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(ink)
-                Text("\(filteredEntries.count)")
-                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(mutedInk)
-                    .padding(.horizontal, 8)
-                    .frame(height: 20)
-                    .background(Capsule().fill(ink.opacity(0.08)))
+        return VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                HStack(spacing: 4) {
+                    logCategoryPill(title: "All", active: selectedLogCategory == nil) {
+                        selectedLogCategory = nil
+                    }
+                    ForEach(categories) { cat in
+                        logCategoryPill(title: displayCategoryTitle(cat), active: selectedLogCategory == cat) {
+                            selectedLogCategory = cat
+                        }
+                    }
+                }
 
                 Spacer()
 
@@ -316,165 +516,270 @@ public struct PerformanceStageView: View {
                     }
                 } label: {
                     Text(copiedBadgeVisible ? "Copied" : "Copy Logs")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(ink)
-                        .padding(.horizontal, 12)
-                        .frame(height: 26)
-                        .background(Capsule().fill(ink.opacity(0.09)))
+                        .padding(.horizontal, 14)
+                        .frame(height: 28)
+                        .background(
+                            Capsule()
+                                .fill(pillTrack)
+                                .overlay(Capsule().strokeBorder(surfLine, lineWidth: 1))
+                        )
                 }
                 .buttonStyle(FlatTactileButtonStyle(pressedScale: 0.96))
             }
+            .padding(.top, 18)
+            .padding(.bottom, 14)
 
-            // Category Filter Pills + Compact Search
-            HStack(spacing: 8) {
-                let pills = HStack(spacing: 5) {
-                    logFilterPill(title: "All", active: selectedLogCategory == nil) {
-                        selectedLogCategory = nil
-                    }
-                    ForEach(SteaMetalLogCategory.allCases.prefix(5)) { cat in
-                        logFilterPill(title: cat.rawValue, active: selectedLogCategory == cat) {
-                            selectedLogCategory = cat
+            if filteredEntries.isEmpty {
+                Spacer()
+                Text("No matching activity logs")
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundStyle(mutedInk)
+                Spacer()
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(filteredEntries.prefix(7).enumerated()), id: \.element.id) { idx, entry in
+                        if idx > 0 {
+                            Rectangle()
+                                .fill(surfLine)
+                                .frame(height: 1)
                         }
-                    }
-                }
-                if isSnapshot {
-                    pills
-                } else {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        pills
-                    }
-                }
+                        HStack(alignment: .firstTextBaseline, spacing: 16) {
+                            Text(Self.timeFormatter.string(from: entry.timestamp))
+                                .font(.system(size: 11, weight: .regular).monospacedDigit())
+                                .foregroundStyle(mutedInk)
+                                .frame(width: 58, alignment: .leading)
 
-                Spacer(minLength: 4)
+                            Text(displayCategoryTitle(entry.category))
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(logLevelColor(entry.level))
+                                .frame(width: 82, alignment: .leading)
 
-                if isSnapshot {
-                    HStack {
-                        Text(logSearchQuery.isEmpty ? "Filter logs..." : logSearchQuery)
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(logSearchQuery.isEmpty ? mutedInk : ink)
-                        Spacer()
-                    }
-                    .padding(.horizontal, 10)
-                    .frame(width: 144, height: 26)
-                    .background(Capsule().fill(ink.opacity(0.06)))
-                } else {
-                    TextField("Filter logs...", text: $logSearchQuery)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(ink)
-                        .padding(.horizontal, 10)
-                        .frame(width: 144, height: 26)
-                        .background(Capsule().fill(ink.opacity(0.06)))
-                }
-            }
+                            Text(entry.message)
+                                .font(.system(size: 12.5, weight: .regular))
+                                .foregroundStyle(ink.opacity(0.88))
+                                .lineLimit(1)
 
-            // Log Entries List
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(filteredEntries.prefix(6)) { entry in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(entry.category.rawValue)
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundStyle(levelColor(entry.level))
-                            .frame(width: 72, alignment: .leading)
-                        Text(entry.message)
-                            .font(.system(size: 11.5, weight: .regular))
-                            .foregroundStyle(ink.opacity(0.88))
-                            .lineLimit(2)
-                        Spacer(minLength: 4)
+                            Spacer(minLength: 4)
+                        }
+                        .padding(.vertical, 13)
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(ink.opacity(isDark ? 0.032 : 0.028)))
                 }
+                Spacer(minLength: 0)
             }
         }
-        .padding(20)
-        .background(shape.fill(cardBg))
-        .overlay(shape.strokeBorder(borderStroke, lineWidth: 1))
     }
 
-    private func logFilterPill(title: String, active: Bool, action: @escaping () -> Void) -> some View {
+    private func logCategoryPill(title: String, active: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(active ? (isDark ? Color(hex: 0x0A0B0E) : .white) : mutedInk)
-                .padding(.horizontal, 10)
-                .frame(height: 24)
-                .background(Capsule().fill(active ? ink : ink.opacity(0.07)))
+                .font(.system(size: 11.5, weight: active ? .semibold : .medium))
+                .foregroundStyle(active ? ink : mutedInk)
+                .padding(.horizontal, 12)
+                .frame(height: 26)
+                .background(Capsule().fill(active ? pillActiveBg : Color.clear))
         }
         .buttonStyle(.plain)
     }
 
-    private func levelColor(_ level: SteaMetalLogLevel) -> Color {
+    private func displayCategoryTitle(_ category: SteaMetalLogCategory) -> String {
+        switch category {
+        case .controller: return "Controllers"
+        case .updater: return "Updates"
+        case .playability: return "System"
+        default: return category.rawValue
+        }
+    }
+
+    private func logLevelColor(_ level: SteaMetalLogLevel) -> Color {
         switch level {
         case .info: return mutedInk
-        case .notice: return accentBlue
-        case .warning: return Color(hex: 0xF5A623)
+        case .notice: return blueColor
+        case .warning: return amberColor
         case .error: return Color(hex: 0xF26D78)
+        }
+    }
+
+    private static let timeFormatter: DateFormatter = {
+        let df = DateFormatter()
+        df.dateFormat = "HH:mm:ss"
+        return df
+    }()
+}
+
+// MARK: - Matching Open-Arc Hardware Mini Dial (270-Degree Arc + 13 Inner Radial Ticks)
+
+public struct PerformanceMiniDialView: View {
+    public let label: String
+    public let valueText: String
+    public let unitText: String?
+    public let subtitle: String
+    public let fillFraction: Double
+    public let accent: Color
+    public let trackColor: Color
+    public let valueColor: Color
+    public let ink: Color
+    public let mutedInk: Color
+
+    public var body: some View {
+        VStack(spacing: 6) {
+            ZStack {
+                Canvas { ctx, size in
+                    let sx = size.width / 84.0
+                    let sy = size.height / 74.0
+                    let scale = min(sx, sy)
+                    let cx = size.width * 0.5
+                    let cy = 40.0 * scale + (size.height - 74.0 * scale) * 0.5
+                    let center = CGPoint(x: cx, y: cy)
+                    let rad = 31.0 * scale
+                    let strokeW = 4.0 * scale
+                    let clamped = max(0.05, min(1.0, fillFraction))
+
+                    var bgArc = Path()
+                    bgArc.addArc(center: center, radius: rad, startAngle: .degrees(135), endAngle: .degrees(405), clockwise: false)
+                    ctx.stroke(bgArc, with: .color(trackColor), style: StrokeStyle(lineWidth: strokeW, lineCap: .round))
+
+                    var fgArc = Path()
+                    fgArc.addArc(center: center, radius: rad, startAngle: .degrees(135), endAngle: .degrees(135 + 270 * clamped), clockwise: false)
+                    ctx.stroke(fgArc, with: .color(accent), style: StrokeStyle(lineWidth: strokeW, lineCap: .round))
+
+                    let ticks = 12
+                    for i in 0...ticks {
+                        let frac = Double(i) / Double(ticks)
+                        let deg = 135.0 + frac * 270.0
+                        let radA = deg * .pi / 180.0
+                        let r1 = (i % 6 == 0 ? 22.8 : 24.2) * scale
+                        let r2 = 26.5 * scale
+                        var tick = Path()
+                        tick.move(to: CGPoint(x: cx + r1 * cos(radA), y: cy + r1 * sin(radA)))
+                        tick.addLine(to: CGPoint(x: cx + r2 * cos(radA), y: cy + r2 * sin(radA)))
+                        let lit = frac <= clamped + 0.001
+                        ctx.stroke(
+                            tick,
+                            with: .color(lit ? accent.opacity(0.72) : trackColor),
+                            style: StrokeStyle(lineWidth: 1.2 * scale, lineCap: .round)
+                        )
+                    }
+                }
+
+                VStack(spacing: 1.5) {
+                    Text(valueText)
+                        .font(.system(size: 15.5, weight: .semibold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(valueColor)
+                        .lineLimit(1)
+                    if let unitText {
+                        Text(unitText)
+                            .font(.system(size: 8.5, weight: .semibold, design: .rounded))
+                            .tracking(1.0)
+                            .foregroundStyle(mutedInk)
+                    }
+                }
+                .padding(.top, 6)
+            }
+            .frame(width: 88, height: 76)
+
+            VStack(spacing: 2) {
+                Text(label.uppercased())
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .tracking(1.32)
+                    .foregroundStyle(ink)
+                Text(subtitle)
+                    .font(.system(size: 11, weight: .regular))
+                    .foregroundStyle(mutedInk)
+                    .lineLimit(1)
+            }
         }
     }
 }
 
-// MARK: - Pure Flat 2D Frametime Sparkline Canvas
+// MARK: - Smooth Catmull-Rom Live FPS Wave with Non-Colliding 60 FPS Reference Line
 
-private struct FrametimeSparklineCanvas: View {
-    let samplesMs: [Double]
-    let lineColor: Color
-    let referenceColor: Color
-    let inkColor: Color
+public struct PerformanceLiveWaveCanvas: View {
+    public let fpsSamples: [Double]
+    public let averageFPS: Int
+    public let accent: Color
+    public let referenceLineColor: Color
+    public let labelColor: Color
 
-    var body: some View {
-        Canvas { context, size in
-            let pts = samplesMs.isEmpty
-                ? [16.5, 16.7, 16.4, 16.8, 16.6, 16.9, 16.5, 16.7, 17.1, 16.6, 16.5, 16.7, 16.4, 16.8, 16.6, 16.6, 16.5, 16.9, 16.7, 16.6]
-                : samplesMs
-            let maxMs: Double = max(33.33, (pts.max() ?? 20.0) * 1.15)
-            let target16Y = size.height * CGFloat(1.0 - (16.67 / maxMs))
+    public var body: some View {
+        Canvas { ctx, size in
+            guard size.width > 8, size.height > 8 else { return }
 
-            // 16.67ms (60 FPS) hairline reference
-            var refLine = Path()
-            refLine.move(to: CGPoint(x: 0, y: target16Y))
-            refLine.addLine(to: CGPoint(x: size.width, y: target16Y))
-            context.stroke(
-                refLine,
-                with: .color(referenceColor),
-                style: StrokeStyle(lineWidth: 1, dash: [4, 4])
-            )
-
-            guard pts.count >= 2 else { return }
-            let stepX = size.width / CGFloat(pts.count - 1)
-            var linePath = Path()
-            var fillPath = Path()
-
-            for (idx, ms) in pts.enumerated() {
-                let x = CGFloat(idx) * stepX
-                let clamped = max(2.0, min(maxMs, ms))
-                let y = size.height * CGFloat(1.0 - (clamped / maxMs))
-                let pt = CGPoint(x: x, y: y)
-                if idx == 0 {
-                    linePath.move(to: pt)
-                    fillPath.move(to: CGPoint(x: x, y: size.height))
-                    fillPath.addLine(to: pt)
-                } else {
-                    linePath.addLine(to: pt)
-                    fillPath.addLine(to: pt)
-                }
+            if fpsSamples.count < 2 || averageFPS <= 0 {
+                let y = size.height * 0.56
+                var idleLine = Path()
+                idleLine.move(to: CGPoint(x: 0, y: y))
+                idleLine.addLine(to: CGPoint(x: size.width, y: y))
+                ctx.stroke(idleLine, with: .color(referenceLineColor), style: StrokeStyle(lineWidth: 1, dash: [4, 5]))
+                let txt = Text("Play any game to see live frame pacing")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(labelColor)
+                ctx.draw(txt, at: CGPoint(x: size.width * 0.5, y: y - 14), anchor: .center)
+                return
             }
-            fillPath.addLine(to: CGPoint(x: size.width, y: size.height))
-            fillPath.closeSubpath()
 
-            context.fill(
-                fillPath,
-                with: .linearGradient(
-                    Gradient(colors: [lineColor.opacity(0.24), lineColor.opacity(0.01)]),
-                    startPoint: CGPoint(x: 0, y: 0),
-                    endPoint: CGPoint(x: 0, y: size.height)
-                )
+            let padX: CGFloat = 2
+            let padTop: CGFloat = 10
+            let padBot: CGFloat = 4
+            let peakVal = max(60.0, fpsSamples.max() ?? 60.0)
+            let maxFps = max(80.0, ceil((peakVal * 1.18) / 10.0) * 10.0)
+            let usableW = size.width - padX * 2
+            let usableH = size.height - padTop - padBot
+
+            // Dashed 60 FPS target line
+            let refNorm = min(0.96, 60.0 / maxFps)
+            let refY = padTop + CGFloat(1.0 - refNorm) * usableH
+            var refPath = Path()
+            refPath.move(to: CGPoint(x: 0, y: refY))
+            refPath.addLine(to: CGPoint(x: size.width, y: refY))
+            ctx.stroke(refPath, with: .color(referenceLineColor), style: StrokeStyle(lineWidth: 1, dash: [4, 5]))
+
+            // Smart non-colliding 60 FPS label (below line when >= 60, above when < 60)
+            let lblY = averageFPS >= 60 ? refY + 10 : refY - 9
+            let refLabel = Text("60 FPS")
+                .font(.system(size: 9.5, weight: .medium).monospacedDigit())
+                .foregroundStyle(labelColor)
+            ctx.draw(refLabel, at: CGPoint(x: size.width - 2, y: lblY), anchor: .trailing)
+
+            let pts: [CGPoint] = fpsSamples.enumerated().map { idx, val in
+                let x = padX + (CGFloat(idx) / CGFloat(fpsSamples.count - 1)) * usableW
+                let norm = max(0.06, min(0.98, val / maxFps))
+                let y = padTop + CGFloat(1.0 - norm) * usableH
+                return CGPoint(x: x, y: y)
+            }
+
+            // Smooth Catmull-Rom cubic Bezier wave
+            var linePath = Path()
+            linePath.move(to: pts[0])
+            for i in 0..<(pts.count - 1) {
+                let p0 = pts[max(0, i - 1)]
+                let p1 = pts[i]
+                let p2 = pts[i + 1]
+                let p3 = pts[min(pts.count - 1, i + 2)]
+                let c1 = CGPoint(x: p1.x + (p2.x - p0.x) / 6.0, y: p1.y + (p2.y - p0.y) / 6.0)
+                let c2 = CGPoint(x: p2.x - (p3.x - p1.x) / 6.0, y: p2.y - (p3.y - p1.y) / 6.0)
+                linePath.addCurve(to: p2, control1: c1, control2: c2)
+            }
+
+            var areaPath = linePath
+            areaPath.addLine(to: CGPoint(x: pts[pts.count - 1].x, y: size.height))
+            areaPath.addLine(to: CGPoint(x: pts[0].x, y: size.height))
+            areaPath.closeSubpath()
+
+            let grad = Gradient(stops: [
+                .init(color: accent.opacity(0.22), location: 0.0),
+                .init(color: accent.opacity(0.0), location: 1.0)
+            ])
+            ctx.fill(
+                areaPath,
+                with: .linearGradient(grad, startPoint: CGPoint(x: 0, y: padTop), endPoint: CGPoint(x: 0, y: size.height))
             )
-            context.stroke(
+
+            ctx.stroke(
                 linePath,
-                with: .color(lineColor),
-                style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round)
+                with: .color(accent),
+                style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round)
             )
         }
     }
