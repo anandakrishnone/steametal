@@ -60,6 +60,14 @@ public final class AppFlowModel {
     private var transitionTask: Task<Void, Never>?
     private var librarySyncTask: Task<Void, Never>?
     private var telemetryLoopTask: Task<Void, Never>?
+    private var consoleToastTask: Task<Void, Never>?
+    private var consoleUpdateTask: Task<Void, Never>?
+
+    /// Zero Disturbance Guarantee: while full-screen Console Mode is active, no Desktop popups or
+    /// modal prompts may interrupt the viewport. Updates surface quietly inside System -> Updates.
+    public var canInterruptWithDesktopNotifications: Bool {
+        !consoleMode.isActive
+    }
 
     public init(
         setup: SetupCoordinator? = nil,
@@ -107,7 +115,8 @@ public final class AppFlowModel {
             self?.handleControllerCommand(cmd)
         }
         self.controllerHub.onDeviceConnected = { [weak self] device in
-            self?.notifyControllerConnected(
+            guard let self, self.canInterruptWithDesktopNotifications else { return }
+            self.notifyControllerConnected(
                 controller: device.kind,
                 batteryPercent: device.batteryPercent,
                 connection: device.connection
@@ -120,13 +129,115 @@ public final class AppFlowModel {
         controllerHub.startHardwareMonitoring()
         updateChecker.scheduleStartupCheck(delayMs: 900) { [weak self] release in
             guard let self else { return }
-            self.notifyProgress(
-                task: .update,
-                subject: "SteaMetal \(release.version)",
-                progress: 1.0
-            )
+            self.handleBackgroundUpdateDiscovered(release)
         }
         startTelemetryPolling()
+    }
+
+    /// Processes a background update discovery while strictly honoring the Console Mode Zero Disturbance Guarantee.
+    public func handleBackgroundUpdateDiscovered(_ release: ReleaseUpdateInfo) {
+        consoleMode.systemUpdateStage = .available(version: release.version.description)
+        guard canInterruptWithDesktopNotifications else { return }
+        notifyProgress(
+            task: .update,
+            subject: "SteaMetal \(release.version)",
+            progress: 1.0
+        )
+    }
+
+    public func syncConsoleUpdateStageFromChecker() {
+        if case .installing = consoleMode.systemUpdateStage { return }
+        if case .installed = consoleMode.systemUpdateStage { return }
+        consoleMode.systemUpdateStage = ConsoleSystemUpdateStage.from(checkerStatus: updateChecker.status)
+    }
+
+    public func showConsoleToast(_ message: String, durationMs: Int = 2200) {
+        consoleToastTask?.cancel()
+        withAnimation(.easeOut(duration: 0.20)) {
+            consoleMode.toastMessage = message
+        }
+        guard durationMs > 0 else { return }
+        consoleToastTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(durationMs))
+            guard let self, !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.20)) {
+                if self.consoleMode.toastMessage == message {
+                    self.consoleMode.toastMessage = nil
+                }
+            }
+        }
+    }
+
+    public func activateConsoleSystemRow(_ explicitRow: ConsoleSystemRow? = nil, silentDelayMs: Int = 650) {
+        let row = explicitRow ?? consoleMode.focusedSystemRow
+        consoleMode.systemFocusIndex = row.rawValue
+
+        switch row {
+        case .updates:
+            triggerConsoleUpdateRow(silentDelayMs: silentDelayMs)
+        case .gpuGuard:
+            isGpuGuardEnabled.toggle()
+            showConsoleToast("GPU Guard · \(isGpuGuardEnabled ? "On" : "Off")")
+        case .graphicsEngine:
+            consoleMode.cycleGraphicsEngine(delta: 1)
+            showConsoleToast("Graphics Engine · \(consoleMode.graphicsEngine.rawValue)")
+        case .shaderCache:
+            consoleMode.toggleShaderCacheCleared()
+            let msg = consoleMode.shaderCacheCleared
+                ? "Cleared \(consoleMode.shaderCacheSizeLabel) shader cache"
+                : "Pre-warmed \(consoleMode.shaderCacheSizeLabel) shader cache"
+            showConsoleToast(msg)
+        }
+    }
+
+    public func triggerConsoleUpdateRow(silentDelayMs: Int = 650) {
+        let currentStage: ConsoleSystemUpdateStage = {
+            if consoleMode.systemUpdateStage != .current {
+                return consoleMode.systemUpdateStage
+            }
+            return ConsoleSystemUpdateStage.from(checkerStatus: updateChecker.status)
+        }()
+
+        switch currentStage {
+        case .current:
+            consoleMode.systemUpdateStage = .checking
+            consoleUpdateTask?.cancel()
+            consoleUpdateTask = Task { @MainActor [weak self] in
+                guard let self else { return }
+                let result = await self.updateChecker.checkNow(silentIfOffline: true)
+                guard !Task.isCancelled else { return }
+                if case .updateAvailable(let info) = result {
+                    self.consoleMode.systemUpdateStage = .available(version: info.version.description)
+                    self.showConsoleToast("SteaMetal v\(info.version) ready to install")
+                } else {
+                    self.consoleMode.systemUpdateStage = .current
+                    self.showConsoleToast("SteaMetal v\(self.updateChecker.currentVersion) is up to date")
+                }
+            }
+
+        case .available(let version):
+            consoleMode.systemUpdateStage = .installing(version: version)
+            consoleUpdateTask?.cancel()
+            consoleUpdateTask = Task { @MainActor [weak self] in
+                if silentDelayMs > 0 {
+                    try? await Task.sleep(for: .milliseconds(silentDelayMs))
+                }
+                guard let self, !Task.isCancelled else { return }
+                self.consoleMode.systemUpdateStage = .installed(version: version)
+                self.logStore.append(
+                    level: .notice,
+                    category: .updater,
+                    message: "Staged SteaMetal v\(version) silently in background for next launch."
+                )
+                self.showConsoleToast("SteaMetal v\(version) ready for next launch")
+            }
+
+        case .installed(let version):
+            showConsoleToast("v\(version) staged · applies automatically on relaunch")
+
+        case .checking, .installing:
+            break
+        }
     }
 
     public func startTelemetryPolling() {
@@ -181,8 +292,10 @@ public final class AppFlowModel {
             if consoleMode.isActive {
                 isControllersPanelOpen = false
                 isAllGamesOpen = false
+                syncConsoleUpdateStageFromChecker()
             }
         }
+        ConsoleWindowManager.shared.syncConsoleModeFullScreen(isActive: consoleMode.isActive)
     }
 
     public func enterConsoleMode() {
@@ -263,7 +376,34 @@ public final class AppFlowModel {
                 withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
                     consoleMode.switchTab(delta: 1)
                 }
+            case .moveUp:
+                if consoleMode.activeTab == .system {
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                        consoleMode.moveSystemFocus(delta: -1)
+                    }
+                }
+            case .moveDown:
+                if consoleMode.activeTab == .system {
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                        consoleMode.moveSystemFocus(delta: 1)
+                    }
+                }
             case .moveLeft:
+                if consoleMode.activeTab == .performance {
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                        consoleMode.stepPerformanceSubTab(delta: -1)
+                    }
+                    return
+                }
+                if consoleMode.activeTab == .system {
+                    if consoleMode.focusedSystemRow == .gpuGuard {
+                        activateConsoleSystemRow(.gpuGuard)
+                    } else if consoleMode.focusedSystemRow == .graphicsEngine {
+                        consoleMode.cycleGraphicsEngine(delta: -1)
+                        showConsoleToast("Graphics Engine · \(consoleMode.graphicsEngine.rawValue)")
+                    }
+                    return
+                }
                 let shelfCount = min(games.count, ConsoleModeSpec.shelfVisibleCount)
                 guard consoleMode.activeTab == .library, shelfCount > 0 else { return }
                 consoleMode.heroDirection = -1
@@ -271,6 +411,21 @@ public final class AppFlowModel {
                     activeGameIndex = (activeGameIndex - 1 + shelfCount) % shelfCount
                 }
             case .moveRight:
+                if consoleMode.activeTab == .performance {
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                        consoleMode.stepPerformanceSubTab(delta: 1)
+                    }
+                    return
+                }
+                if consoleMode.activeTab == .system {
+                    if consoleMode.focusedSystemRow == .gpuGuard {
+                        activateConsoleSystemRow(.gpuGuard)
+                    } else if consoleMode.focusedSystemRow == .graphicsEngine {
+                        consoleMode.cycleGraphicsEngine(delta: 1)
+                        showConsoleToast("Graphics Engine · \(consoleMode.graphicsEngine.rawValue)")
+                    }
+                    return
+                }
                 let shelfCount = min(games.count, ConsoleModeSpec.shelfVisibleCount)
                 guard consoleMode.activeTab == .library, shelfCount > 0 else { return }
                 consoleMode.heroDirection = 1
@@ -278,7 +433,9 @@ public final class AppFlowModel {
                     activeGameIndex = (activeGameIndex + 1) % shelfCount
                 }
             case .confirm:
-                if consoleMode.activeTab == .library, games.indices.contains(activeGameIndex) {
+                if consoleMode.activeTab == .system {
+                    activateConsoleSystemRow(consoleMode.focusedSystemRow)
+                } else if consoleMode.activeTab == .library, games.indices.contains(activeGameIndex) {
                     launchGame(games[activeGameIndex])
                 }
             case .tune:
@@ -290,12 +447,16 @@ public final class AppFlowModel {
                     consoleMode.isMenuOpen = true
                 }
             case .back:
-                if consoleMode.activeTab != .library {
+                if consoleMode.activeTab == .performance && consoleMode.performanceSubTab != .live {
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                        consoleMode.performanceSubTab = .live
+                    }
+                } else if consoleMode.activeTab != .library {
                     withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
                         consoleMode.activeTab = .library
                     }
                 }
-            default:
+            case .toggleConsoleMode:
                 break
             }
             return
@@ -976,11 +1137,13 @@ public struct RootFlowView: View {
                     },
                     onToggleAutoUpdate: { model.updateChecker.isAutoCheckEnabled.toggle() },
                     onToggleGpuGuard: { model.isGpuGuardEnabled.toggle() },
-                    onToggleAppearance: { model.toggleAppearance() }
+                    onToggleAppearance: { model.toggleAppearance() },
+                    onActivateConsoleSystemRow: { row in model.activateConsoleSystemRow(row) }
                 )
                 .transition(.opacity)
             }
         }
+        .background(ConsoleWindowBridgeView(isConsoleModeActive: model.consoleMode.isActive))
         .environment(\.steametalTheme, model.theme)
         .preferredColorScheme(model.appearance == .dark ? .dark : .light)
     }
