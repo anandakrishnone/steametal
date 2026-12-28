@@ -2422,4 +2422,429 @@ final class SteaMetalTests: XCTestCase {
             XCTAssertFalse(text.contains("\u{2014}"), "\(rel) must not contain em dashes")
         }
     }
+
+    // MARK: - 30. Real Steam Protobuf Auth, RSA PKCS#1, Keychain, VDF Sync, Profiles & Benchmark CSV
+
+    private final class MockSteamURLProtocol: URLProtocol, @unchecked Sendable {
+        nonisolated(unsafe) static var handler: ((URLRequest) throws -> (HTTPURLResponse, Data))?
+
+        override class func canInit(with request: URLRequest) -> Bool { true }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+        override func startLoading() {
+            guard let handler = Self.handler else {
+                client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+                return
+            }
+            do {
+                let (response, data) = try handler(request)
+                client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+                client?.urlProtocol(self, didLoad: data)
+                client?.urlProtocolDidFinishLoading(self)
+            } catch {
+                client?.urlProtocol(self, didFailWithError: error)
+            }
+        }
+
+        override func stopLoading() {}
+    }
+
+    private func makeMockSession() -> URLSession {
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.protocolClasses = [MockSteamURLProtocol.self]
+        return URLSession(configuration: cfg)
+    }
+
+    private func makeTestJWT(steamID: String, exp: TimeInterval) -> String {
+        let header = Data("{\"typ\":\"JWT\",\"alg\":\"EdDSA\"}".utf8).base64EncodedString()
+        let payloadJSON = "{\"sub\":\"\(steamID)\",\"exp\":\(Int(exp)),\"iss\":\"steam\"}"
+        let payload = Data(payloadJSON.utf8)
+            .base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        return "\(header).\(payload).signature"
+    }
+
+    func testSteamProtoWriterJWTPayloadAndPureSwiftRSAEncryption() throws {
+        // 1. Wire bytes: field 1 string "hi" (0x0a 0x02 0x68 0x69), field 2 varint 1 (0x10 0x01), field 3 fixed64 1 (0x19 + 8 LE bytes)
+        var writer = SteamProtoWriter()
+        writer.writeString(field: 1, value: "hi")
+        writer.writeVarint(field: 2, value: 1)
+        writer.writeFixed64(field: 3, value: 1)
+        let expected: [UInt8] = [0x0A, 0x02, 0x68, 0x69, 0x10, 0x01, 0x19, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
+        XCTAssertEqual(Array(writer.data), expected)
+
+        // 2. JWT base64url middle segment decoding
+        let jwt = makeTestJWT(steamID: "76561198012345678", exp: 1_900_000_000)
+        let decoded = SteamJWTPayload.decode(token: jwt)
+        XCTAssertEqual(decoded?.sub, "76561198012345678")
+        XCTAssertEqual(decoded?.exp ?? 0, 1_900_000_000, accuracy: 1.0)
+        XCTAssertEqual(decoded?.iss, "steam")
+
+        // 3. Generate real 2048-bit RSA keypair via Security framework, extract modulus+exp hex, rebuild PKCS#1 DER, encrypt & decrypt!
+        let keyAttrs: [String: Any] = [
+            kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
+            kSecAttrKeySizeInBits as String: 2048
+        ]
+        var err: Unmanaged<CFError>?
+        let privKey = try XCTUnwrap(SecKeyCreateRandomKey(keyAttrs as CFDictionary, &err))
+        let pubKey = try XCTUnwrap(SecKeyCopyPublicKey(privKey))
+        let pubDER = try XCTUnwrap(SecKeyCopyExternalRepresentation(pubKey, &err) as Data?)
+
+        // Parse RSAPublicKey DER SEQUENCE { INTEGER n, INTEGER e } to get raw hex modulus & exponent
+        let (modHex, expHex) = try extractRSAModulusAndExponentHex(fromPKCS1DER: pubDER)
+        let encryptedB64 = try SteamRSAEncryptor.encryptPassword("SteaMetal2026!", modulusHex: modHex, exponentHex: expHex)
+        let cipherData = try XCTUnwrap(Data(base64Encoded: encryptedB64))
+        let plainData = try XCTUnwrap(SecKeyCreateDecryptedData(privKey, .rsaEncryptionPKCS1, cipherData as CFData, &err) as Data?)
+        XCTAssertEqual(String(data: plainData, encoding: .utf8), "SteaMetal2026!")
+
+        // 4. Scannable CoreImage QR matrix generation produces >=25x25 square matrix
+        let qrGrid = LiquidCeramicQRMatrix.generateGrid(for: "https://s.team/q/1/88231924")
+        XCTAssertNotNil(qrGrid)
+        if let qrGrid {
+            XCTAssertGreaterThanOrEqual(qrGrid.count, 25)
+            XCTAssertEqual(qrGrid.count, qrGrid[0].count)
+        }
+    }
+
+    private func extractRSAModulusAndExponentHex(fromPKCS1DER der: Data) throws -> (String, String) {
+        let bytes = Array(der)
+        var i = 0
+        func readLength() -> Int {
+            let first = Int(bytes[i]); i += 1
+            if first < 0x80 { return first }
+            let count = first & 0x7F
+            var len = 0
+            for _ in 0..<count { len = (len << 8) | Int(bytes[i]); i += 1 }
+            return len
+        }
+        XCTAssertEqual(bytes[i], 0x30); i += 1
+        _ = readLength()
+        XCTAssertEqual(bytes[i], 0x02); i += 1
+        let modLen = readLength()
+        let modBytes = bytes[i..<(i + modLen)]; i += modLen
+        XCTAssertEqual(bytes[i], 0x02); i += 1
+        let expLen = readLength()
+        let expBytes = bytes[i..<(i + expLen)]
+        let modHex = modBytes.map { String(format: "%02x", $0) }.joined()
+        let expHex = expBytes.map { String(format: "%02x", $0) }.joined()
+        return (modHex, expHex)
+    }
+
+    func testLiveSteamAuthServiceQRRotationCredentialsGuardAndTokenRefresh() async throws {
+        // Generate real RSA key for mocked GetPasswordRSAPublicKey response
+        let keyAttrs: [String: Any] = [
+            kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
+            kSecAttrKeySizeInBits as String: 2048
+        ]
+        var err: Unmanaged<CFError>?
+        let privKey = try XCTUnwrap(SecKeyCreateRandomKey(keyAttrs as CFDictionary, &err))
+        let pubKey = try XCTUnwrap(SecKeyCopyPublicKey(privKey))
+        let pubDER = try XCTUnwrap(SecKeyCopyExternalRepresentation(pubKey, &err) as Data?)
+        let (modHex, expHex) = try extractRSAModulusAndExponentHex(fromPKCS1DER: pubDER)
+
+        let refreshJWT = makeTestJWT(steamID: "76561198099887766", exp: Date().timeIntervalSince1970 + 86_400)
+        let accessJWT = makeTestJWT(steamID: "76561198099887766", exp: Date().timeIntervalSince1970 + 3600)
+        var pollCount = 0
+
+        MockSteamURLProtocol.handler = { req in
+            let urlStr = req.url?.absoluteString ?? ""
+            func okJSON(_ json: String) -> (HTTPURLResponse, Data) {
+                let resp = HTTPURLResponse(
+                    url: req.url!,
+                    statusCode: 200,
+                    httpVersion: nil,
+                    headerFields: ["x-eresult": "1", "Content-Type": "application/json"]
+                )!
+                return (resp, Data(json.utf8))
+            }
+
+            if urlStr.contains("BeginAuthSessionViaQR") {
+                return okJSON("""
+                {"response":{"client_id":"9001","challenge_url":"https://s.team/q/1/9001","request_id":"AQIDBA==","interval":5.0}}
+                """)
+            }
+            if urlStr.contains("PollAuthSessionStatus") {
+                pollCount += 1
+                if pollCount == 1 {
+                    return okJSON("""
+                    {"response":{"new_client_id":"9002","new_challenge_url":"https://s.team/q/1/9002","had_remote_interaction":true}}
+                    """)
+                }
+                return okJSON("""
+                {"response":{"refresh_token":"\(refreshJWT)","access_token":"\(accessJWT)","account_name":"player.m4"}}
+                """)
+            }
+            if urlStr.contains("GetPasswordRSAPublicKey") {
+                return okJSON("""
+                {"response":{"publickey_mod":"\(modHex)","publickey_exp":"\(expHex)","timestamp":"1735000000"}}
+                """)
+            }
+            if urlStr.contains("BeginAuthSessionViaCredentials") {
+                return okJSON("""
+                {"response":{"client_id":"9100","request_id":"BQYHCA==","interval":5.0,"steamid":"76561198099887766","allowed_confirmations":[{"confirmation_type":2}]}}
+                """)
+            }
+            if urlStr.contains("UpdateAuthSessionWithSteamGuardCode") {
+                return okJSON("""
+                {"response":{}}
+                """)
+            }
+            if urlStr.contains("GenerateAccessTokenForApp") {
+                return okJSON("""
+                {"response":{"access_token":"refreshed.jwt.token"}}
+                """)
+            }
+            return okJSON("{\"response\":{}}")
+        }
+        defer { MockSteamURLProtocol.handler = nil }
+
+        let auth = LiveSteamAuthService(session: makeMockSession())
+
+        // 1. QR begin + rotation + completion
+        let qr = try await auth.beginQRSession()
+        XCTAssertEqual(qr.clientID, "9001")
+        XCTAssertEqual(qr.challengeURL, "https://s.team/q/1/9001")
+
+        let poll1 = try await auth.pollAuthSession(clientID: qr.clientID, requestID: qr.requestID)
+        XCTAssertEqual(poll1, .pending(newClientID: "9002", newChallengeURL: "https://s.team/q/1/9002", hadRemoteInteraction: true))
+
+        let poll2 = try await auth.pollAuthSession(clientID: "9002", requestID: qr.requestID)
+        if case .completed(let session) = poll2 {
+            XCTAssertEqual(session.steamID, "76561198099887766")
+            XCTAssertEqual(session.accountName, "player.m4")
+            XCTAssertEqual(session.refreshToken, refreshJWT)
+        } else {
+            XCTFail("Expected completed session, got \(poll2)")
+        }
+
+        // 2. Credentials -> Email Steam Guard challenge -> submit code -> refresh token
+        let credResult = try await auth.signInWithCredentials(accountName: "player.m4", password: "secret")
+        XCTAssertEqual(credResult.challenge?.codeType, .emailCode)
+        XCTAssertEqual(credResult.challenge?.clientID, 9100)
+        try await auth.submitSteamGuardCode(clientID: 9100, steamID: 76561198099887766, code: "AB12C", codeType: .emailCode)
+
+        let fresh = try await auth.refreshAccessToken(refreshToken: refreshJWT, steamID: "76561198099887766")
+        XCTAssertEqual(fresh, "refreshed.jwt.token")
+    }
+
+    func testSteamVDFParserFilteringAndLibraryMergeSorting() {
+        let libVDF = """
+        // Steam library folders
+        "libraryfolders"
+        {
+            "0"
+            {
+                "path"      "/Volumes/GamesSSD/SteamLibrary"
+                "apps"
+                {
+                    "1426210"   "48000000000"
+                    "228980"    "320000000"
+                }
+            }
+        }
+        """
+        let folders = SteamVDFParser.parseLibraryFolders(libVDF)
+        XCTAssertEqual(folders.count, 1)
+        XCTAssertEqual(folders[0].path.path, "/Volumes/GamesSSD/SteamLibrary")
+        XCTAssertTrue(folders[0].mountedAppIDs.contains("1426210"))
+
+        let manifestACF = """
+        "AppState"
+        {
+            "appid"             "1426210"
+            "name"              "It Takes Two"
+            "StateFlags"        "4"
+            "installdir"        "ItTakesTwo"
+            "SizeOnDisk"        "51969104281"
+            "BytesDownloaded"   "51969104281"
+            "BytesToDownload"   "51969104281"
+            "LastPlayed"        "1735000000"
+            "LastOwner"         "76561198012345678"
+        }
+        """
+        let fakeSteamapps = URL(fileURLWithPath: "/tmp/steamapps")
+        let manifest = SteamVDFParser.parseAppManifest(manifestACF, steamappsURL: fakeSteamapps)
+        XCTAssertEqual(manifest?.appID, "1426210")
+        XCTAssertEqual(manifest?.name, "It Takes Two")
+        XCTAssertTrue(manifest?.isFullyInstalled == true)
+        XCTAssertEqual(manifest?.downloadProgress ?? 0, 1.0, accuracy: 1e-6)
+
+        let loginVDF = """
+        "users"
+        {
+            "76561198011111111"
+            {
+                "AccountName"   "older_user"
+                "PersonaName"   "Older"
+                "MostRecent"    "0"
+                "Timestamp"     "1700000000"
+            }
+            "76561198022222222"
+            {
+                "AccountName"   "active_m4"
+                "PersonaName"   "Active M4"
+                "MostRecent"    "1"
+                "Timestamp"     "1735000000"
+            }
+        }
+        """
+        let users = SteamVDFParser.parseLoginUsers(loginVDF)
+        XCTAssertEqual(users.first?.accountName, "active_m4")
+        XCTAssertEqual(users.first?.steamID, "76561198022222222")
+
+        // Non-game tools & redistributables must be excluded
+        XCTAssertTrue(SteamAppFilter.isNonGameTool(appID: "228980", name: "Steamworks Common Redistributables"))
+        XCTAssertTrue(SteamAppFilter.isNonGameTool(appID: "1493710", name: "Proton Experimental"))
+        XCTAssertFalse(SteamAppFilter.isNonGameTool(appID: "1426210", name: "It Takes Two"))
+
+        // Merge & deterministic sort: Installed+recent > Installed alpha > Cloud+recent > Cloud alpha
+        let winManifest = manifest!
+        let macManifest = SteamAppManifest(
+            appID: "367520", name: "Hollow Knight", stateFlags: 4,
+            installDir: "Hollow Knight", sizeOnDiskBytes: 9_800_000_000,
+            lastPlayedEpoch: 0, steamappsURL: fakeSteamapps
+        )
+        let redistManifest = SteamAppManifest(
+            appID: "228980", name: "Steamworks Common Redistributables", stateFlags: 4,
+            installDir: "Steamworks Shared", sizeOnDiskBytes: 300_000_000,
+            steamappsURL: fakeSteamapps
+        )
+        let cloudGames = [
+            SteamOwnedGameRecord(appID: "1091500", name: "Cyberpunk 2077", playtimeMinutes: 240, lastPlayedEpoch: 1_734_000_000),
+            SteamOwnedGameRecord(appID: "504230", name: "Celeste", playtimeMinutes: 0, lastPlayedEpoch: 0)
+        ]
+
+        let merged = LiveSteamLibrarySyncService.mergeAndSort(
+            windowsManifests: [winManifest, redistManifest],
+            macManifests: [macManifest],
+            cloudGames: cloudGames,
+            hardware: .presetM4Base16GB(),
+            homeDirectory: URL(fileURLWithPath: "/tmp/no_home")
+        )
+        XCTAssertEqual(merged.map(\.id), ["1426210", "367520", "1091500", "504230"])
+        XCTAssertEqual(merged[0].installPlatform, .windowsMetal)
+        XCTAssertEqual(merged[1].installPlatform, .macOSNative)
+        XCTAssertEqual(merged[2].installPlatform, .cloudOnly)
+    }
+
+    func testGameProfileLoaderLauncherArgumentsUEIniAndBenchmarkCSVParsing() throws {
+        // 1. Parse real repo `profiles/1426210.toml`
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let ittProfile = try XCTUnwrap(GameProfileLoader.load(
+            appID: "1426210",
+            profilesDirectory: repoRoot.appendingPathComponent("profiles")
+        ))
+        XCTAssertEqual(ittProfile.name, "It Takes Two")
+        XCTAssertEqual(ittProfile.preferredBackend, .metal4)
+        XCTAssertTrue(ittProfile.directLaunch)
+        XCTAssertEqual(ittProfile.installDirName, "ItTakesTwo")
+        XCTAssertEqual(ittProfile.exeRelPath, "Nuts/Binaries/Win64/ItTakesTwo.exe")
+        XCTAssertEqual(ittProfile.launchArgs, ["-dx12"])
+        XCTAssertEqual(ittProfile.ueEngineINI["r.VSync"], "0")
+        XCTAssertEqual(ittProfile.env["DXMT_ENABLE_NVEXT"], "0")
+
+        // 2. Backend resolution & direct launch `-dx12` filtering under DXMT
+        let tempHome = FileManager.default.temporaryDirectory
+            .appendingPathComponent("steametal_launcher_test_\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempHome) }
+        let paths = SteaMetalRuntimePaths.discover(homeDirectory: tempHome)
+        let fakeExe = paths.sharedSteamapps.appendingPathComponent("common/ItTakesTwo/Nuts/Binaries/Win64/ItTakesTwo.exe")
+        try FileManager.default.createDirectory(at: fakeExe.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("PE".utf8).write(to: fakeExe)
+
+        let game = GameLibraryCatalog.defaultGames(resolveLocalArt: false)[0]
+        let dxmtArgs = LiveGameLauncherService.buildLaunchArguments(game: game, profile: ittProfile, mode: .dxmt, paths: paths)
+        XCTAssertEqual(dxmtArgs, [fakeExe.path])
+        let m4Args = LiveGameLauncherService.buildLaunchArguments(game: game, profile: ittProfile, mode: .metal4, paths: paths)
+        XCTAssertEqual(m4Args, [fakeExe.path, "-dx12"])
+
+        // 3. Unreal Engine INI generation
+        let prefixURL = tempHome.appendingPathComponent("prefix")
+        LiveGameLauncherService.applyUnrealEngineTuning(prefixURL: prefixURL, profile: ittProfile)
+        let engineINI = prefixURL.appendingPathComponent("drive_c/users/steamuser/AppData/Local/ItTakesTwo/Saved/Config/WindowsNoEditor/Engine.ini")
+        let engineText = try String(contentsOf: engineINI, encoding: .utf8)
+        XCTAssertTrue(engineText.contains("r.Streaming.PoolSize=2048"))
+        XCTAssertTrue(engineText.contains("r.VSync=0"))
+
+        // 4. Frametime CSV -> RecordedGameBenchmark (24-point curve) + DepotDownloader percent parser
+        let csvURL = tempHome.appendingPathComponent("frames.csv")
+        var csvLines = ["timestamp,frametime_ms,width,height"]
+        for i in 0..<48 {
+            let ms = 14.2 + sin(Double(i) * 0.3) * 0.6
+            csvLines.append("\(1000 + i),\(String(format: "%.2f", ms)),1920,1080")
+        }
+        try csvLines.joined(separator: "\n").write(to: csvURL, atomically: true, encoding: .utf8)
+
+        let bench = try XCTUnwrap(LiveGameLauncherService.parseFrametimeCSVToBenchmark(
+            csvURL: csvURL,
+            appID: "1426210",
+            hardware: .presetM4Base16GB(),
+            presetLabel: "1080p · D3DMetal 4",
+            durationMinutes: 15
+        ))
+        XCTAssertEqual(bench.appID, "1426210")
+        XCTAssertEqual(bench.fpsSamples.count, 24)
+        XCTAssertGreaterThanOrEqual(bench.averageFPS, 65)
+        XCTAssertEqual(bench.stutterCount, 0)
+        XCTAssertEqual(LiveGameLauncherService.parseDepotDownloaderPercent(from: " 42.50% depot/file.pak") ?? 0, 0.425, accuracy: 1e-4)
+    }
+
+    @MainActor
+    func testSessionRestoreOnSplashFinishSignOutAndMilestoneZeroEmDashHygiene() throws {
+        let saved = SteamAuthSession(
+            steamID: "76561198012345678",
+            accountName: "player.m4",
+            refreshToken: "refresh.tok",
+            accessToken: "access.tok"
+        )
+        let store = InMemorySteamSessionStore(initialSession: saved)
+        let model = AppFlowModel(
+            sessionStore: store,
+            games: GameLibraryCatalog.defaultGames(resolveLocalArt: false),
+            initialBeat: .splash
+        )
+
+        // Splash completion restores Keychain session directly into Home
+        model.handleSplashCompleted()
+        XCTAssertEqual(model.beat, .home)
+        XCTAssertEqual(model.signedInAccountName, "player.m4")
+
+        // Sign out clears store and returns to Welcome
+        model.signOut()
+        XCTAssertNil(store.load())
+        XCTAssertNil(model.signedInAccountName)
+        XCTAssertEqual(model.beat, .welcome)
+
+        // Verify zero em dashes across all milestone Swift files
+        let packageRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let milestoneFiles = [
+            "Sources/SteaMetalCore/SteamKeychainStore.swift",
+            "Sources/SteaMetalCore/SteamAuthService.swift",
+            "Sources/SteaMetalCore/LiquidCeramicQRView.swift",
+            "Sources/SteaMetalCore/SignInView.swift",
+            "Sources/SteaMetalCore/GameLibraryItem.swift",
+            "Sources/SteaMetalCore/SteamVDFParser.swift",
+            "Sources/SteaMetalCore/SteamLibrarySyncService.swift",
+            "Sources/SteaMetalCore/GameProfileLoader.swift",
+            "Sources/SteaMetalCore/GameLauncherService.swift",
+            "Sources/SteaMetalCore/SystemStageView.swift",
+            "Sources/SteaMetalCore/HomeStageView.swift",
+            "Sources/SteaMetalCore/RootFlowView.swift",
+            "Sources/SteaMetalApp/SteaMetalApp.swift"
+        ]
+        for rel in milestoneFiles {
+            let text = try String(contentsOf: packageRoot.appendingPathComponent(rel), encoding: .utf8)
+            XCTAssertFalse(text.contains("\u{2014}"), "\(rel) must not contain em dashes")
+        }
+    }
 }
