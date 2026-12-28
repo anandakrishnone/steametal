@@ -223,4 +223,80 @@ public enum BrandIconGeometry {
     public static func upperJointCenterDot() -> Path {
         Path(ellipseIn: CGRect(x: 75.2 - 3.4, y: 49.2 - 3.4, width: 6.8, height: 6.8))
     }
+
+    /// Standalone rounded-pillar left M geometry (`viewBox="16 20 88 80"`) used for `[M]enu` and Console HUD.
+    public static func glyphLeftPillarPath() -> Path {
+        SVGPathParser.parse(
+            "M 24 86.2 L 24 33.8 C 24 30.8 26.2 29 29.2 29 L 38.4 29 C 40.7 29 42.6 30.2 43.7 32.3 L 61.5 67.5 L 50.5 82 L 40 57.5 L 40 86.2 C 40 89.0 37.8 91 35.2 91 L 28.8 91 C 26.2 91 24 89.0 24 86.2 Z"
+        )
+    }
+
+    /// Standalone rounded-pillar right M geometry (`viewBox="16 20 88 80"`) used for `[M]enu` and Console HUD.
+    public static func glyphRightPillarPath() -> Path {
+        SVGPathParser.parse(
+            "M 67.6 37.6 L 71.8 30.8 C 72.7 29.6 74.0 29 75.5 29 L 91.2 29 C 94.0 29 96 31.0 96 33.8 L 96 86.2 C 96 89.0 93.8 91 91.2 91 L 84.8 91 C 82.2 91 80 89.0 80 86.2 L 80 58.5 L 67.6 37.6 Z"
+        )
+    }
+}
+
+/// Standalone SteaMetal `M` + Steam piston glyph (no outer disc) matching `renderGlyphSVG` (`viewBox="16 20 88 80"`).
+/// Powers the iconic `[M]enu` typographic lockup and the top-left Console HUD mark.
+public struct BrandGlyphView: View {
+    public let width: CGFloat
+    public let height: CGFloat
+    public let color: Color
+
+    private static let leftPillar: Path = BrandIconGeometry.glyphLeftPillarPath()
+    private static let rightPillar: Path = BrandIconGeometry.glyphRightPillarPath()
+    private static let crankSilhouette: Path = BrandIconGeometry.crankSilhouettePath()
+    private static let lowerHole: Path = BrandIconGeometry.lowerJointHole()
+    private static let upperCutout: Path = BrandIconGeometry.upperJointCutout()
+    private static let upperDot: Path = BrandIconGeometry.upperJointCenterDot()
+
+    public init(width: CGFloat = 25, height: CGFloat = 22.5, color: Color = Color(hex: 0xF5F7FB)) {
+        self.width = width
+        self.height = height
+        self.color = color
+    }
+
+    public var body: some View {
+        Canvas { context, canvasSize in
+            let vbX: CGFloat = 16
+            let vbY: CGFloat = 20
+            let vbW: CGFloat = 88
+            let vbH: CGFloat = 80
+            let scale = min(canvasSize.width / vbW, canvasSize.height / vbH)
+            let dx = (canvasSize.width - vbW * scale) * 0.5
+            let dy = (canvasSize.height - vbH * scale) * 0.5
+
+            context.drawLayer { layer in
+                layer.translateBy(x: dx, y: dy)
+                layer.scaleBy(x: scale, y: scale)
+                layer.translateBy(x: -vbX, y: -vbY)
+
+                layer.drawLayer { pillars in
+                    pillars.fill(Self.leftPillar, with: .color(color))
+                    pillars.fill(Self.rightPillar, with: .color(color))
+                    pillars.blendMode = .destinationOut
+                    pillars.fill(Self.crankSilhouette, with: .color(.black))
+                    pillars.stroke(
+                        Self.crankSilhouette,
+                        with: .color(.black),
+                        style: StrokeStyle(lineWidth: 6.8, lineCap: .round, lineJoin: .round)
+                    )
+                }
+
+                layer.drawLayer { crank in
+                    crank.fill(Self.crankSilhouette, with: .color(color))
+                    crank.blendMode = .destinationOut
+                    crank.fill(Self.lowerHole, with: .color(.black))
+                    crank.fill(Self.upperCutout, with: .color(.black))
+                    crank.blendMode = .normal
+                    crank.fill(Self.upperDot, with: .color(color))
+                }
+            }
+        }
+        .frame(width: width, height: height)
+        .accessibilityHidden(true)
+    }
 }
