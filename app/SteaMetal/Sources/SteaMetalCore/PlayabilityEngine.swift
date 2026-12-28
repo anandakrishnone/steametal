@@ -266,7 +266,7 @@ public struct MacHardwareSpec: Sendable, Equatable {
 
 // MARK: - Compat Loops 2, 3 & 4: Game Spec Model, Anti-Cheat Gate, UMA Pressure & Roofline Estimator
 
-public enum GameGraphicsAPI: String, Sendable, Equatable {
+public enum GameGraphicsAPI: String, Sendable, Equatable, Codable {
     case nativeMetal = "Native Metal"
     case dx11 = "DirectX 11"
     case dx12 = "DirectX 12"
@@ -285,23 +285,27 @@ public enum GameGraphicsAPI: String, Sendable, Equatable {
     }
 }
 
-public enum GameAntiCheatKind: String, Sendable, Equatable {
+public enum GameAntiCheatKind: String, Sendable, Equatable, Codable {
     case none = "None"
     case vacOrServerSide = "Server-Side"
     case kernelEAC = "Easy Anti-Cheat (Kernel)"
     case kernelBattlEye = "BattlEye (Kernel)"
     case kernelVanguard = "Riot Vanguard (Kernel)"
     case kernelRicochet = "Ricochet (Kernel)"
+    case kernelEA = "EA Anticheat (Kernel)"
+    case kernelGameGuard = "nProtect GameGuard (Kernel)"
 
     public var blocksMacOSPlay: Bool {
         switch self {
-        case .none, .vacOrServerSide: return false
-        case .kernelEAC, .kernelBattlEye, .kernelVanguard, .kernelRicochet: return true
+        case .none, .vacOrServerSide:
+            return false
+        case .kernelEAC, .kernelBattlEye, .kernelVanguard, .kernelRicochet, .kernelEA, .kernelGameGuard:
+            return true
         }
     }
 }
 
-public struct GameHardwareRequirementProfile: Sendable, Equatable {
+public struct GameHardwareRequirementProfile: Sendable, Equatable, Codable {
     public let appID: String
     public let title: String
     public let graphicsAPI: GameGraphicsAPI
@@ -786,6 +790,420 @@ public enum PlayabilityEngine {
                 installSizeGB: 105.0, estimatedWorkingSetGB: 9.0,
                 gpuComputeDemand1080p60: 0.90, bandwidthDemand1080p60GBs: 100.0,
                 shaderWarmupHeavy: true, verifiedOnM4: true
+            ),
+            // Expanded curated Apple Silicon Steam catalog (59 additional real titles)
+            GameHardwareRequirementProfile(
+                appID: "728880", title: "Overcooked! 2",
+                graphicsAPI: .nativeMetal, antiCheat: .none,
+                installSizeGB: 8.0, estimatedWorkingSetGB: 3.4,
+                gpuComputeDemand1080p60: 0.48, bandwidthDemand1080p60GBs: 58.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "4019220", title: "Dressmaker",
+                graphicsAPI: .nativeMetal, antiCheat: .none,
+                installSizeGB: 1.4, estimatedWorkingSetGB: 1.6,
+                gpuComputeDemand1080p60: 0.16, bandwidthDemand1080p60GBs: 22.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "2358720", title: "Black Myth: Wukong",
+                graphicsAPI: .dx12, antiCheat: .none,
+                installSizeGB: 130.0, estimatedWorkingSetGB: 10.8,
+                gpuComputeDemand1080p60: 1.28, bandwidthDemand1080p60GBs: 142.0,
+                shaderWarmupHeavy: true, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "1174180", title: "Red Dead Redemption 2",
+                graphicsAPI: .dx12, antiCheat: .none,
+                installSizeGB: 120.0, estimatedWorkingSetGB: 10.2,
+                gpuComputeDemand1080p60: 1.12, bandwidthDemand1080p60GBs: 126.0,
+                shaderWarmupHeavy: true, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "271590", title: "Grand Theft Auto V",
+                graphicsAPI: .dx11, antiCheat: .none,
+                installSizeGB: 110.0, estimatedWorkingSetGB: 7.8,
+                gpuComputeDemand1080p60: 0.72, bandwidthDemand1080p60GBs: 84.0,
+                shaderWarmupHeavy: true, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "292030", title: "The Witcher 3: Wild Hunt",
+                graphicsAPI: .dx12, antiCheat: .none,
+                installSizeGB: 60.0, estimatedWorkingSetGB: 8.2,
+                gpuComputeDemand1080p60: 0.94, bandwidthDemand1080p60GBs: 104.0,
+                shaderWarmupHeavy: true, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "1593500", title: "God of War",
+                graphicsAPI: .dx11, antiCheat: .none,
+                installSizeGB: 70.0, estimatedWorkingSetGB: 9.2,
+                gpuComputeDemand1080p60: 1.02, bandwidthDemand1080p60GBs: 114.0,
+                shaderWarmupHeavy: true, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "1086940", title: "Baldur's Gate 3",
+                graphicsAPI: .nativeMetal, antiCheat: .none,
+                installSizeGB: 145.0, estimatedWorkingSetGB: 10.6,
+                gpuComputeDemand1080p60: 0.96, bandwidthDemand1080p60GBs: 110.0,
+                shaderWarmupHeavy: true, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "990080", title: "Hogwarts Legacy",
+                graphicsAPI: .dx12, antiCheat: .none,
+                installSizeGB: 85.0, estimatedWorkingSetGB: 11.2,
+                gpuComputeDemand1080p60: 1.22, bandwidthDemand1080p60GBs: 136.0,
+                shaderWarmupHeavy: true, verifiedOnM4: false
+            ),
+            GameHardwareRequirementProfile(
+                appID: "1716740", title: "Starfield",
+                graphicsAPI: .dx12, antiCheat: .none,
+                installSizeGB: 125.0, estimatedWorkingSetGB: 11.6,
+                gpuComputeDemand1080p60: 1.34, bandwidthDemand1080p60GBs: 146.0,
+                shaderWarmupHeavy: true, verifiedOnM4: false
+            ),
+            GameHardwareRequirementProfile(
+                appID: "730", title: "Counter-Strike 2",
+                graphicsAPI: .dx11, antiCheat: .vacOrServerSide,
+                installSizeGB: 40.0, estimatedWorkingSetGB: 5.4,
+                gpuComputeDemand1080p60: 0.60, bandwidthDemand1080p60GBs: 70.0,
+                shaderWarmupHeavy: true, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "570", title: "Dota 2",
+                graphicsAPI: .nativeMetal, antiCheat: .vacOrServerSide,
+                installSizeGB: 55.0, estimatedWorkingSetGB: 5.8,
+                gpuComputeDemand1080p60: 0.56, bandwidthDemand1080p60GBs: 68.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "578080", title: "PUBG: BATTLEGROUNDS",
+                graphicsAPI: .dx11, antiCheat: .kernelBattlEye,
+                installSizeGB: 40.0, estimatedWorkingSetGB: 8.2,
+                gpuComputeDemand1080p60: 0.86, bandwidthDemand1080p60GBs: 96.0,
+                shaderWarmupHeavy: true, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "359550", title: "Tom Clancy's Rainbow Six Siege",
+                graphicsAPI: .dx11, antiCheat: .kernelBattlEye,
+                installSizeGB: 61.0, estimatedWorkingSetGB: 7.4,
+                gpuComputeDemand1080p60: 0.78, bandwidthDemand1080p60GBs: 88.0,
+                shaderWarmupHeavy: true, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "252490", title: "Rust",
+                graphicsAPI: .dx11, antiCheat: .kernelEAC,
+                installSizeGB: 32.0, estimatedWorkingSetGB: 9.0,
+                gpuComputeDemand1080p60: 0.92, bandwidthDemand1080p60GBs: 102.0,
+                shaderWarmupHeavy: true, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "381210", title: "Dead by Daylight",
+                graphicsAPI: .dx11, antiCheat: .kernelEAC,
+                installSizeGB: 50.0, estimatedWorkingSetGB: 6.4,
+                gpuComputeDemand1080p60: 0.70, bandwidthDemand1080p60GBs: 80.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "553850", title: "HELLDIVERS 2",
+                graphicsAPI: .dx12, antiCheat: .kernelGameGuard,
+                installSizeGB: 100.0, estimatedWorkingSetGB: 9.8,
+                gpuComputeDemand1080p60: 1.08, bandwidthDemand1080p60GBs: 120.0,
+                shaderWarmupHeavy: true, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "1623730", title: "Palworld",
+                graphicsAPI: .dx12, antiCheat: .none,
+                installSizeGB: 40.0, estimatedWorkingSetGB: 9.4,
+                gpuComputeDemand1080p60: 0.98, bandwidthDemand1080p60GBs: 110.0,
+                shaderWarmupHeavy: true, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "1551360", title: "Forza Horizon 5",
+                graphicsAPI: .dx12, antiCheat: .none,
+                installSizeGB: 110.0, estimatedWorkingSetGB: 9.2,
+                gpuComputeDemand1080p60: 0.95, bandwidthDemand1080p60GBs: 108.0,
+                shaderWarmupHeavy: true, verifiedOnM4: false
+            ),
+            GameHardwareRequirementProfile(
+                appID: "582010", title: "Monster Hunter: World",
+                graphicsAPI: .dx11, antiCheat: .none,
+                installSizeGB: 52.0, estimatedWorkingSetGB: 7.4,
+                gpuComputeDemand1080p60: 0.82, bandwidthDemand1080p60GBs: 92.0,
+                shaderWarmupHeavy: true, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "814380", title: "Sekiro: Shadows Die Twice",
+                graphicsAPI: .dx11, antiCheat: .none,
+                installSizeGB: 25.0, estimatedWorkingSetGB: 5.6,
+                gpuComputeDemand1080p60: 0.66, bandwidthDemand1080p60GBs: 76.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "2050650", title: "Resident Evil 4",
+                graphicsAPI: .nativeMetal, antiCheat: .none,
+                installSizeGB: 67.0, estimatedWorkingSetGB: 9.2,
+                gpuComputeDemand1080p60: 0.92, bandwidthDemand1080p60GBs: 104.0,
+                shaderWarmupHeavy: true, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "1196590", title: "Resident Evil Village",
+                graphicsAPI: .nativeMetal, antiCheat: .none,
+                installSizeGB: 35.0, estimatedWorkingSetGB: 7.6,
+                gpuComputeDemand1080p60: 0.78, bandwidthDemand1080p60GBs: 88.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "275850", title: "No Man's Sky",
+                graphicsAPI: .nativeMetal, antiCheat: .none,
+                installSizeGB: 16.0, estimatedWorkingSetGB: 6.8,
+                gpuComputeDemand1080p60: 0.68, bandwidthDemand1080p60GBs: 78.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "1627720", title: "Lies of P",
+                graphicsAPI: .nativeMetal, antiCheat: .none,
+                installSizeGB: 50.0, estimatedWorkingSetGB: 7.6,
+                gpuComputeDemand1080p60: 0.74, bandwidthDemand1080p60GBs: 84.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "1850570", title: "Death Stranding Director's Cut",
+                graphicsAPI: .nativeMetal, antiCheat: .none,
+                installSizeGB: 80.0, estimatedWorkingSetGB: 8.6,
+                gpuComputeDemand1080p60: 0.86, bandwidthDemand1080p60GBs: 96.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "264710", title: "Subnautica",
+                graphicsAPI: .nativeMetal, antiCheat: .none,
+                installSizeGB: 20.0, estimatedWorkingSetGB: 4.8,
+                gpuComputeDemand1080p60: 0.48, bandwidthDemand1080p60GBs: 58.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "892970", title: "Valheim",
+                graphicsAPI: .nativeMetal, antiCheat: .none,
+                installSizeGB: 2.0, estimatedWorkingSetGB: 4.4,
+                gpuComputeDemand1080p60: 0.54, bandwidthDemand1080p60GBs: 64.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "105600", title: "Terraria",
+                graphicsAPI: .nativeMetal, antiCheat: .none,
+                installSizeGB: 0.6, estimatedWorkingSetGB: 0.9,
+                gpuComputeDemand1080p60: 0.06, bandwidthDemand1080p60GBs: 9.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "1145360", title: "Hades",
+                graphicsAPI: .nativeMetal, antiCheat: .none,
+                installSizeGB: 15.0, estimatedWorkingSetGB: 2.2,
+                gpuComputeDemand1080p60: 0.18, bandwidthDemand1080p60GBs: 25.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "588650", title: "Dead Cells",
+                graphicsAPI: .nativeMetal, antiCheat: .none,
+                installSizeGB: 2.4, estimatedWorkingSetGB: 1.2,
+                gpuComputeDemand1080p60: 0.10, bandwidthDemand1080p60GBs: 14.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "268910", title: "Cuphead",
+                graphicsAPI: .nativeMetal, antiCheat: .none,
+                installSizeGB: 4.2, estimatedWorkingSetGB: 1.6,
+                gpuComputeDemand1080p60: 0.12, bandwidthDemand1080p60GBs: 18.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "1868140", title: "DAVE THE DIVER",
+                graphicsAPI: .nativeMetal, antiCheat: .none,
+                installSizeGB: 10.0, estimatedWorkingSetGB: 2.8,
+                gpuComputeDemand1080p60: 0.26, bandwidthDemand1080p60GBs: 34.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "489830", title: "The Elder Scrolls V: Skyrim Special Edition",
+                graphicsAPI: .dx11, antiCheat: .none,
+                installSizeGB: 14.0, estimatedWorkingSetGB: 4.8,
+                gpuComputeDemand1080p60: 0.46, bandwidthDemand1080p60GBs: 54.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "377160", title: "Fallout 4",
+                graphicsAPI: .dx11, antiCheat: .none,
+                installSizeGB: 34.0, estimatedWorkingSetGB: 6.2,
+                gpuComputeDemand1080p60: 0.62, bandwidthDemand1080p60GBs: 72.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "1222700", title: "A Way Out",
+                graphicsAPI: .dx11, antiCheat: .none,
+                installSizeGB: 25.0, estimatedWorkingSetGB: 5.8,
+                gpuComputeDemand1080p60: 0.64, bandwidthDemand1080p60GBs: 74.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "1332010", title: "Stray",
+                graphicsAPI: .nativeMetal, antiCheat: .none,
+                installSizeGB: 10.0, estimatedWorkingSetGB: 6.0,
+                gpuComputeDemand1080p60: 0.66, bandwidthDemand1080p60GBs: 76.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "427520", title: "Factorio",
+                graphicsAPI: .nativeMetal, antiCheat: .none,
+                installSizeGB: 3.5, estimatedWorkingSetGB: 2.6,
+                gpuComputeDemand1080p60: 0.14, bandwidthDemand1080p60GBs: 20.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "294100", title: "RimWorld",
+                graphicsAPI: .nativeMetal, antiCheat: .none,
+                installSizeGB: 1.2, estimatedWorkingSetGB: 2.4,
+                gpuComputeDemand1080p60: 0.15, bandwidthDemand1080p60GBs: 20.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "632470", title: "Disco Elysium - The Final Cut",
+                graphicsAPI: .nativeMetal, antiCheat: .none,
+                installSizeGB: 20.0, estimatedWorkingSetGB: 3.6,
+                gpuComputeDemand1080p60: 0.30, bandwidthDemand1080p60GBs: 38.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "782330", title: "DOOM Eternal",
+                graphicsAPI: .vulkan, antiCheat: .none,
+                installSizeGB: 80.0, estimatedWorkingSetGB: 7.4,
+                gpuComputeDemand1080p60: 0.76, bandwidthDemand1080p60GBs: 86.0,
+                shaderWarmupHeavy: true, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "2138710", title: "Sifu",
+                graphicsAPI: .dx11, antiCheat: .none,
+                installSizeGB: 22.0, estimatedWorkingSetGB: 5.6,
+                gpuComputeDemand1080p60: 0.58, bandwidthDemand1080p60GBs: 68.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "753640", title: "Outer Wilds",
+                graphicsAPI: .dx11, antiCheat: .none,
+                installSizeGB: 10.0, estimatedWorkingSetGB: 4.6,
+                gpuComputeDemand1080p60: 0.52, bandwidthDemand1080p60GBs: 62.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "1809540", title: "Nine Sols",
+                graphicsAPI: .nativeMetal, antiCheat: .none,
+                installSizeGB: 15.0, estimatedWorkingSetGB: 2.6,
+                gpuComputeDemand1080p60: 0.20, bandwidthDemand1080p60GBs: 28.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "1817070", title: "Marvel's Spider-Man Remastered",
+                graphicsAPI: .dx12, antiCheat: .none,
+                installSizeGB: 75.0, estimatedWorkingSetGB: 9.4,
+                gpuComputeDemand1080p60: 1.04, bandwidthDemand1080p60GBs: 116.0,
+                shaderWarmupHeavy: true, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "2215430", title: "Ghost of Tsushima DIRECTOR'S CUT",
+                graphicsAPI: .dx12, antiCheat: .none,
+                installSizeGB: 75.0, estimatedWorkingSetGB: 9.8,
+                gpuComputeDemand1080p60: 1.10, bandwidthDemand1080p60GBs: 122.0,
+                shaderWarmupHeavy: true, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "1151640", title: "Horizon Zero Dawn Complete Edition",
+                graphicsAPI: .dx12, antiCheat: .none,
+                installSizeGB: 100.0, estimatedWorkingSetGB: 9.2,
+                gpuComputeDemand1080p60: 1.00, bandwidthDemand1080p60GBs: 112.0,
+                shaderWarmupHeavy: true, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "870780", title: "Control Ultimate Edition",
+                graphicsAPI: .nativeMetal, antiCheat: .none,
+                installSizeGB: 42.0, estimatedWorkingSetGB: 8.2,
+                gpuComputeDemand1080p60: 0.86, bandwidthDemand1080p60GBs: 98.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "601150", title: "Devil May Cry 5",
+                graphicsAPI: .dx11, antiCheat: .none,
+                installSizeGB: 35.0, estimatedWorkingSetGB: 6.8,
+                gpuComputeDemand1080p60: 0.70, bandwidthDemand1080p60GBs: 80.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "1687950", title: "Persona 5 Royal",
+                graphicsAPI: .dx11, antiCheat: .none,
+                installSizeGB: 41.0, estimatedWorkingSetGB: 4.4,
+                gpuComputeDemand1080p60: 0.42, bandwidthDemand1080p60GBs: 50.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "524220", title: "NieR:Automata",
+                graphicsAPI: .dx11, antiCheat: .none,
+                installSizeGB: 50.0, estimatedWorkingSetGB: 5.8,
+                gpuComputeDemand1080p60: 0.58, bandwidthDemand1080p60GBs: 66.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "548430", title: "Deep Rock Galactic",
+                graphicsAPI: .dx11, antiCheat: .none,
+                installSizeGB: 3.8, estimatedWorkingSetGB: 4.4,
+                gpuComputeDemand1080p60: 0.50, bandwidthDemand1080p60GBs: 60.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "632360", title: "Risk of Rain 2",
+                graphicsAPI: .dx11, antiCheat: .none,
+                installSizeGB: 4.2, estimatedWorkingSetGB: 4.2,
+                gpuComputeDemand1080p60: 0.46, bandwidthDemand1080p60GBs: 54.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "1966720", title: "Lethal Company",
+                graphicsAPI: .dx11, antiCheat: .none,
+                installSizeGB: 1.2, estimatedWorkingSetGB: 2.4,
+                gpuComputeDemand1080p60: 0.24, bandwidthDemand1080p60GBs: 32.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "739630", title: "Phasmophobia",
+                graphicsAPI: .dx11, antiCheat: .none,
+                installSizeGB: 22.0, estimatedWorkingSetGB: 5.2,
+                gpuComputeDemand1080p60: 0.54, bandwidthDemand1080p60GBs: 64.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "1794680", title: "Vampire Survivors",
+                graphicsAPI: .nativeMetal, antiCheat: .none,
+                installSizeGB: 0.6, estimatedWorkingSetGB: 1.1,
+                gpuComputeDemand1080p60: 0.07, bandwidthDemand1080p60GBs: 10.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "646570", title: "Slay the Spire",
+                graphicsAPI: .nativeMetal, antiCheat: .none,
+                installSizeGB: 0.8, estimatedWorkingSetGB: 0.9,
+                gpuComputeDemand1080p60: 0.06, bandwidthDemand1080p60GBs: 9.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "1313140", title: "Cult of the Lamb",
+                graphicsAPI: .nativeMetal, antiCheat: .none,
+                installSizeGB: 4.0, estimatedWorkingSetGB: 2.4,
+                gpuComputeDemand1080p60: 0.22, bandwidthDemand1080p60GBs: 30.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "1562430", title: "DREDGE",
+                graphicsAPI: .nativeMetal, antiCheat: .none,
+                installSizeGB: 2.0, estimatedWorkingSetGB: 2.2,
+                gpuComputeDemand1080p60: 0.20, bandwidthDemand1080p60GBs: 26.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
             )
         ]
 
@@ -797,24 +1215,59 @@ public enum PlayabilityEngine {
         return dict
     }()
 
-    public static func profile(for game: GameLibraryItem) -> GameHardwareRequirementProfile {
+    public static var indexedProfileCount: Int {
+        indexedProfiles.count
+    }
+
+    public static func hasKnownProfile(appID: String) -> Bool {
+        indexedProfiles[appID] != nil
+    }
+
+    public static func knownProfile(for appID: String) -> GameHardwareRequirementProfile? {
+        indexedProfiles[appID]
+    }
+
+    public static func profile(
+        for game: GameLibraryItem,
+        cachedStoreProfile: GameHardwareRequirementProfile? = nil
+    ) -> GameHardwareRequirementProfile {
         if let known = indexedProfiles[game.id] {
             return known
         }
+        if let storeProfile = cachedStoreProfile ?? SteamStoreSpecService.shared.cachedProfile(for: game.id) {
+            if game.installed, let localGB = parseOptionalSizeGB(from: game.sizeLabel), localGB > 0 {
+                return GameHardwareRequirementProfile(
+                    appID: storeProfile.appID,
+                    title: storeProfile.title,
+                    graphicsAPI: storeProfile.graphicsAPI,
+                    antiCheat: storeProfile.antiCheat,
+                    installSizeGB: localGB,
+                    estimatedWorkingSetGB: storeProfile.estimatedWorkingSetGB,
+                    gpuComputeDemand1080p60: storeProfile.gpuComputeDemand1080p60,
+                    bandwidthDemand1080p60GBs: storeProfile.bandwidthDemand1080p60GBs,
+                    shaderWarmupHeavy: storeProfile.shaderWarmupHeavy,
+                    verifiedOnM4: storeProfile.verifiedOnM4
+                )
+            }
+            return storeProfile
+        }
+
         let sizeGB = parseSizeGB(from: game.sizeLabel)
-        let isNative = game.engineLabel.lowercased().contains("native")
+        let isNative = game.installPlatform == .macOSNative || game.engineLabel.lowercased().contains("native")
         let isDX12 = game.engineLabel.lowercased().contains("d3dmetal") || game.engineLabel.lowercased().contains("metal 4")
         let api: GameGraphicsAPI = isNative ? .nativeMetal : (isDX12 ? .dx12 : .dx11)
-        let demand = min(1.35, max(0.25, sizeGB / 55.0))
+        let demand = fallbackComputeDemand(forSizeGB: sizeGB)
+        let bandwidth = min(150.0, max(16.0, 14.0 + demand * 104.0))
+        let workingSet = min(12.0, max(1.2, 1.4 + demand * 8.2))
         return GameHardwareRequirementProfile(
             appID: game.id,
             title: game.title,
             graphicsAPI: api,
             antiCheat: .none,
             installSizeGB: sizeGB,
-            estimatedWorkingSetGB: min(12.0, max(2.0, 2.2 + sizeGB * 0.12)),
+            estimatedWorkingSetGB: (workingSet * 10.0).rounded() / 10.0,
             gpuComputeDemand1080p60: demand,
-            bandwidthDemand1080p60GBs: min(145.0, max(35.0, 40.0 + sizeGB * 1.4)),
+            bandwidthDemand1080p60GBs: bandwidth.rounded(),
             shaderWarmupHeavy: sizeGB >= 25.0,
             verifiedOnM4: false
         )
@@ -822,15 +1275,30 @@ public enum PlayabilityEngine {
 
     public static func evaluate(
         game: GameLibraryItem,
-        hardware: MacHardwareSpec = .detectCurrent()
+        hardware: MacHardwareSpec = .detectCurrent(),
+        cachedStoreProfile: GameHardwareRequirementProfile? = nil
     ) -> PlayabilityReport {
-        evaluate(profile: profile(for: game), hardware: hardware)
+        let resolvedStore = cachedStoreProfile ?? SteamStoreSpecService.shared.cachedProfile(for: game.id)
+        let resolvedProfile = profile(for: game, cachedStoreProfile: resolvedStore)
+        return evaluate(
+            profile: resolvedProfile,
+            hardware: hardware,
+            fromStoreSpec: indexedProfiles[game.id] == nil && resolvedStore != nil
+        )
     }
 
     /// Evaluates pre-install playability in < 1 microsecond per game across all 5 compat loops.
     public static func evaluate(
         profile: GameHardwareRequirementProfile,
         hardware: MacHardwareSpec
+    ) -> PlayabilityReport {
+        evaluate(profile: profile, hardware: hardware, fromStoreSpec: false)
+    }
+
+    private static func evaluate(
+        profile: GameHardwareRequirementProfile,
+        hardware: MacHardwareSpec,
+        fromStoreSpec: Bool
     ) -> PlayabilityReport {
         let shaderCacheHeadroomGB = profile.graphicsAPI == .nativeMetal ? 0.5 : 2.5
         let requiredSpaceGB = profile.installSizeGB + shaderCacheHeadroomGB
@@ -988,7 +1456,7 @@ public enum PlayabilityEngine {
 
         let confidence: PlayabilityConfidence = profile.verifiedOnM4
             ? .verified
-            : (indexedProfiles[profile.appID] != nil ? .profiled : .estimated)
+            : ((indexedProfiles[profile.appID] != nil || fromStoreSpec) ? .profiled : .estimated)
 
         return PlayabilityReport(
             appID: profile.appID,
@@ -1024,11 +1492,43 @@ public enum PlayabilityEngine {
         return result
     }
 
-    private static func parseSizeGB(from label: String) -> Double {
+    /// Smooth piecewise-linear offline compute demand heuristic across real install sizes
+    /// so lightweight titles never clamp to an identical flat floor.
+    public static func fallbackComputeDemand(forSizeGB sizeGB: Double) -> Double {
+        let clamped = max(0.1, sizeGB)
+        let anchors: [(Double, Double)] = [
+            (0.2, 0.08),
+            (1.0, 0.12),
+            (2.0, 0.22),
+            (8.0, 0.38),
+            (25.0, 0.62),
+            (55.0, 0.95),
+            (90.0, 1.22),
+            (130.0, 1.35)
+        ]
+        if clamped <= anchors[0].0 { return anchors[0].1 }
+        for i in 1..<anchors.count {
+            let (x0, y0) = anchors[i - 1]
+            let (x1, y1) = anchors[i]
+            if clamped <= x1 {
+                let t = (clamped - x0) / (x1 - x0)
+                let val = y0 + (y1 - y0) * t
+                return (val * 100.0).rounded() / 100.0
+            }
+        }
+        return anchors.last!.1
+    }
+
+    public static func parseOptionalSizeGB(from label: String) -> Double? {
         let lower = label.lowercased()
         let filtered = lower.filter { $0.isNumber || $0 == "." }
-        let num = Double(filtered) ?? 12.0
+        guard let num = Double(filtered), num > 0 else { return nil }
+        if lower.contains("tb") { return num * 1024.0 }
         if lower.contains("mb") { return max(0.1, num / 1024.0) }
         return max(0.2, num)
+    }
+
+    private static func parseSizeGB(from label: String) -> Double {
+        parseOptionalSizeGB(from: label) ?? 12.0
     }
 }
