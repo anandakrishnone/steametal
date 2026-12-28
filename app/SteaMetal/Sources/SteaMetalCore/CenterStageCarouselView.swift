@@ -310,16 +310,19 @@ private struct ActiveTopSpecularRim: View {
     let color: Color
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        ZStack {
-            shape.fill(color)
-            shape
-                .fill(Color.black)
-                .offset(y: 1.0)
-                .blendMode(.destinationOut)
-        }
-        .compositingGroup()
-        .clipShape(shape)
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            .strokeBorder(
+                LinearGradient(
+                    stops: [
+                        .init(color: color, location: 0.0),
+                        .init(color: color.opacity(0.38), location: 0.035),
+                        .init(color: .clear, location: 0.095)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                ),
+                lineWidth: 1.0
+            )
     }
 }
 
