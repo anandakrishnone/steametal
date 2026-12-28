@@ -2110,6 +2110,207 @@
     .ds-svg { overflow: visible; user-select: none; }
     .ds-svg .ds-btn { cursor: pointer; transition: filter 110ms ease, opacity 110ms ease; }
     .ds-svg .ds-btn:hover { filter: brightness(1.14); }
+
+    /* Console Mode · Cinema Shelf Smooth 60fps Transitions & Hardware Caps */
+    .ov-nav-shell {
+      transition: background-color 420ms ease, border-color 420ms ease, color 320ms ease;
+    }
+    .ov-mode-layer {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      will-change: opacity, transform;
+      transition: opacity 420ms cubic-bezier(.22,1,.36,1), transform 500ms cubic-bezier(.16,1,.3,1), visibility 0s linear 420ms;
+    }
+    .ov-mode-desktop {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transform: scale(1.045);
+    }
+    .ov-mode-console {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transform: scale(0.955);
+    }
+    .ov-mode-layer.is-on {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+      transform: scale(1);
+      transition: opacity 420ms cubic-bezier(.22,1,.36,1), transform 520ms cubic-bezier(.16,1,.3,1), visibility 0s linear 0s;
+    }
+    .ov-con-hero-img {
+      position: absolute;
+      inset: -14px;
+      width: calc(100% + 28px);
+      height: calc(100% + 28px);
+      object-fit: cover;
+      object-position: center top;
+      will-change: opacity, transform;
+      pointer-events: none;
+    }
+    .ov-con-meta-swap {
+      will-change: opacity, transform;
+      transition: opacity 280ms cubic-bezier(.22,1,.36,1), transform 400ms cubic-bezier(.16,1,.3,1);
+    }
+    .ov-shelf-tile {
+      position: relative;
+      height: 88px;
+      border-radius: 14px;
+      overflow: hidden;
+      cursor: pointer;
+      border: 1.5px solid rgba(255,255,255,0.14);
+      opacity: 0.66;
+      transform: translateY(0) scale(0.975);
+      will-change: transform, opacity, border-color;
+      transition: transform 380ms cubic-bezier(.34,1.38,.64,1), opacity 280ms ease, border-color 240ms ease;
+    }
+    .ov-shelf-tile:hover:not(.is-focused) {
+      opacity: 0.90;
+      transform: translateY(-2px) scale(1.015);
+      border-color: rgba(255,255,255,0.34);
+    }
+    .ov-shelf-tile.is-focused {
+      border: 2px solid #ffffff;
+      opacity: 1;
+      transform: translateY(-7px) scale(1.065);
+      z-index: 4;
+    }
+    .ov-shelf-tile::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      background: linear-gradient(180deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0) 34%);
+      opacity: 0;
+      transition: opacity 300ms ease;
+    }
+    .ov-shelf-tile.is-focused::after { opacity: 1; }
+    .ov-shelf-pip {
+      height: 2.5px;
+      width: 0px;
+      border-radius: 999px;
+      background: #ffffff;
+      opacity: 0;
+      margin: 6px auto 0;
+      transition: width 360ms cubic-bezier(.22,1,.36,1), opacity 260ms ease;
+    }
+    .ov-shelf-slot.is-focused .ov-shelf-pip {
+      width: 24px;
+      opacity: 0.92;
+    }
+    .ov-con-nav-thumb {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      height: 2px;
+      border-radius: 999px;
+      background: #f5f7fb;
+      pointer-events: none;
+      transition: transform 360ms cubic-bezier(.22,1,.36,1), width 360ms cubic-bezier(.22,1,.36,1);
+    }
+    .ov-con-subpane {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transform: translateY(14px) scale(0.99);
+      transition: opacity 300ms cubic-bezier(.22,1,.36,1), transform 420ms cubic-bezier(.22,1,.36,1), visibility 0s linear 300ms;
+    }
+    .ov-con-subpane.is-on {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+      transform: translateY(0) scale(1);
+      transition: opacity 340ms cubic-bezier(.22,1,.36,1), transform 440ms cubic-bezier(.16,1,.3,1), visibility 0s linear 0s;
+    }
+    .ov-con-drawer-wrap {
+      position: absolute;
+      inset: 0;
+      z-index: 30;
+      display: flex;
+      justify-content: flex-end;
+      background: rgba(0,0,0,0.56);
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 260ms ease, visibility 0s linear 260ms;
+    }
+    .ov-con-drawer-wrap.is-open {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+      transition: opacity 260ms ease, visibility 0s linear 0s;
+    }
+    .ov-con-drawer-panel {
+      transform: translateX(104%);
+      transition: transform 380ms cubic-bezier(.22,1,.36,1);
+    }
+    .ov-con-drawer-wrap.is-open .ov-con-drawer-panel {
+      transform: translateX(0);
+    }
+    .ov-con-sheet-wrap {
+      position: absolute;
+      inset: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0,0,0,0.62);
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 240ms ease, visibility 0s linear 240ms;
+    }
+    .ov-con-sheet-wrap.is-open {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+      transition: opacity 240ms ease, visibility 0s linear 0s;
+    }
+    .ov-con-sheet-card {
+      transform: scale(0.92) translateY(14px);
+      transition: transform 360ms cubic-bezier(.22,1,.36,1);
+    }
+    .ov-con-sheet-wrap.is-open .ov-con-sheet-card {
+      transform: scale(1) translateY(0);
+    }
+    .ov-con-toast {
+      position: absolute;
+      top: 64px;
+      left: 50%;
+      z-index: 25;
+      transform: translate(-50%, -10px) scale(0.96);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 240ms ease, transform 340ms cubic-bezier(.22,1,.36,1);
+    }
+    .ov-con-toast.is-on {
+      opacity: 1;
+      transform: translate(-50%, 0) scale(1);
+    }
+    .ov-cap-svg {
+      display: inline-block;
+      vertical-align: middle;
+      transition: transform 180ms cubic-bezier(.34,1.56,.64,1);
+    }
+    button:active .ov-cap-svg {
+      transform: scale(0.90);
+    }
+    @keyframes ovCapPop {
+      0% { transform: scale(0.76); opacity: 0.4; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .ov-cap-pop {
+      animation: ovCapPop 260ms cubic-bezier(.22,1,.36,1);
+    }
   </style>
 </head>
 <body>
@@ -6940,10 +7141,13 @@
     let ovNavPrompt = "Xbox"; // Xbox | PS | Switch
     let ovNavConsoleMode = true; // true: Full-Screen Console Mode | false: Desktop Mode with Entry Trigger
     let ovNavTabIdx = 0; // 0: Library, 1: Performance, 2: System
-    let ovNavCardIdx = 0; // 0..3
+    let ovNavCardIdx = 0; // 0..5
     let ovNavDrawerOpen = false; // Console Quick Menu / Controllers Drawer
     let ovNavSheetOpen = false;
     let ovNavPulse = "";
+    let ovNavHeroBuf = 0;
+    let ovNavPreloaded = false;
+    let ovNavToastTimer = null;
     let ovNavLastAction = "Press Guide / Home or Shift+Cmd+C to toggle Console Mode";
 
     const OV_SPLASH_VARS = [
@@ -6970,9 +7174,9 @@
     ];
 
     const OV_NAV_VARS = [
-      { id: "ps5-horizon", idx: "01", name: "Horizon", short: "Horizon", desc: "PS5 / Apple TV living-room console: compact top official artwork dock, full-bleed unobstructed HD key art, official game title logo, and floating SteaMetal Tick Dial." },
-      { id: "cinema-shelf", idx: "02", name: "Cinema Shelf", short: "Cinema Shelf", desc: "Full-screen official key art theater with official logo and [A] Play above a lush 6-game official Steam poster shelf across the bottom." },
-      { id: "split-theater", idx: "03", name: "Split Theater", short: "Split Theater", desc: "Translucent obsidian left game rail with crisp official mini-covers beside an edge-to-edge official key art theater with title logo and floating Tick Dial." }
+      { id: "cinema-shelf", idx: "01", name: "Cinema Shelf", short: "Cinema Shelf", desc: "Full-bleed official HD key art theater with crossfading backdrop, official game logo left, hardware-original Play / Check / Menu right, and spring-lifted 6-game shelf." },
+      { id: "cinema-dial-shelf", idx: "02", name: "Dial + Shelf", short: "Dial + Shelf", desc: "Cinema Shelf with SteaMetal's floating Tick Dial anchored beside the lower-right actions, morphing smoothly across every game on the 6-game shelf." },
+      { id: "cinema-pure-shelf", idx: "03", name: "Pure Shelf", short: "Pure Shelf", desc: "Editorial lower-left composition grouping the official game logo, verdict, and hardware Play / Check pills together so the right key art stays completely open." }
     ];
 
     const OV_MAC_TIERS = [
@@ -7230,16 +7434,69 @@
     }
 
     function setOvNavPrompt(style) {
+      if (ovNavPrompt === style) return;
       ovNavPrompt = style;
-      renderOvernightStudio();
+      if (ovActiveTab === 4 && document.getElementById("ovNavShell")) {
+        syncOvConsoleInPlace({ promptChanged: true });
+      } else {
+        renderOvernightStudio();
+      }
     }
 
     function toggleOvConsoleMode(forceState) {
-      ovNavConsoleMode = typeof forceState === "boolean" ? forceState : !ovNavConsoleMode;
+      const next = typeof forceState === "boolean" ? forceState : !ovNavConsoleMode;
+      if (next === ovNavConsoleMode && document.getElementById("ovNavShell")) return;
+      ovNavConsoleMode = next;
       ovNavDrawerOpen = false;
       ovNavSheetOpen = false;
       ovNavLastAction = ovNavConsoleMode ? "Entered Console Mode" : "Returned to Desktop Mode";
-      renderOvernightStudio();
+      if (ovActiveTab === 4 && document.getElementById("ovNavShell")) {
+        syncOvConsoleInPlace({ modeChanged: true });
+      } else {
+        renderOvernightStudio();
+      }
+    }
+
+    function selectOvNavGame(idx) {
+      const n = OV_NAV_GAMES.length;
+      const target = ((idx % n) + n) % n;
+      const dir = target === ovNavCardIdx ? 0 : (target > ovNavCardIdx ? 1 : -1);
+      const tabWasDifferent = ovNavTabIdx !== 0;
+      ovNavTabIdx = 0;
+      ovNavCardIdx = target;
+      ovNavDrawerOpen = false;
+      ovNavSheetOpen = false;
+      ovNavLastAction = `Focused ${OV_NAV_GAMES[ovNavCardIdx].title}`;
+      if (ovActiveTab === 4 && document.getElementById("ovNavShell")) {
+        syncOvConsoleInPlace({ gameChanged: dir !== 0, dir, tabChanged: tabWasDifferent });
+      } else {
+        renderOvernightStudio();
+      }
+    }
+
+    function selectOvNavTab(idx) {
+      const target = ((idx % 3) + 3) % 3;
+      if (target === ovNavTabIdx && !ovNavDrawerOpen && !ovNavSheetOpen) return;
+      ovNavTabIdx = target;
+      ovNavDrawerOpen = false;
+      ovNavSheetOpen = false;
+      ovNavLastAction = `Switched to ${["Library", "Performance", "System"][ovNavTabIdx]}`;
+      if (ovActiveTab === 4 && document.getElementById("ovNavShell")) {
+        syncOvConsoleInPlace({ tabChanged: true });
+      } else {
+        renderOvernightStudio();
+      }
+    }
+
+    function showOvConToast(msg) {
+      const el = document.getElementById("ovConToast");
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.add("is-on");
+      if (ovNavToastTimer) clearTimeout(ovNavToastTimer);
+      ovNavToastTimer = setTimeout(() => {
+        el.classList.remove("is-on");
+      }, 1650);
     }
 
     function sendOvNavCmd(cmd) {
@@ -7248,46 +7505,71 @@
         return;
       }
       if (!ovNavConsoleMode) {
-        // Any Guide / Start press enters Console Mode; arrows also work or prompt Console Mode
         if (cmd === "a") { toggleOvConsoleMode(true); return; }
+        if (cmd === "left") { selectOvNavGame(ovNavCardIdx - 1); return; }
+        if (cmd === "right") { selectOvNavGame(ovNavCardIdx + 1); return; }
+        return;
       }
+      let opts = {};
       if (cmd === "lb") {
         if (ovNavDrawerOpen || ovNavSheetOpen) return;
         ovNavTabIdx = (ovNavTabIdx + 2) % 3;
         ovNavLastAction = `Switched to ${["Library", "Performance", "System"][ovNavTabIdx]}`;
+        opts.tabChanged = true;
       } else if (cmd === "rb") {
         if (ovNavDrawerOpen || ovNavSheetOpen) return;
         ovNavTabIdx = (ovNavTabIdx + 1) % 3;
         ovNavLastAction = `Switched to ${["Library", "Performance", "System"][ovNavTabIdx]}`;
+        opts.tabChanged = true;
       } else if (cmd === "left") {
         if (ovNavDrawerOpen || ovNavSheetOpen || ovNavTabIdx !== 0) return;
         ovNavCardIdx = (ovNavCardIdx + OV_NAV_GAMES.length - 1) % OV_NAV_GAMES.length;
         ovNavLastAction = `Focused ${OV_NAV_GAMES[ovNavCardIdx].title}`;
+        opts.gameChanged = true;
+        opts.dir = -1;
       } else if (cmd === "right") {
         if (ovNavDrawerOpen || ovNavSheetOpen || ovNavTabIdx !== 0) return;
         ovNavCardIdx = (ovNavCardIdx + 1) % OV_NAV_GAMES.length;
         ovNavLastAction = `Focused ${OV_NAV_GAMES[ovNavCardIdx].title}`;
+        opts.gameChanged = true;
+        opts.dir = 1;
       } else if (cmd === "y") {
         ovNavSheetOpen = false;
         ovNavDrawerOpen = !ovNavDrawerOpen;
-        ovNavLastAction = ovNavDrawerOpen ? (ovNavConsoleMode ? "Opened Quick Menu" : "Opened Controllers") : "Closed menu";
+        ovNavLastAction = ovNavDrawerOpen ? "Opened Console Menu" : "Closed Console Menu";
+        opts.overlayChanged = true;
       } else if (cmd === "x") {
         if (ovNavTabIdx !== 0) return;
         ovNavDrawerOpen = false;
         ovNavSheetOpen = !ovNavSheetOpen;
-        ovNavLastAction = ovNavSheetOpen ? `Checked ${OV_NAV_GAMES[ovNavCardIdx].title}` : "Closed Playability check";
+        ovNavLastAction = ovNavSheetOpen ? `Checked ${OV_NAV_GAMES[ovNavCardIdx].title}` : "Closed Playability";
+        opts.overlayChanged = true;
       } else if (cmd === "b") {
-        if (ovNavDrawerOpen) { ovNavDrawerOpen = false; ovNavLastAction = "Closed Quick Menu"; }
-        else if (ovNavSheetOpen) { ovNavSheetOpen = false; ovNavLastAction = "Closed Playability"; }
-        else if (ovNavTabIdx !== 0) { ovNavTabIdx = 0; ovNavLastAction = "Returned to Library"; }
-        else if (ovNavConsoleMode) { ovNavLastAction = "Press Guide / Home to exit Console Mode"; }
+        if (ovNavDrawerOpen) { ovNavDrawerOpen = false; ovNavLastAction = "Closed Console Menu"; opts.overlayChanged = true; }
+        else if (ovNavSheetOpen) { ovNavSheetOpen = false; ovNavLastAction = "Closed Playability"; opts.overlayChanged = true; }
+        else if (ovNavTabIdx !== 0) { ovNavTabIdx = 0; ovNavLastAction = "Returned to Library"; opts.tabChanged = true; }
+        else { showOvConToast(`Press ${ovNavPrompt === "PS" ? "PS" : (ovNavPrompt === "Switch" ? "Home" : "Guide")} or Shift+Cmd+C to return to Desktop`); return; }
       } else if (cmd === "a") {
-        if (ovNavDrawerOpen) { ovNavLastAction = "Opened Controller Tester"; }
-        else if (ovNavSheetOpen) { ovNavSheetOpen = false; ovNavLastAction = `Launching ${OV_NAV_GAMES[ovNavCardIdx].title}`; }
-        else if (ovNavTabIdx === 0) { ovNavLastAction = `Launching ${OV_NAV_GAMES[ovNavCardIdx].title}`; }
-        else { ovNavLastAction = "Selected action"; }
+        const g = OV_NAV_GAMES[ovNavCardIdx % OV_NAV_GAMES.length];
+        if (ovNavDrawerOpen) {
+          ovNavDrawerOpen = false;
+          opts.overlayChanged = true;
+          showOvConToast("Opened Controller Tune");
+        } else if (ovNavSheetOpen) {
+          ovNavSheetOpen = false;
+          opts.overlayChanged = true;
+          showOvConToast(`${g.installed ? "Launching" : "Installing with Preset:"} ${g.title}`);
+        } else if (ovNavTabIdx === 0) {
+          showOvConToast(`${g.installed ? "Launching" : "Installing with Preset:"} ${g.title}`);
+        } else {
+          showOvConToast("Selected");
+        }
       }
-      renderOvernightStudio();
+      if (ovActiveTab === 4 && document.getElementById("ovNavShell")) {
+        syncOvConsoleInPlace(opts);
+      } else {
+        renderOvernightStudio();
+      }
     }
 
     const OV_NAV_GAMES = [
@@ -7299,112 +7581,499 @@
       { id: "1057090", title: "Ori and the Will of the Wisps", sub: "1440p High · 9h played", fpsNum: 90, score: 92, fps: "90 FPS", verdict: "Optimal", installed: true, art: steamArtSrc("1057090", "header.jpg"), hero: steamArtSrc("1057090", "library_hero.jpg"), logo: steamArtSrc("1057090", "logo.png") }
     ];
 
-    function renderOvGamepadCapSVG(btn, style, inverted = false, size = 18, onDark = null) {
-      const darkSurface = onDark === null ? isDark : onDark;
-      const isBumper = btn === "lb" || btn === "rb" || btn === "lbrb";
-      const stroke = inverted
-        ? (darkSurface ? "rgba(10,11,14,0.88)" : "rgba(255,255,255,0.94)")
-        : (darkSurface ? "rgba(242,244,248,0.92)" : "rgba(18,21,28,0.86)");
-      const bg = inverted
-        ? (darkSurface ? "rgba(10,11,14,0.12)" : "rgba(255,255,255,0.18)")
-        : (darkSurface ? "rgba(255,255,255,0.12)" : "rgba(18,21,28,0.08)");
-      const border = inverted
-        ? (darkSurface ? "rgba(10,11,14,0.22)" : "rgba(255,255,255,0.34)")
-        : (darkSurface ? "rgba(255,255,255,0.22)" : "rgba(18,21,28,0.16)");
+    let ovCapUid = 0;
 
-      if (btn === "home") {
-        // Authentic Guide / PS / Switch Home hardware button glyph
-        if (style === "Switch") {
-          return `<svg width="${size}" height="${size}" viewBox="0 0 18 18" fill="none" class="shrink-0">
-            <circle cx="9" cy="9" r="8.2" fill="${bg}" stroke="${border}" stroke-width="1"/>
-            <path d="M 5.4 9.2 L 9 5.9 L 12.6 9.2 M 6.6 8.5 V 12.1 H 11.4 V 8.5" stroke="${stroke}" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>`;
-        }
+    function renderOvGamepadCapSVG(btn, style, inverted = false, size = 20, onDark = null) {
+      const uid = "gcap_" + (++ovCapUid);
+      const darkSurface = onDark === null ? isDark : onDark;
+      const bezelRing = inverted
+        ? (darkSurface ? "rgba(8,10,15,0.34)" : "rgba(255,255,255,0.28)")
+        : (darkSurface ? "rgba(255,255,255,0.22)" : "rgba(12,15,22,0.22)");
+
+      // Micro hardware D-pad Left/Right indicator (matches Xbox faceted dish / DualSense split arrows / Switch cross)
+      if (btn === "dpad_lr") {
         if (style === "PS") {
-          return `<svg width="${size}" height="${size}" viewBox="0 0 18 18" fill="none" class="shrink-0">
-            <circle cx="9" cy="9" r="8.2" fill="${bg}" stroke="${border}" stroke-width="1"/>
-            <text x="9" y="9.4" text-anchor="middle" dominant-baseline="central" fill="${stroke}" font-size="7.5" font-weight="700" style="font-family:ui-rounded,'SF Pro Rounded',-apple-system,sans-serif">PS</text>
+          return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" class="ov-cap-svg shrink-0">
+            <defs><linearGradient id="${uid}_d" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#303747"/><stop offset="100%" stop-color="#141822"/></linearGradient></defs>
+            <path d="M 9.6 3.6 H 14.4 V 8.3 L 12 10.6 L 9.6 8.3 Z" fill="#171b25" stroke="rgba(220,230,248,0.24)" stroke-width="0.9" stroke-linejoin="round"/>
+            <path d="M 9.6 20.4 H 14.4 V 15.7 L 12 13.4 L 9.6 15.7 Z" fill="#171b25" stroke="rgba(220,230,248,0.24)" stroke-width="0.9" stroke-linejoin="round"/>
+            <path d="M 3.2 9.4 H 8.1 L 10.6 12 L 8.1 14.6 H 3.2 Z" fill="url(#${uid}_d)" stroke="rgba(245,248,255,0.72)" stroke-width="1.05" stroke-linejoin="round"/>
+            <path d="M 20.8 9.4 H 15.9 L 13.4 12 L 15.9 14.6 H 20.8 Z" fill="url(#${uid}_d)" stroke="rgba(245,248,255,0.72)" stroke-width="1.05" stroke-linejoin="round"/>
           </svg>`;
         }
-        const sphereFill = inverted
-          ? (darkSurface ? "#0a0b0e" : "#ffffff")
-          : (darkSurface ? "#f2f4f8" : "#12151c");
-        const cutStroke = inverted
-          ? (darkSurface ? "#ffffff" : "#12151c")
-          : (darkSurface ? "#0a0b0e" : "#ffffff");
-        return `<svg width="${size}" height="${size}" viewBox="0 0 18 18" fill="none" class="shrink-0">
-          <circle cx="9" cy="9" r="8" fill="${sphereFill}"/>
-          <path d="M 5.4 4.8 C 7.4 5.9 10.6 9.1 12.6 13.2 M 12.6 4.8 C 10.6 5.9 7.4 9.1 5.4 13.2" stroke="${cutStroke}" stroke-width="1.8" stroke-linecap="round"/>
+        if (style === "Switch") {
+          return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" class="ov-cap-svg shrink-0">
+            <path d="M 9.5 3.6 H 14.5 V 9.5 H 20.4 V 14.5 H 14.5 V 20.4 H 9.5 V 14.5 H 3.6 V 9.5 H 9.5 Z" fill="#181c26" stroke="rgba(226,234,248,0.34)" stroke-width="1.05" stroke-linejoin="round"/>
+            <path d="M 5.6 12 L 7.8 10.6 V 13.4 Z" fill="#f5f7fb"/>
+            <path d="M 18.4 12 L 16.2 10.6 V 13.4 Z" fill="#f5f7fb"/>
+          </svg>`;
+        }
+        return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" class="ov-cap-svg shrink-0">
+          <circle cx="12" cy="12" r="10.2" fill="#10131b" stroke="rgba(220,230,248,0.26)" stroke-width="1.1"/>
+          <path d="M 9.6 4.4 H 14.4 V 9.6 H 19.6 V 14.4 H 14.4 V 19.6 H 9.6 V 14.4 H 4.4 V 9.6 H 9.6 Z" fill="#1e2431" stroke="rgba(232,240,255,0.34)" stroke-width="0.95" stroke-linejoin="round"/>
+          <rect x="4.9" y="10.1" width="4.8" height="3.8" rx="0.8" fill="rgba(245,247,251,0.78)"/>
+          <rect x="14.3" y="10.1" width="4.8" height="3.8" rx="0.8" fill="rgba(245,247,251,0.78)"/>
+          <circle cx="12" cy="12" r="1.8" fill="#11151e"/>
         </svg>`;
       }
 
-      if (isBumper) {
-        const lbl = btn === "lbrb"
-          ? (style === "PS" ? "L1 / R1" : (style === "Switch" ? "L / R" : "LB / RB"))
-          : (btn === "lb"
-            ? (style === "PS" ? "L1" : (style === "Switch" ? "L" : "LB"))
-            : (style === "PS" ? "R1" : (style === "Switch" ? "R" : "RB")));
-        return `<span class="inline-flex items-center justify-center px-1.5 h-[18px] rounded-[6px] text-[9.5px] font-semibold tracking-[0.04em] leading-none shrink-0" style="background:${bg};border:1px solid ${border};color:${stroke};font-family:ui-rounded,'SF Pro Rounded',-apple-system,sans-serif">${lbl}</span>`;
+      // Authentic Sculpted Guide / PlayStation / Switch Home Hardware Button
+      if (btn === "home") {
+        if (style === "Switch") {
+          return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" class="ov-cap-svg shrink-0">
+            <defs>
+              <linearGradient id="${uid}_sr" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#7fa8f8"/>
+                <stop offset="50%" stop-color="#4e79cb"/>
+                <stop offset="100%" stop-color="#355698"/>
+              </linearGradient>
+              <radialGradient id="${uid}_sc" cx="42%" cy="30%" r="68%">
+                <stop offset="0%" stop-color="#2c3342"/>
+                <stop offset="65%" stop-color="#171b24"/>
+                <stop offset="100%" stop-color="#0e1118"/>
+              </radialGradient>
+            </defs>
+            <circle cx="12" cy="12" r="11.2" fill="#080a0f"/>
+            <circle cx="12" cy="12" r="10.1" fill="none" stroke="url(#${uid}_sr)" stroke-width="1.9"/>
+            <circle cx="12" cy="12" r="8.3" fill="url(#${uid}_sc)"/>
+            <path d="M 7.6 11.7 L 12 7.9 L 16.4 11.7 M 9.1 10.9 V 15.3 H 14.9 V 10.9" stroke="#f5f7fb" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+            <rect x="11.0" y="12.7" width="2.0" height="2.6" rx="0.4" fill="#f5f7fb"/>
+          </svg>`;
+        }
+        if (style === "PS") {
+          const psPath = (typeof DS5_PATHS !== "undefined" && DS5_PATHS.ps) ? DS5_PATHS.ps : "";
+          return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" class="ov-cap-svg shrink-0">
+            <defs>
+              <radialGradient id="${uid}_pd" cx="38%" cy="24%" r="72%">
+                <stop offset="0%" stop-color="#353d4f"/>
+                <stop offset="55%" stop-color="#161a24"/>
+                <stop offset="100%" stop-color="#0a0c12"/>
+              </radialGradient>
+            </defs>
+            <circle cx="12" cy="12" r="11.2" fill="#06070a" stroke="${bezelRing}" stroke-width="0.9"/>
+            <circle cx="12" cy="12" r="9.9" fill="url(#${uid}_pd)"/>
+            <path d="M 6.0 7.7 A 7.6 7.6 0 0 1 18.0 7.7" stroke="rgba(255,255,255,0.28)" stroke-width="0.95" stroke-linecap="round"/>
+            <g transform="translate(12, 12.15) scale(0.172) translate(-558.82, -516.04)">
+              <path d="${psPath}" fill="#f3f6fc"/>
+            </g>
+          </svg>`;
+        }
+        // Authentic Backlit Pearl-White Xbox Guide Sphere (identical geometry to locked Xbox Series X|S CAD!)
+        return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" class="ov-cap-svg shrink-0">
+          <defs>
+            <radialGradient id="${uid}_xg" cx="38%" cy="26%" r="70%">
+              <stop offset="0%" stop-color="#ffffff"/>
+              <stop offset="68%" stop-color="#eef2f8"/>
+              <stop offset="100%" stop-color="#ced6e2"/>
+            </radialGradient>
+            <clipPath id="${uid}_xc"><circle cx="12" cy="12" r="9.7"/></clipPath>
+          </defs>
+          <circle cx="12" cy="12" r="11.2" fill="#090b10" stroke="${bezelRing}" stroke-width="0.85"/>
+          <circle cx="12" cy="12" r="9.8" fill="url(#${uid}_xg)"/>
+          <g clip-path="url(#${uid}_xc)">
+            <path d="M 4.9 4.6 C 8.4 5.2 12.6 7.9 16.1 12.0 C 18.4 14.9 19.9 17.8 20.5 20.2 C 19.0 20.5 17.8 20.5 16.9 20.2 C 15.8 17.0 13.4 13.7 10.8 11.1 C 8.2 8.5 5.8 6.7 4.0 6.1 Z" fill="#171b24"/>
+            <path d="M 19.1 4.6 C 15.6 5.2 11.4 7.9 7.9 12.0 C 5.6 14.9 4.1 17.8 3.5 20.2 C 5.0 20.5 6.2 20.5 7.1 20.2 C 8.2 17.0 10.6 13.7 13.2 11.1 C 15.8 8.5 18.2 6.7 20.0 6.1 Z" fill="#171b24"/>
+          </g>
+          <path d="M 6.2 7.4 A 7.6 7.6 0 0 1 17.8 7.4" stroke="rgba(255,255,255,0.65)" stroke-width="0.85" stroke-linecap="round"/>
+        </svg>`;
       }
 
+      // Authentic Sculpted Contoured Shoulder Bumpers (Xbox LB/RB, DualSense L1/R1, Switch L/R)
+      if (btn === "lb" || btn === "rb") {
+        const isLeft = btn === "lb";
+        const w = Math.round(size * 1.62);
+        const h = size;
+        let shellD = "";
+        let rimD = "";
+        let txtPaths = "";
+
+        if (style === "PS") {
+          shellD = isLeft
+            ? "M 2.4 14.8 C 3.4 7.6 10.8 3.6 22.8 3.1 L 31.2 3.1 C 32.8 3.1 33.8 4.2 33.8 5.9 L 33.8 16.0 C 33.8 17.7 32.6 18.8 30.8 18.8 L 6.4 18.8 C 3.6 18.8 2.0 17.2 2.4 14.8 Z"
+            : "M 33.6 14.8 C 32.6 7.6 25.2 3.6 13.2 3.1 L 4.8 3.1 C 3.2 3.1 2.2 4.2 2.2 5.9 L 2.2 16.0 C 2.2 17.7 3.4 18.8 5.2 18.8 L 29.6 18.8 C 32.4 18.8 34.0 17.2 33.6 14.8 Z";
+          rimD = isLeft
+            ? "M 6.0 10.6 C 9.2 6.6 15.0 4.9 23.0 4.6 L 31.0 4.6"
+            : "M 5.0 4.6 L 13.0 4.6 C 21.0 4.9 26.8 6.6 30.0 10.6";
+          txtPaths = isLeft
+            ? `<path d="M 13.6 8.3 V 14.6 H 17.4 M 20.1 9.5 L 21.9 8.3 V 14.6 M 20.1 14.6 H 23.6" stroke="#f2f5fc" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>`
+            : `<path d="M 12.1 14.6 V 8.3 H 14.9 C 16.1 8.3 16.8 8.9 16.8 10.0 C 16.8 10.9 16.1 11.5 14.9 11.6 H 12.1 M 14.6 11.6 L 16.9 14.6 M 19.6 9.5 L 21.4 8.3 V 14.6 M 19.6 14.6 H 23.1" stroke="#f2f5fc" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>`;
+        } else if (style === "Switch") {
+          shellD = isLeft
+            ? "M 2.5 15.2 C 3.6 8.2 10.0 3.8 19.6 3.5 L 31.2 3.5 C 32.8 3.5 33.8 4.6 33.8 6.2 L 33.8 16.0 C 33.8 17.6 32.6 18.8 30.8 18.8 L 6.0 18.8 C 3.4 18.8 2.1 17.4 2.5 15.2 Z"
+            : "M 33.5 15.2 C 32.4 8.2 26.0 3.8 16.4 3.5 L 4.8 3.5 C 3.2 3.5 2.2 4.6 2.2 6.2 L 2.2 16.0 C 2.2 17.6 3.4 18.8 5.2 18.8 L 30.0 18.8 C 32.6 18.8 33.9 17.4 33.5 15.2 Z";
+          rimD = isLeft
+            ? "M 6.0 10.2 C 9.2 6.4 14.2 5.0 20.0 4.9 L 31.0 4.9"
+            : "M 5.0 4.9 L 16.0 4.9 C 21.8 5.0 26.8 6.4 30.0 10.2";
+          txtPaths = isLeft
+            ? `<path d="M 16.4 8.0 V 14.7 H 20.9" stroke="#f4f7fc" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`
+            : `<path d="M 15.3 14.7 V 8.0 H 18.4 C 19.7 8.0 20.5 8.8 20.5 10.0 C 20.5 11.0 19.7 11.7 18.4 11.8 H 15.3 M 18.1 11.8 L 20.6 14.7" stroke="#f4f7fc" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`;
+        } else {
+          // Xbox Series X|S contoured shoulder bumper
+          shellD = isLeft
+            ? "M 2.5 14.2 C 3.2 7.2 8.8 3.3 18.0 3.3 L 31.2 3.3 C 32.8 3.3 33.8 4.4 33.8 6.0 L 33.8 16.2 C 33.8 17.8 32.6 18.8 31.0 18.8 L 5.8 18.8 C 3.5 18.8 2.2 16.8 2.5 14.2 Z"
+            : "M 33.5 14.2 C 32.8 7.2 27.2 3.3 18.0 3.3 L 4.8 3.3 C 3.2 3.3 2.2 4.4 2.2 6.0 L 2.2 16.2 C 2.2 17.8 3.4 18.8 5.0 18.8 L 30.2 18.8 C 32.5 18.8 33.8 16.8 33.5 14.2 Z";
+          rimD = isLeft
+            ? "M 5.6 9.8 C 8.4 6.2 12.6 4.8 18.4 4.8 L 31.2 4.8"
+            : "M 4.8 4.8 L 17.6 4.8 C 23.4 4.8 27.6 6.2 30.4 9.8";
+          txtPaths = isLeft
+            ? `<path d="M 12.6 8.1 V 14.5 H 16.5 M 19.1 8.1 V 14.5 H 22.0 C 23.2 14.5 23.9 13.8 23.9 12.8 C 23.9 11.9 23.2 11.3 22.1 11.2 C 23.0 11.0 23.6 10.4 23.6 9.5 C 23.6 8.6 22.9 8.1 21.8 8.1 Z M 19.1 11.2 H 22.0" stroke="#f2f5fc" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`
+            : `<path d="M 11.8 14.5 V 8.1 H 14.6 C 15.8 8.1 16.5 8.8 16.5 9.9 C 16.5 10.8 15.8 11.4 14.6 11.5 H 11.8 M 14.3 11.5 L 16.6 14.5 M 19.0 8.1 V 14.5 H 21.9 C 23.1 14.5 23.8 13.8 23.8 12.8 C 23.8 11.9 23.1 11.3 22.0 11.2 C 22.9 11.0 23.5 10.4 23.5 9.5 C 23.5 8.6 22.8 8.1 21.7 8.1 Z M 19.0 11.2 H 21.9" stroke="#f2f5fc" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+        }
+
+        return `<svg width="${w}" height="${h}" viewBox="0 0 36 22" fill="none" class="ov-cap-svg shrink-0">
+          <defs>
+            <linearGradient id="${uid}_bm" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#32394a"/>
+              <stop offset="48%" stop-color="#1a1f2a"/>
+              <stop offset="100%" stop-color="#0d1017"/>
+            </linearGradient>
+          </defs>
+          <path d="${shellD}" fill="url(#${uid}_bm)" stroke="rgba(226,236,252,0.34)" stroke-width="1.25" stroke-linejoin="round"/>
+          <path d="${rimD}" stroke="rgba(255,255,255,0.24)" stroke-width="0.9" stroke-linecap="round"/>
+          ${txtPaths}
+        </svg>`;
+      }
+
+      // Authentic Sculpted Physical Face Buttons (Xbox A/B/X/Y, DualSense Cross/Circle/Square/Triangle, Switch B/A/Y/X)
       if (style === "PS") {
         let shape = "";
-        if (btn === "a") shape = `<path d="M 6.2 6.2 L 11.8 11.8 M 11.8 6.2 L 6.2 11.8" stroke="${stroke}" stroke-width="1.65" stroke-linecap="round"/>`;
-        else if (btn === "b") shape = `<circle cx="9" cy="9" r="3.2" stroke="${stroke}" stroke-width="1.6"/>`;
-        else if (btn === "x") shape = `<rect x="5.9" y="5.9" width="6.2" height="6.2" rx="0.8" stroke="${stroke}" stroke-width="1.55"/>`;
-        else shape = `<path d="M 9 5.5 L 12.4 11.6 H 5.6 Z" stroke="${stroke}" stroke-width="1.55" stroke-linejoin="round"/>`;
-        return `<svg width="${size}" height="${size}" viewBox="0 0 18 18" fill="none" class="shrink-0">
-          <circle cx="9" cy="9" r="8.2" fill="${bg}" stroke="${border}" stroke-width="1"/>
+        if (btn === "a") shape = `<path d="M 8.2 8.2 L 15.8 15.8 M 15.8 8.2 L 8.2 15.8" stroke="#78B7FF" stroke-width="2.2" stroke-linecap="round"/>`;
+        else if (btn === "b") shape = `<circle cx="12" cy="12" r="4.35" stroke="#F97078" stroke-width="2.1"/>`;
+        else if (btn === "x") shape = `<rect x="8.1" y="8.1" width="7.8" height="7.8" rx="0.9" stroke="#E67AF7" stroke-width="2.05"/>`;
+        else shape = `<path d="M 12 7.3 L 16.5 15.3 H 7.5 Z" stroke="#3DD9A6" stroke-width="2.05" stroke-linejoin="round"/>`;
+        return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" class="ov-cap-svg shrink-0">
+          <defs>
+            <radialGradient id="${uid}_ps" cx="38%" cy="24%" r="72%">
+              <stop offset="0%" stop-color="#333a4b"/>
+              <stop offset="56%" stop-color="#171b25"/>
+              <stop offset="100%" stop-color="#0a0c12"/>
+            </radialGradient>
+          </defs>
+          <circle cx="12" cy="12" r="11.2" fill="#06070a" stroke="${bezelRing}" stroke-width="0.95"/>
+          <circle cx="12" cy="12" r="9.85" fill="url(#${uid}_ps)"/>
+          <path d="M 6.0 7.7 A 7.6 7.6 0 0 1 18.0 7.7" stroke="rgba(255,255,255,0.26)" stroke-width="0.95" stroke-linecap="round"/>
           ${shape}
         </svg>`;
       }
 
-      const map = style === "Switch"
-        ? { a: "B", b: "A", x: "Y", y: "X" }
-        : { a: "A", b: "B", x: "X", y: "Y" };
-      const ch = map[btn] || "A";
-      return `<svg width="${size}" height="${size}" viewBox="0 0 18 18" fill="none" class="shrink-0">
-        <circle cx="9" cy="9" r="8.2" fill="${bg}" stroke="${border}" stroke-width="1"/>
-        <text x="9" y="9.5" text-anchor="middle" dominant-baseline="central" fill="${stroke}" font-size="9.5" font-weight="700" style="font-family:ui-rounded,'SF Pro Rounded',-apple-system,sans-serif">${ch}</text>
+      const drawVectorLetter = (ch, col) => {
+        if (ch === "A") return `<path d="M 8.3 16.5 L 12 7.4 L 15.7 16.5 M 9.5 13.8 H 14.5" stroke="${col}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`;
+        if (ch === "B") return `<path d="M 9.1 7.6 V 16.4 H 13.0 C 14.6 16.4 15.5 15.4 15.5 14.0 C 15.5 12.7 14.6 11.9 13.1 11.8 C 14.4 11.6 15.1 10.8 15.1 9.6 C 15.1 8.4 14.2 7.6 12.7 7.6 Z M 9.1 11.8 H 13.0" stroke="${col}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>`;
+        if (ch === "X") return `<path d="M 8.5 7.7 L 15.5 16.3 M 15.5 7.7 L 8.5 16.3" stroke="${col}" stroke-width="2.25" stroke-linecap="round"/>`;
+        return `<path d="M 8.3 7.7 L 12 12.3 L 15.7 7.7 M 12 12.3 V 16.5" stroke="${col}" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/>`;
+      };
+
+      if (style === "Switch") {
+        const swMap = { a: "B", b: "A", x: "Y", y: "X" };
+        const ch = swMap[btn] || "B";
+        return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" class="ov-cap-svg shrink-0">
+          <defs>
+            <radialGradient id="${uid}_sw" cx="40%" cy="26%" r="72%">
+              <stop offset="0%" stop-color="#353c4c"/>
+              <stop offset="58%" stop-color="#1b1f2a"/>
+              <stop offset="100%" stop-color="#0f1219"/>
+            </radialGradient>
+          </defs>
+          <circle cx="12" cy="12" r="11.2" fill="#07090e" stroke="${bezelRing}" stroke-width="0.95"/>
+          <circle cx="12" cy="12" r="9.85" fill="url(#${uid}_sw)"/>
+          <path d="M 6.2 7.8 A 7.5 7.5 0 0 1 17.8 7.8" stroke="rgba(255,255,255,0.22)" stroke-width="0.9" stroke-linecap="round"/>
+          ${drawVectorLetter(ch, "#f4f7fc")}
+        </svg>`;
+      }
+
+      // Xbox Series X|S Sculpted Glossy Obsidian Resin Dome + Authentic Color-Coded Double-Shot Vector Letter
+      const xbSpec = {
+        a: { ch: "A", col: "#42E374", rim: "rgba(66,227,116,0.22)" },
+        b: { ch: "B", col: "#F86066", rim: "rgba(248,96,102,0.22)" },
+        x: { ch: "X", col: "#3BB4FF", rim: "rgba(59,180,255,0.22)" },
+        y: { ch: "Y", col: "#FACC15", rim: "rgba(250,204,21,0.22)" }
+      }[btn] || { ch: "A", col: "#42E374", rim: "rgba(66,227,116,0.22)" };
+
+      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" class="ov-cap-svg shrink-0">
+        <defs>
+          <radialGradient id="${uid}_xb" cx="36%" cy="22%" r="74%">
+            <stop offset="0%" stop-color="#3a4254"/>
+            <stop offset="48%" stop-color="#181c26"/>
+            <stop offset="100%" stop-color="#090b10"/>
+          </radialGradient>
+        </defs>
+        <circle cx="12" cy="12" r="11.2" fill="#06070a" stroke="${bezelRing}" stroke-width="0.95"/>
+        <circle cx="12" cy="12" r="9.85" fill="url(#${uid}_xb)" stroke="${xbSpec.rim}" stroke-width="0.65"/>
+        <path d="M 5.8 7.6 A 7.7 7.7 0 0 1 18.2 7.6" stroke="rgba(255,255,255,0.34)" stroke-width="1.05" stroke-linecap="round"/>
+        ${drawVectorLetter(xbSpec.ch, xbSpec.col)}
       </svg>`;
     }
 
     function renderOvNavMiniThumb(idx) {
       if (idx === 0) {
-        // 01 Horizon: Compact PS5 top game dock + open hero canvas + floating dial bottom-right
+        // 01 Cinema Shelf: Logo left + hardware buttons right + 6-tile shelf bottom
         return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="46" height="30" viewBox="0 0 46 30" fill="none">
           <rect x="4" y="3" width="38" height="24" rx="5" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.2"/>
-          <rect x="7" y="6" width="8.5" height="5" rx="1.3" stroke="currentColor" stroke-opacity="0.78" stroke-width="1.2"/>
-          <rect x="17" y="6.8" width="5.5" height="3.4" rx="1" stroke="currentColor" stroke-opacity="0.30" stroke-width="1"/>
-          <rect x="24" y="6.8" width="5.5" height="3.4" rx="1" stroke="currentColor" stroke-opacity="0.30" stroke-width="1"/>
-          <line x1="7.5" y1="19" x2="20" y2="19" stroke="currentColor" stroke-opacity="0.65" stroke-width="1.8" stroke-linecap="round"/>
-          <rect x="7.5" y="21.5" width="9" height="2.6" rx="1.3" fill="currentColor" fill-opacity="0.55"/>
-          <circle cx="35.5" cy="21" r="3" stroke="#34d399" stroke-width="1.3" stroke-dasharray="12 6" stroke-linecap="round" transform="rotate(135 35.5 21)"/>
-        </svg></div>`;
-      }
-      if (idx === 1) {
-        // 02 Cinema Shelf: Full-bleed hero top + 6-tile poster shelf bottom
-        return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="46" height="30" viewBox="0 0 46 30" fill="none">
-          <rect x="4" y="3" width="38" height="24" rx="5" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.2"/>
-          <line x1="8" y1="13" x2="21" y2="13" stroke="currentColor" stroke-opacity="0.65" stroke-width="1.8" stroke-linecap="round"/>
-          <rect x="29" y="11.5" width="9" height="2.8" rx="1.4" fill="currentColor" fill-opacity="0.55"/>
-          <rect x="7.5" y="18.2" width="7.5" height="5.5" rx="1.3" stroke="currentColor" stroke-opacity="0.78" stroke-width="1.2"/>
+          <line x1="8" y1="13" x2="21" y2="13" stroke="currentColor" stroke-opacity="0.68" stroke-width="1.8" stroke-linecap="round"/>
+          <rect x="28" y="11.5" width="10" height="2.8" rx="1.4" fill="currentColor" fill-opacity="0.58"/>
+          <rect x="7.5" y="18.2" width="7.5" height="5.5" rx="1.3" stroke="currentColor" stroke-opacity="0.82" stroke-width="1.2"/>
           <rect x="16.5" y="19" width="6.5" height="4.4" rx="1.1" stroke="currentColor" stroke-opacity="0.32" stroke-width="1"/>
           <rect x="24.5" y="19" width="6.5" height="4.4" rx="1.1" stroke="currentColor" stroke-opacity="0.32" stroke-width="1"/>
           <rect x="32.5" y="19" width="6" height="4.4" rx="1.1" stroke="currentColor" stroke-opacity="0.26" stroke-width="1"/>
         </svg></div>`;
       }
-      // 03 Split Theater: Left vertical game rail + right full-bleed theater
+      if (idx === 1) {
+        // 02 Dial + Shelf: Logo left + floating Tick Dial + Play pill right + 6-tile shelf bottom
+        return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="46" height="30" viewBox="0 0 46 30" fill="none">
+          <rect x="4" y="3" width="38" height="24" rx="5" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.2"/>
+          <line x1="8" y1="13" x2="19" y2="13" stroke="currentColor" stroke-opacity="0.68" stroke-width="1.8" stroke-linecap="round"/>
+          <circle cx="35.5" cy="11.5" r="2.7" stroke="#34d399" stroke-width="1.25" stroke-dasharray="11 5" stroke-linecap="round" transform="rotate(135 35.5 11.5)"/>
+          <rect x="22" y="11.8" width="8.5" height="2.6" rx="1.3" fill="currentColor" fill-opacity="0.55"/>
+          <rect x="7.5" y="18.2" width="7.5" height="5.5" rx="1.3" stroke="currentColor" stroke-opacity="0.82" stroke-width="1.2"/>
+          <rect x="16.5" y="19" width="6.5" height="4.4" rx="1.1" stroke="currentColor" stroke-opacity="0.32" stroke-width="1"/>
+          <rect x="24.5" y="19" width="6.5" height="4.4" rx="1.1" stroke="currentColor" stroke-opacity="0.32" stroke-width="1"/>
+          <rect x="32.5" y="19" width="6" height="4.4" rx="1.1" stroke="currentColor" stroke-opacity="0.26" stroke-width="1"/>
+        </svg></div>`;
+      }
+      // 03 Pure Shelf: Editorial lower-left logo + actions with open right key art + 6-tile shelf bottom
       return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="46" height="30" viewBox="0 0 46 30" fill="none">
         <rect x="4" y="3" width="38" height="24" rx="5" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.2"/>
-        <line x1="16.5" y1="3.5" x2="16.5" y2="26.5" stroke="currentColor" stroke-opacity="0.22" stroke-width="1"/>
-        <rect x="6.8" y="8.5" width="7.5" height="2.4" rx="1.2" fill="currentColor" fill-opacity="0.65"/>
-        <line x1="7.2" y1="14" x2="13.5" y2="14" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.3" stroke-linecap="round"/>
-        <line x1="7.2" y1="18" x2="13" y2="18" stroke="currentColor" stroke-opacity="0.24" stroke-width="1.3" stroke-linecap="round"/>
-        <line x1="20" y1="19" x2="31" y2="19" stroke="currentColor" stroke-opacity="0.65" stroke-width="1.8" stroke-linecap="round"/>
-        <rect x="20" y="21.5" width="8.5" height="2.6" rx="1.3" fill="currentColor" fill-opacity="0.52"/>
-        <circle cx="36" cy="21" r="2.7" stroke="#34d399" stroke-width="1.3" stroke-dasharray="10 6" stroke-linecap="round" transform="rotate(135 36 21)"/>
+        <line x1="8" y1="10.2" x2="20" y2="10.2" stroke="currentColor" stroke-opacity="0.68" stroke-width="1.8" stroke-linecap="round"/>
+        <rect x="8" y="13.2" width="10" height="2.6" rx="1.3" fill="currentColor" fill-opacity="0.58"/>
+        <rect x="7.5" y="18.2" width="7.5" height="5.5" rx="1.3" stroke="currentColor" stroke-opacity="0.82" stroke-width="1.2"/>
+        <rect x="16.5" y="19" width="6.5" height="4.4" rx="1.1" stroke="currentColor" stroke-opacity="0.32" stroke-width="1"/>
+        <rect x="24.5" y="19" width="6.5" height="4.4" rx="1.1" stroke="currentColor" stroke-opacity="0.32" stroke-width="1"/>
+        <rect x="32.5" y="19" width="6" height="4.4" rx="1.1" stroke="currentColor" stroke-opacity="0.26" stroke-width="1"/>
       </svg></div>`;
+    }
+
+    function renderOvConsoleDialSVG(g, compact = false) {
+      const f = OV_PLAY_FONTS[0];
+      const okCol = "#34d399";
+      const blueCol = "#4ea1ff";
+      const verdictCol = g.verdict === "Optimal" ? okCol : blueCol;
+      const fillFrac = Math.max(0.14, g.score / 100);
+      const cx = 46, cy = 44, rad = 35;
+      const circ = +(2 * Math.PI * rad).toFixed(2);
+      const arcLen = +(circ * 0.75).toFixed(2);
+      const arcOff = +(arcLen * (1 - fillFrac)).toFixed(2);
+      const ticks = [];
+      for (let i = 0; i <= 14; i++) {
+        const frac = i / 14;
+        const deg = 135 + frac * 270;
+        const radA = (deg * Math.PI) / 180;
+        const r1 = i % 7 === 0 ? 25.5 : 27.0, r2 = 29.8;
+        const lit = frac <= fillFrac + 0.001;
+        ticks.push(`<line x1="${(cx + r1 * Math.cos(radA)).toFixed(1)}" y1="${(cy + r1 * Math.sin(radA)).toFixed(1)}" x2="${(cx + r2 * Math.cos(radA)).toFixed(1)}" y2="${(cy + r2 * Math.sin(radA)).toFixed(1)}" stroke="${lit ? verdictCol : "rgba(255,255,255,0.16)"}" stroke-opacity="${lit ? 0.85 : 1}" stroke-width="${i % 7 === 0 ? "1.4" : "1.1"}" stroke-linecap="round"/>`);
+      }
+      const w = compact ? 84 : 96;
+      const h = compact ? 72 : 82;
+      return `
+        <div class="flex flex-col items-center gap-0.5 shrink-0">
+          <div class="relative flex items-center justify-center" style="width:${w}px;height:${h}px">
+            <svg width="${w}" height="${h + 2}" viewBox="0 0 92 80" fill="none">
+              <circle cx="${cx}" cy="${cy}" r="${rad}" stroke="rgba(255,255,255,0.16)" stroke-width="4.2" stroke-linecap="round" stroke-dasharray="${arcLen} ${circ}" transform="rotate(135 ${cx} ${cy})"/>
+              <circle cx="${cx}" cy="${cy}" r="${rad}" stroke="${verdictCol}" stroke-width="4.2" stroke-linecap="round" stroke-dasharray="${arcLen} ${circ}" stroke-dashoffset="${arcOff}" transform="rotate(135 ${cx} ${cy})" style="transition:stroke-dashoffset 480ms cubic-bezier(.22,1,.36,1),stroke 320ms ease"/>
+              ${ticks.join("")}
+            </svg>
+            <div class="absolute inset-0 flex flex-col items-center justify-center pt-1.5">
+              <span class="${compact ? "text-[21px]" : "text-[24px]"} font-semibold leading-none tabular-nums" style="font-family:${f.num};color:#f5f7fb">${g.fpsNum}</span>
+              <span class="text-[7.5px] font-semibold uppercase tracking-[0.14em] mt-0.5" style="color:rgba(245,247,251,0.62)">FPS</span>
+            </div>
+          </div>
+          <span class="text-[9px] font-semibold uppercase tracking-[0.16em]" style="font-family:${f.kicker};color:${verdictCol}">${g.verdict}</span>
+        </div>`;
+    }
+
+    function positionOvConNavThumb() {
+      const wrap = document.getElementById("ovConNavTabs");
+      const thumb = document.getElementById("ovConNavThumb");
+      if (!wrap || !thumb) return;
+      const activeBtn = wrap.querySelector(`[data-con-tab="${ovNavTabIdx}"]`);
+      if (!activeBtn) return;
+      const wRect = wrap.getBoundingClientRect();
+      const bRect = activeBtn.getBoundingClientRect();
+      thumb.style.width = `${bRect.width.toFixed(1)}px`;
+      thumb.style.transform = `translateX(${(bRect.left - wRect.left).toFixed(1)}px)`;
+    }
+
+    function preloadOvNavArt() {
+      if (ovNavPreloaded) return;
+      ovNavPreloaded = true;
+      OV_NAV_GAMES.forEach((g) => {
+        ["library_hero.jpg", "logo.png", "header.jpg"].forEach((file) => {
+          const im = new Image();
+          im.src = steamArtSrc(g.id, file);
+        });
+      });
+    }
+
+    function syncOvConsoleInPlace(opts = {}) {
+      const shell = document.getElementById("ovNavShell");
+      if (!shell) { renderOvernightStudio(); return; }
+      const nGames = OV_NAV_GAMES.length;
+      const activeG = OV_NAV_GAMES[ovNavCardIdx % nGames] || OV_NAV_GAMES[0];
+      const prevG = OV_NAV_GAMES[(ovNavCardIdx + nGames - 1) % nGames];
+      const nextG = OV_NAV_GAMES[(ovNavCardIdx + 1) % nGames];
+      const verdictCol = activeG.verdict === "Optimal" ? "#34d399" : "#4ea1ff";
+      const homeBtnName = ovNavPrompt === "PS" ? "PS" : (ovNavPrompt === "Switch" ? "Home" : "Guide");
+
+      // 1. Desktop <-> Console Mode Spatial Transition
+      const deskLayer = document.getElementById("ovDeskLayer");
+      const conLayer = document.getElementById("ovConLayer");
+      if (deskLayer && conLayer) {
+        deskLayer.classList.toggle("is-on", !ovNavConsoleMode);
+        conLayer.classList.toggle("is-on", ovNavConsoleMode);
+      }
+      const deskBg = isDark ? "#06070a" : "#f4f5f7";
+      const deskInk = isDark ? "#f2f4f8" : "#12151c";
+      const deskBorder = isDark ? "rgba(255,255,255,0.10)" : "rgba(18,21,28,0.10)";
+      shell.style.background = ovNavConsoleMode ? "#050609" : deskBg;
+      shell.style.borderColor = ovNavConsoleMode ? "rgba(255,255,255,0.12)" : deskBorder;
+      shell.style.color = ovNavConsoleMode ? "#f5f7fb" : deskInk;
+
+      // Sync bottom mode & controller toggles
+      const mCon = document.getElementById("ovModeBtnCon");
+      const mDesk = document.getElementById("ovModeBtnDesk");
+      if (mCon && mDesk) {
+        mCon.classList.toggle("is-on", ovNavConsoleMode);
+        mCon.classList.toggle("muted", !ovNavConsoleMode);
+        mDesk.classList.toggle("is-on", !ovNavConsoleMode);
+        mDesk.classList.toggle("muted", ovNavConsoleMode);
+      }
+      ["Xbox", "PS", "Switch"].forEach((p) => {
+        const b = document.getElementById("ovPromptBtn_" + p);
+        if (b) { b.classList.toggle("is-on", ovNavPrompt === p); b.classList.toggle("muted", ovNavPrompt !== p); }
+      });
+
+      // 2. Dual-Buffer Key Art Crossfade + Subtle Directional Parallax
+      if (opts.gameChanged) {
+        const dir = opts.dir || 1;
+        const outBuf = document.getElementById("ovConHero" + ovNavHeroBuf);
+        const nextBufIdx = 1 - ovNavHeroBuf;
+        const inBuf = document.getElementById("ovConHero" + nextBufIdx);
+        if (inBuf && outBuf) {
+          inBuf.style.transition = "none";
+          inBuf.style.opacity = "0";
+          inBuf.style.transform = `scale(1.065) translateX(${dir * 18}px)`;
+          inBuf.src = steamArtSrc(activeG.id, "library_hero.jpg");
+          inBuf.onerror = function() { this.onerror = null; this.src = steamArtCdn(activeG.id, "library_hero.jpg"); };
+          void inBuf.offsetWidth;
+          requestAnimationFrame(() => {
+            inBuf.style.transition = "opacity 540ms cubic-bezier(.22,1,.36,1), transform 760ms cubic-bezier(.16,1,.3,1)";
+            inBuf.style.opacity = "1";
+            inBuf.style.transform = "scale(1) translateX(0)";
+            outBuf.style.transition = "opacity 520ms cubic-bezier(.22,1,.36,1), transform 680ms cubic-bezier(.22,1,.36,1)";
+            outBuf.style.opacity = "0";
+            outBuf.style.transform = `scale(1.02) translateX(${-dir * 14}px)`;
+          });
+          ovNavHeroBuf = nextBufIdx;
+        }
+
+        // Choreographed Title Logo + Verdict Glide
+        const metaWrap = document.getElementById("ovConMetaWrap");
+        const logoImg = document.getElementById("ovConLogo");
+        const verdictEl = document.getElementById("ovConVerdict");
+        const subEl = document.getElementById("ovConSub");
+        const playLbl = document.getElementById("ovConPlayLbl");
+        if (metaWrap) {
+          metaWrap.style.transition = "none";
+          metaWrap.style.opacity = "0";
+          metaWrap.style.transform = `translateX(${dir * 16}px) translateY(4px)`;
+        }
+        if (logoImg) {
+          logoImg.src = steamArtSrc(activeG.id, "logo.png");
+          logoImg.alt = activeG.title;
+          logoImg.onerror = function() { this.onerror = null; this.src = steamArtCdn(activeG.id, "logo.png"); };
+        }
+        if (verdictEl) {
+          verdictEl.textContent = `${activeG.verdict} · ${activeG.fps}`;
+          verdictEl.style.color = verdictCol;
+        }
+        if (subEl) subEl.textContent = activeG.sub;
+        if (playLbl) playLbl.textContent = activeG.installed ? "Play" : "Install";
+        if (metaWrap) {
+          void metaWrap.offsetWidth;
+          requestAnimationFrame(() => {
+            metaWrap.style.transition = "opacity 360ms cubic-bezier(.22,1,.36,1), transform 460ms cubic-bezier(.16,1,.3,1)";
+            metaWrap.style.opacity = "1";
+            metaWrap.style.transform = "translate(0, 0)";
+          });
+        }
+
+        // Update floating Tick Dial (Variation 02) & Playability Sheet contents in-place
+        const dialSlot = document.getElementById("ovConDialSlot");
+        if (dialSlot) dialSlot.innerHTML = renderOvConsoleDialSVG(activeG, true);
+
+        const sheetImg = document.getElementById("ovConSheetImg");
+        if (sheetImg) {
+          sheetImg.src = steamArtSrc(activeG.id, "header.jpg");
+          sheetImg.onerror = function() { this.onerror = null; this.src = steamArtCdn(activeG.id, "header.jpg"); };
+        }
+        const sheetDial = document.getElementById("ovConSheetDial");
+        if (sheetDial) sheetDial.innerHTML = renderOvConsoleDialSVG(activeG, false);
+        const sheetSub = document.getElementById("ovConSheetSub");
+        if (sheetSub) sheetSub.textContent = activeG.sub;
+        const sheetPlayLbl = document.getElementById("ovConSheetPlayLbl");
+        if (sheetPlayLbl) sheetPlayLbl.textContent = activeG.installed ? "Play" : "Install";
+
+        // Keep Desktop Entry preview synced too
+        const dPrev = document.getElementById("ovDeskPrevImg");
+        const dAct = document.getElementById("ovDeskActImg");
+        const dNext = document.getElementById("ovDeskNextImg");
+        const dTitle = document.getElementById("ovDeskTitle");
+        const dPlay = document.getElementById("ovDeskPlayLbl");
+        if (dPrev) dPrev.src = steamArtSrc(prevG.id, "header.jpg");
+        if (dAct) dAct.src = steamArtSrc(activeG.id, "header.jpg");
+        if (dNext) dNext.src = steamArtSrc(nextG.id, "header.jpg");
+        if (dTitle) dTitle.textContent = activeG.title;
+        if (dPlay) dPlay.textContent = activeG.installed ? "Play" : "Install";
+      }
+
+      // 3. Spring-Lifted 6-Tile Shelf Focus & Counter
+      document.querySelectorAll(".ov-shelf-slot").forEach((slot) => {
+        const idx = Number(slot.dataset.idx);
+        const focused = idx === ovNavCardIdx;
+        slot.classList.toggle("is-focused", focused);
+        const tile = slot.querySelector(".ov-shelf-tile");
+        if (tile) tile.classList.toggle("is-focused", focused);
+      });
+      const cntEl = document.getElementById("ovConCounter");
+      if (cntEl) cntEl.textContent = `${ovNavCardIdx + 1} / ${nGames}`;
+
+      // 4. Top Nav Spring Underline & Library / Performance / System Sub-Panes
+      document.querySelectorAll("[data-con-tab]").forEach((btn) => {
+        const tIdx = Number(btn.dataset.conTab);
+        const on = tIdx === ovNavTabIdx;
+        btn.style.color = on ? "#f5f7fb" : "rgba(245,247,251,0.58)";
+        btn.style.fontWeight = on ? "600" : "500";
+      });
+      [0, 1, 2].forEach((i) => {
+        const pane = document.getElementById("ovConSubPane_" + i);
+        if (pane) pane.classList.toggle("is-on", i === ovNavTabIdx);
+      });
+      requestAnimationFrame(positionOvConNavThumb);
+
+      // 5. Slide-In Quick Menu (Y) & Spring-Pop Playability Sheet (X)
+      const drawer = document.getElementById("ovConDrawerWrap");
+      if (drawer) drawer.classList.toggle("is-open", ovNavDrawerOpen);
+      const sheet = document.getElementById("ovConSheetWrap");
+      if (sheet) sheet.classList.toggle("is-open", ovNavSheetOpen);
+
+      // 6. Hardware Controller Prompt Swap (Xbox | PlayStation | Switch)
+      if (opts.promptChanged) {
+        document.querySelectorAll("[data-ov-cap]").forEach((el) => {
+          const btn = el.dataset.ovCap;
+          const inv = el.dataset.ovInv === "1";
+          const sz = Number(el.dataset.ovSz || 20);
+          const dark = el.dataset.ovDark === "desk" ? isDark : true;
+          el.innerHTML = renderOvGamepadCapSVG(btn, ovNavPrompt, inv, sz, dark);
+          const svg = el.firstElementChild;
+          if (svg) svg.classList.add("ov-cap-pop");
+        });
+        document.querySelectorAll("[data-ov-home-name]").forEach((el) => {
+          el.textContent = homeBtnName;
+        });
+        const ctrlName = document.getElementById("ovConDrawerCtrlName");
+        if (ctrlName) {
+          ctrlName.textContent = ovNavPrompt === "PS" ? "DualSense Wireless" : (ovNavPrompt === "Switch" ? "Switch Pro Controller" : "Xbox Wireless");
+        }
+      }
     }
 
     function ovVerdictGlyphSVG(key, col) {
@@ -11582,15 +12251,15 @@
 
         requestAnimationFrame(() => positionSegThumb("ovPerfSegWrap", "ovPerfSegThumb", ovPerfSubTab));
       } else {
+        preloadOvNavArt();
+        ovNavHeroBuf = 0;
         const f = OV_PLAY_FONTS[0];
         const deskBg = isDark ? "#06070a" : "#f4f5f7";
         const deskInk = isDark ? "#f2f4f8" : "#12151c";
         const deskBorder = isDark ? "rgba(255,255,255,0.10)" : "rgba(18,21,28,0.10)";
-        const deskLine = isDark ? "rgba(255,255,255,0.08)" : "rgba(18,21,28,0.08)";
         const deskPill = isDark ? "rgba(255,255,255,0.07)" : "rgba(18,21,28,0.06)";
         const cardBg = isDark ? "#12141a" : "#ffffff";
 
-        // Console Mode always uses rich OLED Cinema Theater contrast so official transparent Steam game logos pop like a 4K TV!
         const conBg = "#050609";
         const conInk = "#f5f7fb";
         const conMuted = "rgba(245,247,251,0.62)";
@@ -11606,9 +12275,10 @@
         const nextG = OV_NAV_GAMES[(ovNavCardIdx + 1) % nGames];
         const verdictCol = activeG.verdict === "Optimal" ? okCol : blueCol;
 
-        const capDesk = (b, inv = false, sz = 18) => renderOvGamepadCapSVG(b, ovNavPrompt, inv, sz, isDark);
-        const capCon = (b, inv = false, sz = 18) => renderOvGamepadCapSVG(b, ovNavPrompt, inv, sz, true);
+        const capSlot = (b, inv = false, sz = 20, surface = "con") =>
+          `<span class="inline-flex items-center justify-center shrink-0" data-ov-cap="${b}" data-ov-inv="${inv ? "1" : "0"}" data-ov-sz="${sz}" data-ov-dark="${surface}">${renderOvGamepadCapSVG(b, ovNavPrompt, inv, sz, surface === "desk" ? isDark : true)}</span>`;
         const homeBtnName = ovNavPrompt === "PS" ? "PS" : (ovNavPrompt === "Switch" ? "Home" : "Guide");
+        const ctrlName = ovNavPrompt === "PS" ? "DualSense Wireless" : (ovNavPrompt === "Switch" ? "Switch Pro Controller" : "Xbox Wireless");
         const consoleIconSVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="13" rx="3"/><path d="M8.5 20.5h7"/></svg>`;
         const padIconSVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="6"/><path d="M7 12h4M9 10v4M15.5 11h.01M17.5 13h.01"/></svg>`;
         const imgAttr = (g, kind) => {
@@ -11616,449 +12286,310 @@
           return `src="${steamArtSrc(g.id, fName)}" onerror="this.onerror=null;this.src='${steamArtCdn(g.id, fName)}'"`;
         };
 
-        // Compact floating SteaMetal Tick Dial for Console Mode (zero card box, matches locked instrument language)
-        const renderConsoleDial = (g) => {
-          const fillFrac = Math.max(0.14, g.score / 100);
-          const cx = 46, cy = 44, rad = 35;
-          const circ = +(2 * Math.PI * rad).toFixed(2);
-          const arcLen = +(circ * 0.75).toFixed(2);
-          const arcOff = +(arcLen * (1 - fillFrac)).toFixed(2);
-          const ticks = [];
-          for (let i = 0; i <= 14; i++) {
-            const frac = i / 14;
-            const deg = 135 + frac * 270;
-            const radA = (deg * Math.PI) / 180;
-            const r1 = i % 7 === 0 ? 25.5 : 27.0, r2 = 29.8;
-            const lit = frac <= fillFrac + 0.001;
-            ticks.push(`<line x1="${(cx + r1 * Math.cos(radA)).toFixed(1)}" y1="${(cy + r1 * Math.sin(radA)).toFixed(1)}" x2="${(cx + r2 * Math.cos(radA)).toFixed(1)}" y2="${(cy + r2 * Math.sin(radA)).toFixed(1)}" stroke="${lit ? verdictCol : "rgba(255,255,255,0.16)"}" stroke-opacity="${lit ? 0.85 : 1}" stroke-width="${i % 7 === 0 ? "1.4" : "1.1"}" stroke-linecap="round"/>`);
-          }
-          return `
-            <div class="flex flex-col items-center gap-1 shrink-0">
-              <div class="relative w-[96px] h-[82px] flex items-center justify-center">
-                <svg width="96" height="84" viewBox="0 0 92 80" fill="none">
-                  <circle cx="${cx}" cy="${cy}" r="${rad}" stroke="rgba(255,255,255,0.16)" stroke-width="4.2" stroke-linecap="round" stroke-dasharray="${arcLen} ${circ}" transform="rotate(135 ${cx} ${cy})"/>
-                  <circle cx="${cx}" cy="${cy}" r="${rad}" stroke="${verdictCol}" stroke-width="4.2" stroke-linecap="round" stroke-dasharray="${arcLen} ${circ}" stroke-dashoffset="${arcOff}" transform="rotate(135 ${cx} ${cy})"/>
-                  ${ticks.join("")}
-                </svg>
-                <div class="absolute inset-0 flex flex-col items-center justify-center pt-1.5">
-                  <span class="text-[24px] font-semibold leading-none tabular-nums" style="font-family:${f.num};color:${conInk}">${g.fpsNum}</span>
-                  <span class="text-[8px] font-semibold uppercase tracking-[0.14em] mt-0.5" style="color:${conMuted}">FPS</span>
-                </div>
-              </div>
-              <span class="text-[9.5px] font-semibold uppercase tracking-[0.16em]" style="font-family:${f.kicker};color:${verdictCol}">${g.verdict}</span>
-            </div>`;
-        };
-
-        let shellInnerHTML = "";
-        let shellBg = conBg;
-        let shellInk = conInk;
-        let shellBorder = conBorder;
-
-        if (!ovNavConsoleMode) {
-          shellBg = deskBg;
-          shellInk = deskInk;
-          shellBorder = deskBorder;
-          // DESKTOP ENTRY MODE: Standard SteaMetal macOS Window with Console ⇧⌘C trigger + Guide button prompt
-          shellInnerHTML = `
-            <div class="flex-1 flex flex-col relative z-10">
-              <div class="px-7 py-4 flex items-center justify-between gap-4 shrink-0">
-                <div class="flex items-center gap-3 w-[240px]">
-                  <div class="flex items-center gap-1.5 mr-1">
-                    <span class="w-2.5 h-2.5 rounded-full" style="background:${isDark ? "rgba(255,255,255,0.16)" : "rgba(18,21,28,0.16)"}"></span>
-                    <span class="w-2.5 h-2.5 rounded-full" style="background:${isDark ? "rgba(255,255,255,0.16)" : "rgba(18,21,28,0.16)"}"></span>
-                    <span class="w-2.5 h-2.5 rounded-full" style="background:${isDark ? "rgba(255,255,255,0.16)" : "rgba(18,21,28,0.16)"}"></span>
-                  </div>
-                  <div class="w-6 h-6 shrink-0">${renderGlyphSVG("ov_nav_desk")}</div>
-                  <span class="text-[14px] font-semibold tracking-[-0.02em]" style="font-family:${f.title}">SteaMetal</span>
-                </div>
-
-                <div class="flex items-center gap-7 text-[13px]">
-                  <span class="font-semibold pb-1" style="border-bottom:2px solid ${deskInk}">Library</span>
-                  <span class="muted">Performance</span>
-                  <span class="muted">System</span>
-                </div>
-
-                <div class="flex items-center justify-end gap-2 w-[240px]">
-                  <button type="button" onclick="toggleOvConsoleMode(true)" class="tactile h-8 px-3 rounded-full inline-flex items-center gap-1.5 text-[11.5px] font-semibold cursor-pointer" style="background:${deskPill};border:1px solid ${deskBorder};color:${deskInk}">
-                    ${consoleIconSVG}
-                    <span>Console</span>
-                    <span class="text-[10px] muted font-medium ml-0.5">⇧⌘C</span>
+        // Shared persistent 6-Game Official Steam Poster Shelf (Spring-Lifted Focus + Focus Indicator Bar)
+        const shelfHTML = `
+          <div class="grid grid-cols-6 gap-3.5 pt-1">
+            ${OV_NAV_GAMES.map((gm, idx) => {
+              const on = idx === ovNavCardIdx;
+              return `
+                <div class="ov-shelf-slot ${on ? "is-focused" : ""}" data-idx="${idx}">
+                  <button type="button" onclick="selectOvNavGame(${idx})" class="ov-shelf-tile w-full text-left block ${on ? "is-focused" : ""}">
+                    <img ${imgAttr(gm, "header")} alt="${gm.title}" class="w-full h-full object-cover"/>
                   </button>
-                  <div class="w-8 h-8 rounded-full flex items-center justify-center opacity-70" style="border:1px solid ${deskBorder}">${padIconSVG}</div>
-                </div>
+                  <div class="ov-shelf-pip"></div>
+                </div>`;
+            }).join("")}
+          </div>`;
+
+        // Shared Action Cluster (Hardware-Original Play / Check / Menu buttons)
+        const playBtnHTML = `
+          <button type="button" onclick="sendOvNavCmd('a')" class="tactile h-11 pl-4 pr-7 rounded-full inline-flex items-center gap-2.5 text-[14px] font-semibold cursor-pointer" style="background:#f5f7fb;color:#08090c">
+            ${capSlot("a", true, 22, "con")}
+            <span id="ovConPlayLbl">${activeG.installed ? "Play" : "Install"}</span>
+          </button>`;
+        const checkBtnHTML = `
+          <button type="button" onclick="sendOvNavCmd('x')" class="tactile h-11 pl-3.5 pr-5 rounded-full inline-flex items-center gap-2 text-[13px] font-medium cursor-pointer" style="background:${conGlass};border:1px solid rgba(255,255,255,0.18);color:${conInk};backdrop-filter:blur(16px)">
+            ${capSlot("x", false, 20, "con")}
+            <span>Check</span>
+          </button>`;
+        const menuBtnHTML = `
+          <button type="button" onclick="sendOvNavCmd('y')" class="tactile h-11 pl-3.5 pr-5 rounded-full inline-flex items-center gap-2 text-[13px] font-medium cursor-pointer" style="background:${conGlass};border:1px solid rgba(255,255,255,0.18);color:${conInk};backdrop-filter:blur(16px)">
+            ${capSlot("y", false, 20, "con")}
+            <span>Menu</span>
+          </button>`;
+
+        // Hero Overlay Composition per Cinema Shelf Variation (01 Cinema Shelf | 02 Dial + Shelf | 03 Pure Shelf)
+        let heroHeaderRowHTML = "";
+        if (vIdx === 0) {
+          heroHeaderRowHTML = `
+            <div class="flex items-end justify-between gap-6">
+              <div id="ovConMetaWrap" class="ov-con-meta-swap space-y-2.5">
+                <img id="ovConLogo" ${imgAttr(activeG, "logo")} alt="${activeG.title}" class="max-h-[78px] max-w-[310px] w-auto object-contain object-left" style="filter:drop-shadow(0 4px 16px rgba(0,0,0,0.65))"/>
+                <p class="text-[12.5px]" style="color:${conMuted}">
+                  <span id="ovConVerdict" class="uppercase tracking-[0.14em] font-semibold text-[11px] mr-2" style="font-family:${f.kicker};color:${verdictCol}">${activeG.verdict} · ${activeG.fps}</span>
+                  <span id="ovConSub">${activeG.sub}</span>
+                </p>
               </div>
-
-              <div class="flex-1 flex flex-col items-center justify-center px-8 pb-4 min-h-0">
-                <div class="w-full flex items-center justify-center gap-6">
-                  <div class="w-[180px] h-[184px] rounded-[20px] overflow-hidden opacity-45 scale-[0.94] shrink-0" style="border:1px solid ${deskBorder}">
-                    <img ${imgAttr(prevG, "header")} alt="" class="w-full h-full object-cover"/>
-                  </div>
-                  <div class="w-[448px] h-[252px] rounded-[24px] overflow-hidden shrink-0" style="border:1px solid ${deskBorder}">
-                    <img ${imgAttr(activeG, "header")} alt="" class="w-full h-full object-cover"/>
-                  </div>
-                  <div class="w-[180px] h-[184px] rounded-[20px] overflow-hidden opacity-45 scale-[0.94] shrink-0" style="border:1px solid ${deskBorder}">
-                    <img ${imgAttr(nextG, "header")} alt="" class="w-full h-full object-cover"/>
-                  </div>
-                </div>
-
-                <div class="mt-5 flex flex-col items-center gap-3">
-                  <p class="text-[19px] font-semibold tracking-[-0.025em]" style="font-family:${f.title}">${activeG.title}</p>
-                  <div class="flex items-center gap-2.5">
-                    <div class="w-8 h-8 rounded-full flex items-center justify-center opacity-70" style="background:${deskPill}">${renderTuneGlyphSVG(13, 1.8)}</div>
-                    <div class="cta-solid h-9 px-6 rounded-full flex items-center gap-2 text-[12.5px] font-semibold">
-                      <svg width="10" height="10" viewBox="0 0 16 16" fill="currentColor"><path d="M4.2 2.6L13.2 8L4.2 13.4Z"/></svg>
-                      <span>${activeG.installed ? "Play" : "Install"}</span>
-                    </div>
-                    <div class="w-8 h-8 rounded-full flex items-center justify-center opacity-70" style="background:${deskPill}">
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg>
-                    </div>
-                  </div>
-                </div>
+              <div class="flex items-center gap-2.5 pb-1 shrink-0">
+                ${playBtnHTML}
+                ${checkBtnHTML}
+                ${menuBtnHTML}
               </div>
-
-              <div class="px-8 pb-5 flex items-center justify-center shrink-0">
-                <button type="button" onclick="toggleOvConsoleMode(true)" class="tactile inline-flex items-center gap-2.5 px-4 h-[34px] rounded-full text-[11.5px] cursor-pointer" style="background:${cardBg};border:1px solid ${deskBorder}">
-                  ${capDesk("home", false, 18)}
-                  <span class="font-medium">Press ${homeBtnName} on controller or <span class="font-semibold">⇧⌘C</span> to enter Console Mode</span>
-                </button>
+            </div>`;
+        } else if (vIdx === 1) {
+          heroHeaderRowHTML = `
+            <div class="flex items-end justify-between gap-6">
+              <div id="ovConMetaWrap" class="ov-con-meta-swap space-y-2.5">
+                <img id="ovConLogo" ${imgAttr(activeG, "logo")} alt="${activeG.title}" class="max-h-[78px] max-w-[300px] w-auto object-contain object-left" style="filter:drop-shadow(0 4px 16px rgba(0,0,0,0.65))"/>
+                <p class="text-[12.5px]" style="color:${conMuted}">
+                  <span id="ovConVerdict" class="uppercase tracking-[0.14em] font-semibold text-[11px] mr-2" style="font-family:${f.kicker};color:${verdictCol}">${activeG.verdict} · ${activeG.fps}</span>
+                  <span id="ovConSub">${activeG.sub}</span>
+                </p>
+              </div>
+              <div class="flex items-end gap-5 pb-0.5 shrink-0">
+                <div class="flex items-center gap-2.5 pb-1">
+                  ${playBtnHTML}
+                  ${checkBtnHTML}
+                  ${menuBtnHTML}
+                </div>
+                <div id="ovConDialSlot">${renderOvConsoleDialSVG(activeG, true)}</div>
               </div>
             </div>`;
         } else {
-          // FULL-SCREEN LIVING-ROOM CONSOLE MODE (Official HD Key Art + Official Game Title Logos!)
-          const consoleQuickMenuHTML = ovNavDrawerOpen ? `
-            <div class="absolute inset-0 z-30 flex justify-end" style="background:rgba(0,0,0,0.58)">
-              <div class="w-[336px] h-full px-7 py-6 flex flex-col justify-between" style="background:#101218;border-left:1px solid ${conBorder};color:${conInk}">
-                <div class="space-y-6">
-                  <div class="flex items-center justify-between pb-4" style="border-bottom:1px solid ${conLine}">
-                    <div>
-                      <p class="text-[16px] font-semibold" style="font-family:${f.title}">Console Menu</p>
-                      <p class="text-[11.5px]" style="color:${conMuted}">Apple M4 · 12:30</p>
-                    </div>
-                    <span class="text-[11px] font-semibold uppercase tracking-[0.14em]" style="font-family:${f.kicker};color:${okCol}">74 FPS</span>
-                  </div>
-
-                  <div class="space-y-1 text-[13.5px]">
-                    <div class="py-3.5 flex items-center justify-between" style="border-bottom:1px solid ${conLine}">
-                      <div>
-                        <p class="font-semibold">Xbox Wireless</p>
-                        <p class="text-[11.5px]" style="color:${conMuted}">Bluetooth · 84% battery</p>
-                      </div>
-                      <span class="inline-flex items-center gap-1.5 text-[11.5px]" style="color:${conMuted}">${capCon("a", false, 16)} Tune</span>
-                    </div>
-                    <div class="py-3.5 flex items-center justify-between" style="border-bottom:1px solid ${conLine}">
-                      <span class="font-medium">Performance Overlay</span>
-                      <span class="text-[12px] font-semibold" style="color:${okCol}">On</span>
-                    </div>
-                    <button type="button" onclick="toggleOvConsoleMode(false)" class="w-full py-3.5 flex items-center justify-between text-left cursor-pointer">
-                      <span class="font-semibold">Exit to Desktop</span>
-                      <span class="inline-flex items-center gap-1.5 text-[11.5px]" style="color:${conMuted}">${capCon("home", false, 16)} ⇧⌘C</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div class="flex items-center justify-between text-[12px] pt-3" style="color:${conMuted};border-top:1px solid ${conLine}">
-                  <span class="inline-flex items-center gap-1.5">${capCon("a", false, 17)} Select</span>
-                  <span class="inline-flex items-center gap-1.5">${capCon("b", false, 17)} Close</span>
+          heroHeaderRowHTML = `
+            <div class="flex items-end justify-between gap-6">
+              <div id="ovConMetaWrap" class="ov-con-meta-swap space-y-3.5 max-w-[490px]">
+                <img id="ovConLogo" ${imgAttr(activeG, "logo")} alt="${activeG.title}" class="max-h-[76px] max-w-[300px] w-auto object-contain object-left" style="filter:drop-shadow(0 4px 16px rgba(0,0,0,0.65))"/>
+                <p class="text-[12.5px]" style="color:${conMuted}">
+                  <span id="ovConVerdict" class="uppercase tracking-[0.14em] font-semibold text-[11px] mr-2" style="font-family:${f.kicker};color:${verdictCol}">${activeG.verdict} · ${activeG.fps}</span>
+                  <span id="ovConSub">${activeG.sub}</span>
+                </p>
+                <div class="flex items-center gap-2.5 pt-0.5">
+                  ${playBtnHTML}
+                  ${checkBtnHTML}
+                  ${menuBtnHTML}
                 </div>
               </div>
-            </div>` : "";
-
-          const consoleSheetHTML = ovNavSheetOpen ? `
-            <div class="absolute inset-0 z-30 flex items-center justify-center" style="background:rgba(0,0,0,0.62)">
-              <div class="w-[500px] rounded-[26px] p-6 flex items-center justify-between gap-6" style="background:#12141b;border:1px solid ${conBorder};color:${conInk}">
-                <div class="w-[216px] h-[164px] rounded-[16px] overflow-hidden shrink-0" style="border:1px solid ${conLine}">
-                  <img ${imgAttr(activeG, "header")} alt="" class="w-full h-full object-cover"/>
-                </div>
-                <div class="flex-1 flex flex-col items-center text-center gap-2">
-                  ${renderConsoleDial(activeG)}
-                  <p class="text-[12px]" style="color:${conMuted}">${activeG.sub}</p>
-                  <div class="pt-1 inline-flex items-center gap-4 text-[11.5px]" style="color:${conMuted}">
-                    <span class="inline-flex items-center gap-1.5">${capCon("a", false, 16)} ${activeG.installed ? "Play" : "Install"}</span>
-                    <span class="inline-flex items-center gap-1.5">${capCon("b", false, 16)} Close</span>
-                  </div>
-                </div>
-              </div>
-            </div>` : "";
-
-          const renderSecondaryConsoleTab = () => {
-            if (ovNavTabIdx === 1) {
-              return `
-                <div class="flex-1 flex flex-col items-center justify-center px-12 gap-5 text-center relative z-10">
-                  ${renderOvPerfDialSVG(OV_PERF_SCENARIOS.playing, okCol, "rgba(255,255,255,0.12)", 162, 136)}
-                  <div>
-                    <p class="text-[11.5px] font-semibold uppercase tracking-[0.16em]" style="font-family:${f.kicker};color:${okCol}">Pure Floating · Live</p>
-                    <p class="text-[14px] mt-1.5" style="color:${conMuted}">GPU 68% · CPU 24% · Memory 7.8 GB · Cool</p>
-                  </div>
-                </div>`;
-            }
-            return `
-              <div class="flex-1 flex flex-col items-center justify-center px-12 gap-3 text-center relative z-10">
-                <p class="text-[28px] font-semibold tracking-[-0.03em]" style="font-family:${f.title}">Apple M4 · 16 GB Unified</p>
-                <p class="text-[14px]" style="color:${conMuted}">SteaMetal v0.4.0 · Up to date · GPU Guard On</p>
-              </div>`;
-          };
-
-          if (vIdx === 0) {
-            // 01 · HORIZON (PS5 / Apple TV Living-Room OS: Compact Top Official Tile Strip + Full-Bleed Official Key Art + Official Logo + Floating Tick Dial)
-            shellInnerHTML = `
-              <!-- Edge-to-Edge Official HD Key Art -->
-              <div class="absolute inset-0 pointer-events-none overflow-hidden">
-                <img ${imgAttr(activeG, "hero")} alt="" class="w-full h-full object-cover object-center"/>
-                <div class="absolute inset-0" style="background:linear-gradient(180deg, rgba(5,6,9,0.72) 0%, rgba(5,6,9,0.10) 26%, rgba(5,6,9,0.16) 54%, rgba(5,6,9,0.88) 84%, rgba(5,6,9,0.98) 100%)"></div>
-                <div class="absolute inset-0" style="background:linear-gradient(90deg, rgba(5,6,9,0.76) 0%, rgba(5,6,9,0.24) 44%, rgba(5,6,9,0.06) 100%)"></div>
-              </div>
-
-              <!-- Top PS5-Grade Compact Official Tile Dock + Right Console HUD -->
-              <div class="px-8 pt-6 pb-2 flex items-center justify-between gap-6 relative z-20 shrink-0">
-                <div class="flex items-center gap-2.5">
-                  ${OV_NAV_GAMES.map((gm, idx) => {
-                    const on = idx === ovNavCardIdx && ovNavTabIdx === 0;
-                    return `
-                      <button type="button" onclick="ovNavTabIdx=0;ovNavCardIdx=${idx};renderOvernightStudio()" class="rounded-[12px] overflow-hidden cursor-pointer transition-all shrink-0" style="width:${on ? "118px" : "82px"};height:${on ? "66px" : "46px"};border:${on ? "2px solid #ffffff" : "1px solid rgba(255,255,255,0.16)"};opacity:${on ? "1" : "0.68"}">
-                        <img ${imgAttr(gm, "header")} alt="" class="w-full h-full object-cover"/>
-                      </button>`;
-                  }).join("")}
-                </div>
-
-                <div class="flex items-center gap-5 shrink-0">
-                  <div class="flex items-center gap-2.5 text-[12.5px]">
-                    ${capCon("lb", false, 17)}
-                    <span class="font-semibold">${navTabs[ovNavTabIdx]}</span>
-                    ${capCon("rb", false, 17)}
-                  </div>
-                  <div class="h-4 w-px" style="background:${conLine}"></div>
-                  <button type="button" onclick="sendOvNavCmd('y')" class="inline-flex items-center gap-1.5 text-[12.5px] cursor-pointer" style="color:${conMuted}">${padIconSVG} <span class="tabular-nums font-medium">84%</span></button>
-                  <span class="text-[13px] font-semibold tabular-nums" style="font-family:${f.num}">12:30</span>
-                </div>
-              </div>
-
-              ${ovNavTabIdx === 0 ? `
-                <!-- Massive Open Cinema Hero Stage -->
-                <div class="flex-1 flex items-end justify-between px-9 pb-8 relative z-10 min-h-0">
-                  <div class="space-y-4 max-w-[540px]">
-                    <img ${imgAttr(activeG, "logo")} alt="${activeG.title}" class="max-h-[82px] max-w-[320px] w-auto object-contain object-left" style="filter:drop-shadow(0 4px 18px rgba(0,0,0,0.65))"/>
-                    <p class="text-[13px] font-medium" style="color:${conMuted}">
-                      <span class="uppercase tracking-[0.14em] font-semibold text-[11px] mr-2" style="font-family:${f.kicker};color:${verdictCol}">${activeG.verdict} · ${activeG.fps}</span>
-                      ${activeG.sub}
-                    </p>
-                    <div class="flex items-center gap-3 pt-1">
-                      <button type="button" onclick="sendOvNavCmd('a')" class="tactile h-11 px-7 rounded-full inline-flex items-center gap-2.5 text-[14px] font-semibold cursor-pointer" style="background:#f5f7fb;color:#08090c">
-                        ${capCon("a", true, 18)}
-                        <span>${activeG.installed ? "Play" : "Install with Preset"}</span>
-                      </button>
-                      <button type="button" onclick="sendOvNavCmd('x')" class="tactile h-11 px-5 rounded-full inline-flex items-center gap-2 text-[13px] font-medium cursor-pointer" style="background:${conGlass};border:1px solid rgba(255,255,255,0.18);color:${conInk};backdrop-filter:blur(16px)">
-                        ${capCon("x", false, 18)}
-                        <span>Expected &amp; Benchmark</span>
-                      </button>
-                      <button type="button" onclick="sendOvNavCmd('y')" class="tactile h-11 px-4 rounded-full inline-flex items-center gap-2 text-[13px] font-medium cursor-pointer" style="background:${conGlass};border:1px solid rgba(255,255,255,0.18);color:${conInk};backdrop-filter:blur(16px)">
-                        ${capCon("y", false, 18)}
-                        <span>Menu</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <!-- Floating SteaMetal Tick Dial + Quiet Exit Console -->
-                  <div class="flex flex-col items-end gap-4">
-                    ${renderConsoleDial(activeG)}
-                    <button type="button" onclick="toggleOvConsoleMode(false)" class="inline-flex items-center gap-1.5 text-[12px] cursor-pointer" style="color:${conMuted}">
-                      ${capCon("home", false, 17)} <span>Exit Console</span>
-                    </button>
-                  </div>
-                </div>
-              ` : renderSecondaryConsoleTab()}
-              ${consoleQuickMenuHTML}
-              ${consoleSheetHTML}`;
-          } else if (vIdx === 1) {
-            // 02 · CINEMA SHELF (Apple TV+ Full-Bleed Key Art + Official Logo Above Infinite 6-Tile Official Artwork Shelf)
-            shellInnerHTML = `
-              <div class="absolute inset-0 pointer-events-none overflow-hidden">
-                <img ${imgAttr(activeG, "hero")} alt="" class="w-full h-full object-cover object-top"/>
-                <div class="absolute inset-0" style="background:linear-gradient(180deg, rgba(5,6,9,0.64) 0%, rgba(5,6,9,0.08) 28%, rgba(5,6,9,0.58) 60%, rgba(5,6,9,0.96) 80%, #050609 100%)"></div>
-              </div>
-
-              <!-- Top Minimal Cinema HUD -->
-              <div class="px-9 pt-6 pb-2 flex items-center justify-between gap-4 relative z-20 shrink-0">
-                <div class="flex items-center gap-2.5 w-[200px]">
-                  <div class="w-6 h-6 shrink-0">${renderGlyphSVG("ov_nav_s2")}</div>
-                  <span class="text-[14px] font-semibold tracking-[-0.02em]" style="font-family:${f.title}">SteaMetal</span>
-                </div>
-                <div class="flex items-center gap-3.5 text-[13.5px]">
-                  ${capCon("lb", false, 17)}
-                  <div class="flex items-center gap-7">
-                    ${navTabs.map((t, i) => `<button type="button" onclick="ovNavTabIdx=${i};renderOvernightStudio()" class="cursor-pointer pb-1 ${i === ovNavTabIdx ? "font-semibold" : ""}" style="color:${i === ovNavTabIdx ? conInk : conMuted};border-bottom:${i === ovNavTabIdx ? "2px solid #f5f7fb" : "2px solid transparent"}">${t}</button>`).join("")}
-                  </div>
-                  ${capCon("rb", false, 17)}
-                </div>
-                <div class="flex items-center justify-end gap-4 w-[200px] text-[12.5px]">
-                  <button type="button" onclick="sendOvNavCmd('y')" class="inline-flex items-center gap-1.5 cursor-pointer" style="color:${conMuted}">${padIconSVG} <span class="tabular-nums">84%</span></button>
-                  <span class="font-semibold tabular-nums" style="font-family:${f.num}">12:30</span>
-                </div>
-              </div>
-
-              ${ovNavTabIdx === 0 ? `
-                <div class="flex-1 flex flex-col justify-end px-9 pb-5 gap-5 relative z-10 min-h-0">
-                  <!-- Logo Left + Play/Check/Menu Actions Right -->
-                  <div class="flex items-end justify-between gap-6">
-                    <div class="space-y-2.5">
-                      <img ${imgAttr(activeG, "logo")} alt="${activeG.title}" class="max-h-[76px] max-w-[300px] w-auto object-contain object-left" style="filter:drop-shadow(0 4px 16px rgba(0,0,0,0.65))"/>
-                      <p class="text-[12.5px]" style="color:${conMuted}">
-                        <span class="uppercase tracking-[0.14em] font-semibold text-[11px] mr-2" style="font-family:${f.kicker};color:${verdictCol}">${activeG.verdict} · ${activeG.fps}</span>
-                        ${activeG.sub}
-                      </p>
-                    </div>
-                    <div class="flex items-center gap-2.5 pb-1 shrink-0">
-                      <button type="button" onclick="sendOvNavCmd('a')" class="tactile h-11 px-7 rounded-full inline-flex items-center gap-2.5 text-[14px] font-semibold cursor-pointer" style="background:#f5f7fb;color:#08090c">
-                        ${capCon("a", true, 18)}
-                        <span>${activeG.installed ? "Play" : "Install"}</span>
-                      </button>
-                      <button type="button" onclick="sendOvNavCmd('x')" class="tactile h-11 px-4 rounded-full inline-flex items-center gap-2 text-[13px] font-medium cursor-pointer" style="background:${conGlass};border:1px solid rgba(255,255,255,0.18);color:${conInk};backdrop-filter:blur(16px)">
-                        ${capCon("x", false, 18)}
-                        <span>Check</span>
-                      </button>
-                      <button type="button" onclick="sendOvNavCmd('y')" class="tactile h-11 px-4 rounded-full inline-flex items-center gap-2 text-[13px] font-medium cursor-pointer" style="background:${conGlass};border:1px solid rgba(255,255,255,0.18);color:${conInk};backdrop-filter:blur(16px)">
-                        ${capCon("y", false, 18)}
-                        <span>Menu</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <!-- Lush 6-Game Official Steam Capsule Shelf -->
-                  <div class="grid grid-cols-6 gap-3.5 pt-1">
-                    ${OV_NAV_GAMES.map((gm, idx) => {
-                      const on = idx === ovNavCardIdx;
-                      return `
-                        <button type="button" onclick="ovNavCardIdx=${idx};renderOvernightStudio()" class="rounded-[14px] overflow-hidden cursor-pointer transition-all text-left" style="height:88px;border:${on ? "2px solid #ffffff" : "1px solid rgba(255,255,255,0.14)"};opacity:${on ? "1" : "0.72"};transform:${on ? "translateY(-5px) scale(1.05)" : "scale(0.98)"}">
-                          <img ${imgAttr(gm, "header")} alt="${gm.title}" class="w-full h-full object-cover"/>
-                        </button>`;
-                    }).join("")}
-                  </div>
-
-                  <!-- Quiet Bottom Hints -->
-                  <div class="flex items-center justify-between text-[11.5px] pt-1" style="color:${conMuted}">
-                    <span>◀ ▶ Browse Library (${ovNavCardIdx + 1} / ${nGames})</span>
-                    <button type="button" onclick="toggleOvConsoleMode(false)" class="inline-flex items-center gap-1.5 cursor-pointer">${capCon("home", false, 16)} <span>Exit Console</span></button>
-                  </div>
-                </div>
-              ` : renderSecondaryConsoleTab()}
-              ${consoleQuickMenuHTML}
-              ${consoleSheetHTML}`;
-          } else {
-            // 03 · SPLIT THEATER (Left Frosted Obsidian Game Rail + Right Full-Bleed Official Key Art Theater)
-            shellInnerHTML = `
-              <!-- Full-Bleed Background Art Covering Theater -->
-              <div class="absolute inset-0 pointer-events-none overflow-hidden">
-                <img ${imgAttr(activeG, "hero")} alt="" class="w-full h-full object-cover object-center"/>
-                <div class="absolute inset-0" style="background:linear-gradient(90deg, #07090d 0%, rgba(7,9,13,0.92) 28%, rgba(7,9,13,0.22) 55%, rgba(7,9,13,0.12) 100%)"></div>
-                <div class="absolute inset-0" style="background:linear-gradient(180deg, rgba(5,6,9,0.52) 0%, rgba(5,6,9,0.06) 30%, rgba(5,6,9,0.22) 60%, rgba(5,6,9,0.92) 100%)"></div>
-              </div>
-
-              <div class="flex-1 flex min-h-0 relative z-10">
-                <!-- Left Sleek Vertical Game Rail -->
-                <div class="w-[296px] h-full px-5 py-6 flex flex-col justify-between shrink-0" style="background:rgba(7,9,13,0.72);backdrop-filter:blur(22px);border-right:1px solid ${conLine}">
-                  <div class="space-y-5 min-h-0 flex flex-col flex-1">
-                    <div class="flex items-center justify-between px-1 shrink-0">
-                      <div class="flex items-center gap-2">
-                        <div class="w-5 h-5 shrink-0">${renderGlyphSVG("ov_nav_s3")}</div>
-                        <span class="text-[13.5px] font-semibold tracking-[-0.02em]" style="font-family:${f.title}">SteaMetal</span>
-                      </div>
-                      <div class="inline-flex items-center gap-1.5 text-[11px]" style="color:${conMuted}">
-                        ${capCon("lb", false, 15)}
-                        <span class="font-semibold" style="color:${conInk}">${navTabs[ovNavTabIdx]}</span>
-                        ${capCon("rb", false, 15)}
-                      </div>
-                    </div>
-
-                    <div class="space-y-1.5 flex-1 overflow-hidden">
-                      ${OV_NAV_GAMES.map((gm, idx) => {
-                        const on = idx === ovNavCardIdx && ovNavTabIdx === 0;
-                        return `
-                          <button type="button" onclick="ovNavTabIdx=0;ovNavCardIdx=${idx};renderOvernightStudio()" class="w-full px-2.5 py-2 rounded-[14px] flex items-center gap-3 text-left cursor-pointer transition-all" style="background:${on ? "#f5f7fb" : "transparent"};color:${on ? "#08090c" : conInk}">
-                            <img ${imgAttr(gm, "header")} alt="" class="w-[54px] h-[31px] rounded-[7px] object-cover shrink-0" style="border:1px solid ${on ? "rgba(0,0,0,0.12)" : "rgba(255,255,255,0.12)"}"/>
-                            <div class="min-w-0 flex-1">
-                              <p class="text-[12.5px] font-semibold truncate leading-tight" style="font-family:${f.title}">${gm.title}</p>
-                              <p class="text-[10.5px] tabular-nums mt-0.5" style="color:${on ? "rgba(8,9,12,0.62)" : conMuted}">${gm.fps} · ${gm.installed ? "Ready" : "Cloud"}</p>
-                            </div>
-                          </button>`;
-                      }).join("")}
-                    </div>
-                  </div>
-
-                  <div class="pt-4 flex items-center justify-between px-1 text-[11.5px] shrink-0" style="border-top:1px solid ${conLine};color:${conMuted}">
-                    <span class="inline-flex items-center gap-1.5">${padIconSVG} <span class="tabular-nums">84%</span></span>
-                    <button type="button" onclick="toggleOvConsoleMode(false)" class="inline-flex items-center gap-1.5 cursor-pointer">${capCon("home", false, 16)} <span>Desktop</span></button>
-                  </div>
-                </div>
-
-                <!-- Right Edge-to-Edge Official Key Art Theater -->
-                <div class="flex-1 flex flex-col justify-between p-8 min-h-0">
-                  <div class="flex items-center justify-end gap-4 shrink-0">
-                    <button type="button" onclick="sendOvNavCmd('y')" class="tactile h-9 px-3.5 rounded-full inline-flex items-center gap-2 text-[12px] font-medium cursor-pointer" style="background:${conGlass};border:1px solid rgba(255,255,255,0.16);color:${conInk};backdrop-filter:blur(14px)">
-                      ${capCon("y", false, 16)}
-                      <span>Quick Menu</span>
-                    </button>
-                    <span class="text-[13.5px] font-semibold tabular-nums" style="font-family:${f.num}">12:30</span>
-                  </div>
-
-                  ${ovNavTabIdx === 0 ? `
-                    <div class="flex items-end justify-between gap-6">
-                      <div class="space-y-4 max-w-[460px]">
-                        <img ${imgAttr(activeG, "logo")} alt="${activeG.title}" class="max-h-[82px] max-w-[300px] w-auto object-contain object-left" style="filter:drop-shadow(0 4px 18px rgba(0,0,0,0.68))"/>
-                        <p class="text-[12.5px]" style="color:${conMuted}">
-                          <span class="uppercase tracking-[0.14em] font-semibold text-[11px] mr-2" style="font-family:${f.kicker};color:${verdictCol}">${activeG.verdict} · ${activeG.fps}</span>
-                          ${activeG.sub}
-                        </p>
-                        <div class="flex items-center gap-3 pt-1">
-                          <button type="button" onclick="sendOvNavCmd('a')" class="tactile h-11 px-7 rounded-full inline-flex items-center gap-2.5 text-[14px] font-semibold cursor-pointer" style="background:#f5f7fb;color:#08090c">
-                            ${capCon("a", true, 18)}
-                            <span>${activeG.installed ? "Play" : "Install with Preset"}</span>
-                          </button>
-                          <button type="button" onclick="sendOvNavCmd('x')" class="tactile h-11 px-5 rounded-full inline-flex items-center gap-2 text-[13px] font-medium cursor-pointer" style="background:${conGlass};border:1px solid rgba(255,255,255,0.18);color:${conInk};backdrop-filter:blur(16px)">
-                            ${capCon("x", false, 18)}
-                            <span>Playability</span>
-                          </button>
-                        </div>
-                      </div>
-
-                      ${renderConsoleDial(activeG)}
-                    </div>
-                  ` : renderSecondaryConsoleTab()}
-                </div>
-              </div>
-              ${consoleQuickMenuHTML}
-              ${consoleSheetHTML}`;
-          }
+              <div class="shrink-0"></div>
+            </div>`;
         }
 
+        // Persistent Dual-Layer Shell (Desktop Entry + Full-Screen Console Mode both mounted for seamless 480ms spatial morph!)
         stage.innerHTML = `
           <div class="space-y-4">
-            <div id="ovNavShell" class="w-full max-w-[1040px] h-[580px] mx-auto rounded-[28px] overflow-hidden flex flex-col relative" style="background:${shellBg};border:1px solid ${shellBorder};color:${shellInk};font-family:${f.ui}">
-              ${shellInnerHTML}
+            <div id="ovNavShell" class="ov-nav-shell w-full max-w-[1040px] h-[580px] mx-auto rounded-[28px] overflow-hidden relative" style="background:${ovNavConsoleMode ? conBg : deskBg};border:1px solid ${ovNavConsoleMode ? conBorder : deskBorder};color:${ovNavConsoleMode ? conInk : deskInk};font-family:${f.ui}">
+
+              <!-- LAYER 1: DESKTOP ENTRY MODE (macOS Window + Console ⇧⌘C + Guide Trigger) -->
+              <div id="ovDeskLayer" class="ov-mode-layer ov-mode-desktop ${!ovNavConsoleMode ? "is-on" : ""}" style="background:${deskBg};color:${deskInk}">
+                <div class="px-7 py-4 flex items-center justify-between gap-4 shrink-0">
+                  <div class="flex items-center gap-3 w-[240px]">
+                    <div class="flex items-center gap-1.5 mr-1">
+                      <span class="w-2.5 h-2.5 rounded-full" style="background:${isDark ? "rgba(255,255,255,0.16)" : "rgba(18,21,28,0.16)"}"></span>
+                      <span class="w-2.5 h-2.5 rounded-full" style="background:${isDark ? "rgba(255,255,255,0.16)" : "rgba(18,21,28,0.16)"}"></span>
+                      <span class="w-2.5 h-2.5 rounded-full" style="background:${isDark ? "rgba(255,255,255,0.16)" : "rgba(18,21,28,0.16)"}"></span>
+                    </div>
+                    <div class="w-6 h-6 shrink-0">${renderGlyphSVG("ov_nav_desk")}</div>
+                    <span class="text-[14px] font-semibold tracking-[-0.02em]" style="font-family:${f.title}">SteaMetal</span>
+                  </div>
+
+                  <div class="flex items-center gap-7 text-[13px]">
+                    <span class="font-semibold pb-1" style="border-bottom:2px solid ${deskInk}">Library</span>
+                    <span class="muted">Performance</span>
+                    <span class="muted">System</span>
+                  </div>
+
+                  <div class="flex items-center justify-end gap-2 w-[240px]">
+                    <button type="button" onclick="toggleOvConsoleMode(true)" class="tactile h-8 px-3 rounded-full inline-flex items-center gap-1.5 text-[11.5px] font-semibold cursor-pointer" style="background:${deskPill};border:1px solid ${deskBorder};color:${deskInk}">
+                      ${consoleIconSVG}
+                      <span>Console</span>
+                      <span class="text-[10px] muted font-medium ml-0.5">⇧⌘C</span>
+                    </button>
+                    <div class="w-8 h-8 rounded-full flex items-center justify-center opacity-70" style="border:1px solid ${deskBorder}">${padIconSVG}</div>
+                  </div>
+                </div>
+
+                <div class="flex-1 flex flex-col items-center justify-center px-8 pb-4 min-h-0">
+                  <div class="w-full flex items-center justify-center gap-6">
+                    <div class="w-[180px] h-[184px] rounded-[20px] overflow-hidden opacity-45 scale-[0.94] shrink-0" style="border:1px solid ${deskBorder}">
+                      <img id="ovDeskPrevImg" ${imgAttr(prevG, "header")} alt="" class="w-full h-full object-cover"/>
+                    </div>
+                    <div class="w-[448px] h-[252px] rounded-[24px] overflow-hidden shrink-0" style="border:1px solid ${deskBorder}">
+                      <img id="ovDeskActImg" ${imgAttr(activeG, "header")} alt="" class="w-full h-full object-cover"/>
+                    </div>
+                    <div class="w-[180px] h-[184px] rounded-[20px] overflow-hidden opacity-45 scale-[0.94] shrink-0" style="border:1px solid ${deskBorder}">
+                      <img id="ovDeskNextImg" ${imgAttr(nextG, "header")} alt="" class="w-full h-full object-cover"/>
+                    </div>
+                  </div>
+
+                  <div class="mt-5 flex flex-col items-center gap-3">
+                    <p id="ovDeskTitle" class="text-[19px] font-semibold tracking-[-0.025em]" style="font-family:${f.title}">${activeG.title}</p>
+                    <div class="flex items-center gap-2.5">
+                      <div class="w-8 h-8 rounded-full flex items-center justify-center opacity-70" style="background:${deskPill}">${renderTuneGlyphSVG(13, 1.8)}</div>
+                      <div class="cta-solid h-9 px-6 rounded-full flex items-center gap-2 text-[12.5px] font-semibold">
+                        <svg width="10" height="10" viewBox="0 0 16 16" fill="currentColor"><path d="M4.2 2.6L13.2 8L4.2 13.4Z"/></svg>
+                        <span id="ovDeskPlayLbl">${activeG.installed ? "Play" : "Install"}</span>
+                      </div>
+                      <div class="w-8 h-8 rounded-full flex items-center justify-center opacity-70" style="background:${deskPill}">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="px-8 pb-5 flex items-center justify-center shrink-0">
+                  <button type="button" onclick="toggleOvConsoleMode(true)" class="tactile inline-flex items-center gap-2.5 px-4 h-[36px] rounded-full text-[11.5px] cursor-pointer" style="background:${cardBg};border:1px solid ${deskBorder}">
+                    ${capSlot("home", false, 20, "desk")}
+                    <span class="font-medium">Press <span data-ov-home-name>${homeBtnName}</span> on controller or <span class="font-semibold">⇧⌘C</span> to enter Console Mode</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- LAYER 2: FULL-SCREEN LIVING-ROOM CONSOLE MODE (CINEMA SHELF) -->
+              <div id="ovConLayer" class="ov-mode-layer ov-mode-console ${ovNavConsoleMode ? "is-on" : ""}" style="background:${conBg};color:${conInk}">
+                <!-- Dual-Buffer Crossfade HD Key Art Backdrop -->
+                <div class="absolute inset-0 pointer-events-none overflow-hidden">
+                  <img id="ovConHero0" ${imgAttr(activeG, "hero")} alt="" class="ov-con-hero-img" style="opacity:1;transform:scale(1) translateX(0)"/>
+                  <img id="ovConHero1" ${imgAttr(activeG, "hero")} alt="" class="ov-con-hero-img" style="opacity:0;transform:scale(1.06)"/>
+                  <div class="absolute inset-0" style="background:linear-gradient(180deg, rgba(5,6,9,0.66) 0%, rgba(5,6,9,0.08) 28%, rgba(5,6,9,0.56) 58%, rgba(5,6,9,0.96) 79%, #050609 100%)"></div>
+                  ${vIdx === 2 ? `<div class="absolute inset-0" style="background:linear-gradient(90deg, rgba(5,6,9,0.74) 0%, rgba(5,6,9,0.22) 48%, rgba(5,6,9,0.02) 100%)"></div>` : ""}
+                </div>
+
+                <!-- Minimal Top Console HUD with Spring-Sliding Nav Underline -->
+                <div class="px-9 pt-6 pb-2 flex items-center justify-between gap-4 relative z-20 shrink-0">
+                  <div class="flex items-center gap-2.5 w-[200px]">
+                    <div class="w-6 h-6 shrink-0">${renderGlyphSVG("ov_nav_s2")}</div>
+                    <span class="text-[14px] font-semibold tracking-[-0.02em]" style="font-family:${f.title}">SteaMetal</span>
+                  </div>
+
+                  <div class="flex items-center gap-3.5 text-[13.5px]">
+                    <button type="button" onclick="sendOvNavCmd('lb')" class="cursor-pointer inline-flex items-center">${capSlot("lb", false, 20, "con")}</button>
+                    <div id="ovConNavTabs" class="relative flex items-center gap-7 pb-1.5">
+                      ${navTabs.map((t, i) => `<button type="button" data-con-tab="${i}" onclick="selectOvNavTab(${i})" class="cursor-pointer transition-colors duration-200" style="color:${i === ovNavTabIdx ? conInk : conMuted};font-weight:${i === ovNavTabIdx ? "600" : "500"}">${t}</button>`).join("")}
+                      <span id="ovConNavThumb" class="ov-con-nav-thumb"></span>
+                    </div>
+                    <button type="button" onclick="sendOvNavCmd('rb')" class="cursor-pointer inline-flex items-center">${capSlot("rb", false, 20, "con")}</button>
+                  </div>
+
+                  <div class="flex items-center justify-end gap-4 w-[200px] text-[12.5px]">
+                    <button type="button" onclick="sendOvNavCmd('y')" class="inline-flex items-center gap-1.5 cursor-pointer" style="color:${conMuted}">${padIconSVG} <span class="tabular-nums">84%</span></button>
+                    <span class="font-semibold tabular-nums" style="font-family:${f.num}">12:30</span>
+                  </div>
+                </div>
+
+                <!-- Subtle Interactive Action Toast -->
+                <div id="ovConToast" class="ov-con-toast px-4 h-8 rounded-full flex items-center text-[12px] font-medium" style="background:rgba(16,19,26,0.86);border:1px solid rgba(255,255,255,0.16);color:#f5f7fb;backdrop-filter:blur(16px)"></div>
+
+                <!-- Persistent Crossfading Console Sub-Panes (Library | Performance | System) -->
+                <div class="flex-1 relative min-h-0 z-10">
+                  <!-- Sub-Pane 0: Library (Cinema Shelf) -->
+                  <div id="ovConSubPane_0" class="ov-con-subpane ${ovNavTabIdx === 0 ? "is-on" : ""} justify-end px-9 pb-4 gap-4">
+                    ${heroHeaderRowHTML}
+                    ${shelfHTML}
+                    <div class="flex items-center justify-between text-[11.5px] pt-0.5" style="color:${conMuted}">
+                      <span class="inline-flex items-center gap-2">${capSlot("dpad_lr", false, 18, "con")} <span>Browse Library (<span id="ovConCounter" class="tabular-nums">${ovNavCardIdx + 1} / ${nGames}</span>)</span></span>
+                      <button type="button" onclick="toggleOvConsoleMode(false)" class="inline-flex items-center gap-2 cursor-pointer">${capSlot("home", false, 18, "con")} <span>Exit Console</span></button>
+                    </div>
+                  </div>
+
+                  <!-- Sub-Pane 1: Performance (Locked Pure Floating Summary) -->
+                  <div id="ovConSubPane_1" class="ov-con-subpane ${ovNavTabIdx === 1 ? "is-on" : ""} items-center justify-center px-12 gap-5 text-center">
+                    ${renderOvPerfDialSVG(OV_PERF_SCENARIOS.playing, okCol, "rgba(255,255,255,0.12)", 162, 136)}
+                    <div>
+                      <p class="text-[11.5px] font-semibold uppercase tracking-[0.16em]" style="font-family:${f.kicker};color:${okCol}">Pure Floating · Live</p>
+                      <p class="text-[14px] mt-1.5" style="color:${conMuted}">GPU 68% · CPU 24% · Memory 7.8 GB · Cool</p>
+                    </div>
+                  </div>
+
+                  <!-- Sub-Pane 2: System -->
+                  <div id="ovConSubPane_2" class="ov-con-subpane ${ovNavTabIdx === 2 ? "is-on" : ""} items-center justify-center px-12 gap-3 text-center">
+                    <p class="text-[28px] font-semibold tracking-[-0.03em]" style="font-family:${f.title}">Apple M4 · 16 GB Unified</p>
+                    <p class="text-[14px]" style="color:${conMuted}">SteaMetal v0.4.0 · Up to date · GPU Guard On</p>
+                  </div>
+                </div>
+
+                <!-- Persistent Right-Slide Console Quick Menu (Y) -->
+                <div id="ovConDrawerWrap" class="ov-con-drawer-wrap ${ovNavDrawerOpen ? "is-open" : ""}" onclick="if(event.target===this)sendOvNavCmd('b')">
+                  <div class="ov-con-drawer-panel w-[336px] h-full px-7 py-6 flex flex-col justify-between" style="background:#101218;border-left:1px solid ${conBorder};color:${conInk}">
+                    <div class="space-y-6">
+                      <div class="flex items-center justify-between pb-4" style="border-bottom:1px solid ${conLine}">
+                        <div>
+                          <p class="text-[16px] font-semibold" style="font-family:${f.title}">Console Menu</p>
+                          <p class="text-[11.5px]" style="color:${conMuted}">Apple M4 · 12:30</p>
+                        </div>
+                        <span class="text-[11px] font-semibold uppercase tracking-[0.14em]" style="font-family:${f.kicker};color:${okCol}">74 FPS</span>
+                      </div>
+
+                      <div class="space-y-1 text-[13.5px]">
+                        <button type="button" onclick="sendOvNavCmd('a')" class="w-full py-3.5 flex items-center justify-between text-left cursor-pointer" style="border-bottom:1px solid ${conLine}">
+                          <div>
+                            <p id="ovConDrawerCtrlName" class="font-semibold">${ctrlName}</p>
+                            <p class="text-[11.5px]" style="color:${conMuted}">Bluetooth · 84% battery</p>
+                          </div>
+                          <span class="inline-flex items-center gap-1.5 text-[11.5px]" style="color:${conMuted}">${capSlot("a", false, 18, "con")} Tune</span>
+                        </button>
+                        <div class="py-3.5 flex items-center justify-between" style="border-bottom:1px solid ${conLine}">
+                          <span class="font-medium">Performance Overlay</span>
+                          <span class="text-[12px] font-semibold" style="color:${okCol}">On</span>
+                        </div>
+                        <button type="button" onclick="toggleOvConsoleMode(false)" class="w-full py-3.5 flex items-center justify-between text-left cursor-pointer">
+                          <span class="font-semibold">Exit to Desktop</span>
+                          <span class="inline-flex items-center gap-1.5 text-[11.5px]" style="color:${conMuted}">${capSlot("home", false, 18, "con")} ⇧⌘C</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div class="flex items-center justify-between text-[12px] pt-3" style="color:${conMuted};border-top:1px solid ${conLine}">
+                      <span class="inline-flex items-center gap-1.5">${capSlot("a", false, 18, "con")} Select</span>
+                      <span class="inline-flex items-center gap-1.5">${capSlot("b", false, 18, "con")} Close</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Persistent Spring-Pop Playability Check Sheet (X) -->
+                <div id="ovConSheetWrap" class="ov-con-sheet-wrap ${ovNavSheetOpen ? "is-open" : ""}" onclick="if(event.target===this)sendOvNavCmd('b')">
+                  <div class="ov-con-sheet-card w-[504px] rounded-[26px] p-6 flex items-center justify-between gap-6" style="background:#12141b;border:1px solid ${conBorder};color:${conInk}">
+                    <div class="w-[216px] h-[164px] rounded-[16px] overflow-hidden shrink-0" style="border:1px solid ${conLine}">
+                      <img id="ovConSheetImg" ${imgAttr(activeG, "header")} alt="" class="w-full h-full object-cover"/>
+                    </div>
+                    <div class="flex-1 flex flex-col items-center text-center gap-2">
+                      <div id="ovConSheetDial">${renderOvConsoleDialSVG(activeG, false)}</div>
+                      <p id="ovConSheetSub" class="text-[12px]" style="color:${conMuted}">${activeG.sub}</p>
+                      <div class="pt-1 inline-flex items-center gap-4 text-[11.5px]" style="color:${conMuted}">
+                        <button type="button" onclick="sendOvNavCmd('a')" class="inline-flex items-center gap-1.5 cursor-pointer">${capSlot("a", false, 18, "con")} <span id="ovConSheetPlayLbl">${activeG.installed ? "Play" : "Install"}</span></button>
+                        <button type="button" onclick="sendOvNavCmd('b')" class="inline-flex items-center gap-1.5 cursor-pointer">${capSlot("b", false, 18, "con")} Close</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
 
-            <!-- Interactive Mode + Simulated Gamepad Strip -->
+            <!-- Interactive Mode + Hardware-Original Gamepad Strip -->
             <div class="flex flex-wrap items-center justify-center gap-2 text-[11.5px]">
               <span class="font-semibold tracking-tight mr-1">${spec.idx} · ${spec.name}</span>
               <div class="glass p-1 rounded-full flex items-center gap-0.5 font-medium">
-                <button onclick="toggleOvConsoleMode(true)" class="pill-toggle ${ovNavConsoleMode ? "is-on" : "muted"} px-2.5 py-1 rounded-full cursor-pointer">Console Mode</button>
-                <button onclick="toggleOvConsoleMode(false)" class="pill-toggle ${!ovNavConsoleMode ? "is-on" : "muted"} px-2.5 py-1 rounded-full cursor-pointer">Desktop Entry</button>
+                <button id="ovModeBtnCon" onclick="toggleOvConsoleMode(true)" class="pill-toggle ${ovNavConsoleMode ? "is-on" : "muted"} px-2.5 py-1 rounded-full cursor-pointer">Console Mode</button>
+                <button id="ovModeBtnDesk" onclick="toggleOvConsoleMode(false)" class="pill-toggle ${!ovNavConsoleMode ? "is-on" : "muted"} px-2.5 py-1 rounded-full cursor-pointer">Desktop Entry</button>
               </div>
               <div class="glass p-1 rounded-full flex items-center gap-0.5 font-medium">
-                ${["Xbox", "PS", "Switch"].map(p => `<button onclick="setOvNavPrompt('${p}')" class="pill-toggle ${ovNavPrompt === p ? "is-on" : "muted"} px-2.5 py-1 rounded-full cursor-pointer">${p === "PS" ? "PlayStation" : p}</button>`).join("")}
+                ${["Xbox", "PS", "Switch"].map(p => `<button id="ovPromptBtn_${p}" onclick="setOvNavPrompt('${p}')" class="pill-toggle ${ovNavPrompt === p ? "is-on" : "muted"} px-2.5 py-1 rounded-full cursor-pointer">${p === "PS" ? "PlayStation" : p}</button>`).join("")}
               </div>
               <div class="glass p-1 rounded-full flex items-center gap-1 font-medium">
-                <button onclick="sendOvNavCmd('home')" class="tactile cta-solid px-2.5 py-1 rounded-full cursor-pointer inline-flex items-center gap-1.5">${capDesk("home", true, 16)} <span class="text-[11px] font-semibold">${homeBtnName}</span></button>
-                <button onclick="sendOvNavCmd('lb')" class="tactile px-2 py-1 rounded-full cursor-pointer inline-flex items-center">${capDesk("lb", false, 16)}</button>
+                <button onclick="sendOvNavCmd('home')" class="tactile cta-solid pl-2 pr-2.5 py-1 rounded-full cursor-pointer inline-flex items-center gap-1.5">${capSlot("home", true, 18, "desk")} <span class="text-[11px] font-semibold" data-ov-home-name>${homeBtnName}</span></button>
+                <button onclick="sendOvNavCmd('lb')" class="tactile px-1.5 py-1 rounded-full cursor-pointer inline-flex items-center">${capSlot("lb", false, 18, "desk")}</button>
                 <button onclick="sendOvNavCmd('left')" class="tactile px-2.5 py-1 rounded-full bg-[var(--drawer-soft-bg)] cursor-pointer">◀</button>
                 <button onclick="sendOvNavCmd('right')" class="tactile px-2.5 py-1 rounded-full bg-[var(--drawer-soft-bg)] cursor-pointer">▶</button>
-                <button onclick="sendOvNavCmd('rb')" class="tactile px-2 py-1 rounded-full cursor-pointer inline-flex items-center">${capDesk("rb", false, 16)}</button>
-                <button onclick="sendOvNavCmd('a')" class="tactile px-2 py-1 rounded-full cursor-pointer inline-flex items-center">${capDesk("a", false, 16)}</button>
-                <button onclick="sendOvNavCmd('x')" class="tactile px-2 py-1 rounded-full cursor-pointer inline-flex items-center">${capDesk("x", false, 16)}</button>
-                <button onclick="sendOvNavCmd('y')" class="tactile px-2 py-1 rounded-full cursor-pointer inline-flex items-center">${capDesk("y", false, 16)}</button>
-                <button onclick="sendOvNavCmd('b')" class="tactile px-2 py-1 rounded-full cursor-pointer inline-flex items-center">${capDesk("b", false, 16)}</button>
+                <button onclick="sendOvNavCmd('rb')" class="tactile px-1.5 py-1 rounded-full cursor-pointer inline-flex items-center">${capSlot("rb", false, 18, "desk")}</button>
+                <button onclick="sendOvNavCmd('a')" class="tactile px-1.5 py-1 rounded-full cursor-pointer inline-flex items-center">${capSlot("a", false, 19, "desk")}</button>
+                <button onclick="sendOvNavCmd('x')" class="tactile px-1.5 py-1 rounded-full cursor-pointer inline-flex items-center">${capSlot("x", false, 19, "desk")}</button>
+                <button onclick="sendOvNavCmd('y')" class="tactile px-1.5 py-1 rounded-full cursor-pointer inline-flex items-center">${capSlot("y", false, 19, "desk")}</button>
+                <button onclick="sendOvNavCmd('b')" class="tactile px-1.5 py-1 rounded-full cursor-pointer inline-flex items-center">${capSlot("b", false, 19, "desk")}</button>
               </div>
               <button onclick="toggleTheme()" class="tactile glass px-3 py-1.5 rounded-full cursor-pointer">Dark / Light</button>
             </div>
           </div>`;
+
+        requestAnimationFrame(positionOvConNavThumb);
       }
 
       // Render bottom variant strip
@@ -12121,10 +12652,19 @@
     });
 
     window.addEventListener("keydown", (e) => {
-      if (activeStage === 6 && ovActiveTab === 4 && (e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "c") {
+      if (activeStage !== 6 || ovActiveTab !== 4) return;
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "c") {
         e.preventDefault();
         toggleOvConsoleMode();
+        return;
       }
+      if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+      if (e.key === "ArrowLeft") { e.preventDefault(); sendOvNavCmd("left"); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); sendOvNavCmd("right"); }
+      else if (e.key === "[" || e.key.toLowerCase() === "q") { sendOvNavCmd("lb"); }
+      else if (e.key === "]" || e.key.toLowerCase() === "e") { sendOvNavCmd("rb"); }
+      else if (e.key === "Enter") { e.preventDefault(); sendOvNavCmd("a"); }
+      else if (e.key === "Escape") { e.preventDefault(); sendOvNavCmd("b"); }
     });
 
     window.addEventListener("resize", () => {
@@ -12132,6 +12672,7 @@
       updateNavThumb();
       updateViewSwitchThumb();
       layoutCenterCarousels();
+      positionOvConNavThumb();
     });
   </script>
 </body>
