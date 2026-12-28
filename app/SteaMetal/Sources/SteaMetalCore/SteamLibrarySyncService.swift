@@ -26,17 +26,26 @@ public struct SteamLibrarySyncResult: Sendable, Equatable {
     public let updatedSession: SteamAuthSession?
     public let localAccountName: String?
     public let syncedFromCloud: Bool
+    public let localInstalledCount: Int
+    public let cloudOwnedCount: Int
+    public let cloudSyncNote: String?
 
     public init(
         games: [GameLibraryItem],
         updatedSession: SteamAuthSession? = nil,
         localAccountName: String? = nil,
-        syncedFromCloud: Bool = false
+        syncedFromCloud: Bool = false,
+        localInstalledCount: Int = 0,
+        cloudOwnedCount: Int = 0,
+        cloudSyncNote: String? = nil
     ) {
         self.games = games
         self.updatedSession = updatedSession
         self.localAccountName = localAccountName
         self.syncedFromCloud = syncedFromCloud
+        self.localInstalledCount = localInstalledCount
+        self.cloudOwnedCount = cloudOwnedCount
+        self.cloudSyncNote = cloudSyncNote
     }
 }
 
@@ -99,15 +108,23 @@ public struct LiveSteamLibrarySyncService: SteamLibrarySyncing {
         let paths = SteaMetalRuntimePaths.discover(homeDirectory: homeDirectory)
         let macSteamapps = homeDirectory.appendingPathComponent("Library/Application Support/Steam/steamapps")
 
-        // 1. Discover local Windows (m4run) and native macOS Steam libraries (including external drives)
+        // 1. Discover local Windows (m4run), native macOS Steam, and external /Volumes/*/SteamLibrary installs
         let windowsManifests = scanAllSteamapps(rootSteamapps: paths.sharedSteamapps)
-        let macManifests = scanAllSteamapps(rootSteamapps: macSteamapps)
+        var macManifests = scanAllSteamapps(rootSteamapps: macSteamapps)
+        let externalDirs = discoverExternalSteamapps(excluding: [paths.sharedSteamapps, macSteamapps])
+        for dir in externalDirs {
+            macManifests.append(contentsOf: SteamVDFParser.scanManifests(in: dir))
+        }
+
+        // 1b. Read local Steam userdata `localconfig.vdf` for accurate offline LastPlayed & Playtime
+        let localUsage = discoverLocalConfigUsage(paths: paths)
 
         // 2. Discover offline local Steam account if signed out
         let localUser = discoverLocalSteamUser(paths: paths)
         var effectiveSession = authSession
         var cloudGames: [SteamOwnedGameRecord] = []
         var syncedFromCloud = false
+        var cloudSyncNote: String? = nil
 
         // 3. Query IPlayerService/GetOwnedGames when a Steam session is present
         if var activeSession = authSession, !activeSession.steamID.isEmpty {
@@ -120,13 +137,18 @@ public struct LiveSteamLibrarySyncService: SteamLibrarySyncing {
                     effectiveSession = activeSession
                 }
             }
-            if !activeSession.accessToken.isEmpty,
-               let fetched = try? await fetchOwnedGames(
-                steamID: activeSession.steamID,
-                accessToken: activeSession.accessToken
-               ) {
-                cloudGames = fetched
-                syncedFromCloud = true
+            if !activeSession.accessToken.isEmpty {
+                do {
+                    cloudGames = try await fetchOwnedGames(
+                        steamID: activeSession.steamID,
+                        accessToken: activeSession.accessToken
+                    )
+                    syncedFromCloud = true
+                } catch {
+                    cloudSyncNote = "Cloud sync skipped (\(error.localizedDescription)); using local Steam manifests."
+                }
+            } else {
+                cloudSyncNote = "Steam access token missing; showing local Steam manifests."
             }
         }
 
@@ -134,15 +156,20 @@ public struct LiveSteamLibrarySyncService: SteamLibrarySyncing {
             windowsManifests: windowsManifests,
             macManifests: macManifests,
             cloudGames: cloudGames,
+            localUsage: localUsage,
             hardware: hardware,
             homeDirectory: homeDirectory
         )
 
+        let installedCount = merged.filter(\.installed).count
         return SteamLibrarySyncResult(
             games: merged,
             updatedSession: effectiveSession,
             localAccountName: effectiveSession?.accountName ?? localUser?.personaName ?? localUser?.accountName,
-            syncedFromCloud: syncedFromCloud
+            syncedFromCloud: syncedFromCloud,
+            localInstalledCount: installedCount,
+            cloudOwnedCount: cloudGames.count,
+            cloudSyncNote: cloudSyncNote
         )
     }
 
@@ -199,6 +226,7 @@ public struct LiveSteamLibrarySyncService: SteamLibrarySyncing {
         windowsManifests: [SteamAppManifest],
         macManifests: [SteamAppManifest],
         cloudGames: [SteamOwnedGameRecord],
+        localUsage: [String: SteamLocalAppUsage] = [:],
         hardware: MacHardwareSpec,
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         now: Date = Date()
@@ -247,8 +275,14 @@ public struct LiveSteamLibrarySyncService: SteamLibrarySyncing {
             }
             let installed = platform != .cloudOnly
 
-            let lastPlayed = max(win?.lastPlayedEpoch ?? 0, mac?.lastPlayedEpoch ?? 0, cloud?.lastPlayedEpoch ?? 0)
-            let playtimeMinutes = cloud?.playtimeMinutes ?? 0
+            let usage = localUsage[appID]
+            let lastPlayed = max(
+                win?.lastPlayedEpoch ?? 0,
+                mac?.lastPlayedEpoch ?? 0,
+                cloud?.lastPlayedEpoch ?? 0,
+                usage?.lastPlayedEpoch ?? 0
+            )
+            let playtimeMinutes = max(cloud?.playtimeMinutes ?? 0, usage?.playtimeMinutes ?? 0)
 
             let sizeLabel: String = {
                 if let bytes = manifest?.sizeOnDiskBytes, bytes > 0 {
@@ -363,6 +397,98 @@ public struct LiveSteamLibrarySyncService: SteamLibrarySyncing {
             }
         }
         return nil
+    }
+
+    private func discoverLocalConfigUsage(paths: SteaMetalRuntimePaths) -> [String: SteamLocalAppUsage] {
+        let fm = FileManager.default
+        let userdataRoots = [
+            homeDirectory.appendingPathComponent("Library/Application Support/Steam/userdata"),
+            paths.steamClientDir.appendingPathComponent("userdata")
+        ]
+        var merged: [String: SteamLocalAppUsage] = [:]
+        for root in userdataRoots {
+            guard let userDirs = try? fm.contentsOfDirectory(
+                at: root,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles]
+            ) else { continue }
+            for dir in userDirs {
+                let cfgURL = dir.appendingPathComponent("config/localconfig.vdf")
+                guard let raw = try? String(contentsOf: cfgURL, encoding: .utf8) else { continue }
+                for (appID, entry) in SteamVDFParser.parseLocalConfigApps(raw) {
+                    if let existing = merged[appID] {
+                        merged[appID] = SteamLocalAppUsage(
+                            appID: appID,
+                            lastPlayedEpoch: max(existing.lastPlayedEpoch, entry.lastPlayedEpoch),
+                            playtimeMinutes: max(existing.playtimeMinutes, entry.playtimeMinutes)
+                        )
+                    } else {
+                        merged[appID] = entry
+                    }
+                }
+            }
+        }
+        return merged
+    }
+
+    private func discoverExternalSteamapps(excluding existing: [URL]) -> [URL] {
+        let fm = FileManager.default
+        let volumesRoot = URL(fileURLWithPath: "/Volumes", isDirectory: true)
+        guard let vols = try? fm.contentsOfDirectory(
+            at: volumesRoot,
+            includingPropertiesForKeys: [.volumeIsLocalKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return []
+        }
+        let excludedPaths = Set(existing.map { $0.standardizedFileURL.path })
+        var found: [URL] = []
+        for vol in vols {
+            let isLocal = (try? vol.resourceValues(forKeys: [.volumeIsLocalKey]).volumeIsLocal) ?? true
+            guard isLocal else { continue }
+            let candidates = [
+                vol.appendingPathComponent("SteamLibrary/steamapps"),
+                vol.appendingPathComponent("Steam/steamapps")
+            ]
+            for dir in candidates {
+                let norm = dir.standardizedFileURL.path
+                if !excludedPaths.contains(norm), fm.fileExists(atPath: norm) {
+                    found.append(dir)
+                }
+            }
+        }
+        return found
+    }
+
+    /// Returns all readable local `steamapps` directories for live filesystem watching.
+    public static func discoverWatchableSteamappsDirectories(
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> [URL] {
+        let fm = FileManager.default
+        let paths = SteaMetalRuntimePaths.discover(homeDirectory: homeDirectory)
+        let roots = [
+            paths.sharedSteamapps,
+            homeDirectory.appendingPathComponent("Library/Application Support/Steam/steamapps")
+        ]
+        var dirs: [URL] = []
+        var seen: Set<String> = []
+        for root in roots {
+            let norm = root.standardizedFileURL.path
+            if fm.fileExists(atPath: norm), seen.insert(norm).inserted {
+                dirs.append(root)
+            }
+            let vdfURL = root.appendingPathComponent("libraryfolders.vdf")
+            if let raw = try? String(contentsOf: vdfURL, encoding: .utf8) {
+                for entry in SteamVDFParser.parseLibraryFolders(raw) {
+                    let sub = entry.steamappsURL
+                    let subNorm = sub.standardizedFileURL.path
+                    if fm.fileExists(atPath: subNorm), seen.insert(subNorm).inserted {
+                        dirs.append(sub)
+                    }
+                }
+            }
+        }
+        return dirs
     }
 
     public static func formatByteSize(_ bytes: UInt64) -> String {
@@ -568,6 +694,68 @@ public actor SteamArtworkCache {
             return dest
         } catch {
             return nil
+        }
+    }
+}
+
+// MARK: - Live Steamapps Directory Watcher (Debounced Auto-Sync)
+
+@MainActor
+public final class SteamLibraryWatcher {
+    private let homeDirectory: URL
+    private let debounceMs: Int
+    private let queue = DispatchQueue(label: "in.airaai.steametal.library-watcher", qos: .utility)
+    private var sources: [DispatchSourceFileSystemObject] = []
+    private var debounceTask: Task<Void, Never>?
+
+    public init(
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        debounceMs: Int = 1200
+    ) {
+        self.homeDirectory = homeDirectory
+        self.debounceMs = max(100, debounceMs)
+    }
+
+    public func start(onChange: @escaping @MainActor () -> Void) {
+        stop()
+        let dirs = LiveSteamLibrarySyncService.discoverWatchableSteamappsDirectories(homeDirectory: homeDirectory)
+        for dir in dirs {
+            let fd = open(dir.path, O_EVTONLY)
+            guard fd >= 0 else { continue }
+            let source = DispatchSource.makeFileSystemObjectSource(
+                fileDescriptor: fd,
+                eventMask: [.write, .rename, .delete, .extend],
+                queue: queue
+            )
+            source.setEventHandler { [weak self] in
+                Task { @MainActor [weak self] in
+                    self?.scheduleDebounced(onChange: onChange)
+                }
+            }
+            source.setCancelHandler {
+                close(fd)
+            }
+            source.resume()
+            sources.append(source)
+        }
+    }
+
+    public func stop() {
+        debounceTask?.cancel()
+        debounceTask = nil
+        for source in sources {
+            source.cancel()
+        }
+        sources.removeAll()
+    }
+
+    private func scheduleDebounced(onChange: @escaping @MainActor () -> Void) {
+        debounceTask?.cancel()
+        let delay = debounceMs
+        debounceTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(delay))
+            guard self != nil, !Task.isCancelled else { return }
+            onChange()
         }
     }
 }
