@@ -22,28 +22,27 @@ struct SteaMetalDesktopApp: App {
                 }
                 .keyboardShortcut("c", modifiers: [.command, .shift])
 
+                Button("Sync Steam Library") {
+                    model.triggerLibrarySync(durationMs: 0, showToast: true)
+                }
+                .keyboardShortcut("s", modifiers: [.command, .shift])
+
+                Button("Check for Updates...") {
+                    model.triggerConsoleUpdateRow()
+                }
+                .keyboardShortcut("u", modifiers: [.command, .shift])
+
+                Divider()
+
                 Button("Toggle Dark / Light") {
                     model.toggleAppearance()
                 }
                 .keyboardShortcut("l", modifiers: [.command, .shift])
 
-                Button("Replay First Launch") {
-                    model.replayFromWelcome()
-                }
-                .keyboardShortcut("r", modifiers: [.command])
-
                 Button("Open Home Carousel") {
                     model.openHome()
                 }
                 .keyboardShortcut("h", modifiers: [.command, .shift])
-
-                Button("Simulate Wrong Credentials") {
-                    if model.beat != .signIn {
-                        model.beginParallelSignIn()
-                    }
-                    model.triggerInvalidCredentials()
-                }
-                .keyboardShortcut("e", modifiers: [.command, .shift])
             }
         }
     }
