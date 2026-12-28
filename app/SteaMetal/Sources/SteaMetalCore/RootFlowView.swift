@@ -35,6 +35,7 @@ public final class AppFlowModel {
     public var libraryFilter: GameLibraryFilter = .all
     public var librarySearchQuery: String = ""
     public var activeTab: HomeNavTab = .library
+    public var consoleMode: ConsoleModeState = ConsoleModeState()
     public var isGpuGuardEnabled: Bool = true
     public var playabilitySheetGame: GameLibraryItem? = nil
     public var playabilitySheetReport: PlayabilityReport? = nil
@@ -174,7 +175,27 @@ public final class AppFlowModel {
         }
     }
 
-    /// Full Gamepad Navigation Layer: lets the user navigate the entire app strictly with a controller.
+    public func toggleConsoleMode() {
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
+            consoleMode.toggleConsoleMode()
+            if consoleMode.isActive {
+                isControllersPanelOpen = false
+                isAllGamesOpen = false
+            }
+        }
+    }
+
+    public func enterConsoleMode() {
+        guard !consoleMode.isActive else { return }
+        toggleConsoleMode()
+    }
+
+    public func exitConsoleMode() {
+        guard consoleMode.isActive else { return }
+        toggleConsoleMode()
+    }
+
+    /// Full Gamepad Navigation Layer: lets the user navigate both Desktop and Console Mode strictly with a controller.
     public func handleControllerCommand(_ command: ControllerNavCommand) {
         if beat == .splash || beat == .welcome {
             if command == .confirm {
@@ -184,11 +205,98 @@ public final class AppFlowModel {
         }
         guard beat == .home else { return }
 
+        // Physical controller Guide / PS / Home button seamlessly toggles Console Mode anywhere on Home
+        if command == .toggleConsoleMode {
+            if playabilitySheetGame != nil {
+                closePlayabilityReport()
+            }
+            toggleConsoleMode()
+            return
+        }
+
         if playabilitySheetGame != nil {
             if command == .back { closePlayabilityReport() }
             else if command == .confirm, let g = playabilitySheetGame {
                 closePlayabilityReport()
                 launchGame(g)
+            }
+            return
+        }
+
+        // Full Console Mode (Cinema Shelf + [M]enu 03 Split Header) Gamepad Routing
+        if consoleMode.isActive {
+            if consoleMode.isMenuOpen {
+                switch command {
+                case .moveUp:
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                        consoleMode.moveMenuFocus(delta: -1)
+                    }
+                case .moveDown:
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                        consoleMode.moveMenuFocus(delta: 1)
+                    }
+                case .moveLeft:
+                    consoleMode.stepFocusedMenuSetting(delta: -1)
+                case .moveRight:
+                    consoleMode.stepFocusedMenuSetting(delta: 1)
+                case .confirm:
+                    let outcome = consoleMode.activateFocusedMenuRow()
+                    if outcome == .openControllerTune, let dev = controllerHub.activeDevice {
+                        controllerHub.openConfigureTester(for: dev.id)
+                    }
+                case .back, .controllers, .info:
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                        consoleMode.isMenuOpen = false
+                    }
+                default:
+                    break
+                }
+                return
+            }
+
+            switch command {
+            case .previousTab:
+                withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+                    consoleMode.switchTab(delta: -1)
+                }
+            case .nextTab:
+                withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+                    consoleMode.switchTab(delta: 1)
+                }
+            case .moveLeft:
+                let shelfCount = min(games.count, ConsoleModeSpec.shelfVisibleCount)
+                guard consoleMode.activeTab == .library, shelfCount > 0 else { return }
+                consoleMode.heroDirection = -1
+                withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
+                    activeGameIndex = (activeGameIndex - 1 + shelfCount) % shelfCount
+                }
+            case .moveRight:
+                let shelfCount = min(games.count, ConsoleModeSpec.shelfVisibleCount)
+                guard consoleMode.activeTab == .library, shelfCount > 0 else { return }
+                consoleMode.heroDirection = 1
+                withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
+                    activeGameIndex = (activeGameIndex + 1) % shelfCount
+                }
+            case .confirm:
+                if consoleMode.activeTab == .library, games.indices.contains(activeGameIndex) {
+                    launchGame(games[activeGameIndex])
+                }
+            case .tune:
+                if consoleMode.activeTab == .library, games.indices.contains(activeGameIndex) {
+                    openPlayabilityReport(for: games[activeGameIndex])
+                }
+            case .controllers, .info:
+                withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+                    consoleMode.isMenuOpen = true
+                }
+            case .back:
+                if consoleMode.activeTab != .library {
+                    withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+                        consoleMode.activeTab = .library
+                    }
+                }
+            default:
+                break
             }
             return
         }
@@ -253,6 +361,8 @@ public final class AppFlowModel {
             toggleControllersPanel()
         case .info:
             toggleHeroInfo()
+        case .toggleConsoleMode:
+            toggleConsoleMode()
         }
     }
 
@@ -804,6 +914,7 @@ public struct RootFlowView: View {
                     isLibrarySyncing: model.isLibrarySyncing,
                     toastCenter: model.toastCenter,
                     activeTab: $model.activeTab,
+                    consoleMode: $model.consoleMode,
                     connectedDevices: model.controllerHub.devices,
                     testerDevice: model.controllerHub.isTesterWindowOpen ? model.controllerHub.activeDevice : nil,
                     gamepadDiagnostics: model.controllerHub.diagnostics,
@@ -818,7 +929,7 @@ public struct RootFlowView: View {
                     playabilitySheetReport: model.playabilitySheetReport,
                     playabilitySheetBenchmark: model.playabilitySheetBenchmark,
                     isGpuGuardEnabled: model.isGpuGuardEnabled,
-                    showControllerNavHint: model.controllerHub.isControllerNavigating || !model.controllerHub.devices.isEmpty,
+                    showControllerNavHint: false,
                     controllerPromptStyle: model.controllerHub.activePromptStyle,
                     onPlayGame: { game in model.launchGame(game) },
                     onTuneGame: { game in model.openPlayabilityReport(for: game) },
