@@ -1720,178 +1720,184 @@ public struct RootFlowView: View {
     }
 
     public var body: some View {
-        ZStack {
-            model.theme.canvasBackground
-                .ignoresSafeArea()
+        GeometryReader { proxy in
+            let viewport = SteaMetalViewport(size: proxy.size)
 
-            switch model.beat {
-            case .splash:
-                SplashScreenView {
-                    model.handleSplashCompleted()
-                }
-                .transition(.opacity)
+            ZStack {
+                model.theme.canvasBackground
+                    .ignoresSafeArea()
 
-            case .welcome:
-                WelcomeView {
-                    model.beginParallelSignIn()
-                }
-                .transition(.opacity)
-
-            case .signIn:
-                SignInView(
-                    accountName: Binding(
-                        get: { model.accountName },
-                        set: {
-                            model.accountName = $0
-                            model.clearCredentialsError()
-                        }
-                    ),
-                    password: Binding(
-                        get: { model.password },
-                        set: {
-                            model.password = $0
-                            model.clearCredentialsError()
-                        }
-                    ),
-                    guardCode: $model.steamGuardCode,
-                    isPasswordVisible: model.isPasswordVisible,
-                    qrChallengeURL: model.qrChallengeURL,
-                    guardCodePrompt: {
-                        if case .awaitingGuardCode(_, let msg) = model.authState { return msg }
-                        if case .awaitingDeviceConfirmation(let ch) = model.authState { return ch.codeType.promptLabel }
-                        return nil
-                    }(),
-                    isAuthenticating: model.authState == .authenticating,
-                    errorMessage: model.authState.errorMessage,
-                    shakeProgress: model.shakeProgress,
-                    setupSample: model.setup.sample,
-                    railPhase: model.setup.railPhase,
-                    thugalgalParticles: model.setup.thugalgalParticles,
-                    dissolveStartTime: model.setup.dissolveStartTime,
-                    onTogglePasswordVisibility: {
-                        model.togglePasswordVisibility()
-                    },
-                    onQRScan: {
-                        if model.qrChallengeURL != nil {
-                            model.startLiveQRSession()
-                        } else {
-                            model.approveQRScan()
-                        }
-                    },
-                    onSubmit: {
-                        model.submitCredentials()
-                    },
-                    onSubmitGuardCode: {
-                        model.submitSteamGuardCode()
-                    },
-                    onBackToWelcome: {
-                        model.replayFromWelcome()
+                switch model.beat {
+                case .splash:
+                    SplashScreenView {
+                        model.handleSplashCompleted()
                     }
-                )
-                .transition(.opacity)
-
-            case .earlyProgress:
-                EarlyProgressView(sample: model.setup.sample)
                     .transition(.opacity)
 
-            case .connected:
-                ConnectedBeatView()
+                case .welcome:
+                    WelcomeView {
+                        model.beginParallelSignIn()
+                    }
                     .transition(.opacity)
 
-            case .home:
-                HomeStageView(
-                    games: model.games,
-                    activeGameIndex: $model.activeGameIndex,
-                    isInfoExpanded: $model.isHeroInfoExpanded,
-                    isAllGamesOpen: $model.isAllGamesOpen,
-                    isControllersPanelOpen: $model.isControllersPanelOpen,
-                    isNotificationsPanelOpen: $model.isNotificationsPanelOpen,
-                    notificationActivities: model.notificationActivities,
-                    hasNotificationBadge: model.hasNotificationBadge,
-                    isUpdateReadyBadge: model.isUpdateReadyBadge,
-                    libraryFilter: $model.libraryFilter,
-                    librarySearchQuery: $model.librarySearchQuery,
-                    isLibrarySyncing: model.isLibrarySyncing,
-                    toastCenter: model.toastCenter,
-                    activeTab: $model.activeTab,
-                    consoleMode: $model.consoleMode,
-                    connectedDevices: model.controllerHub.devices,
-                    testerDevice: model.controllerHub.isTesterWindowOpen ? model.controllerHub.activeDevice : nil,
-                    gamepadDiagnostics: model.controllerHub.diagnostics,
-                    hardwareSpec: model.hardwareSpec,
-                    telemetrySnapshot: model.telemetrySnapshot,
-                    frametimesMs: model.frametimesMs,
-                    frametimeMetrics: model.frametimeMetrics,
-                    backgroundTasks: model.backgroundTasks,
-                    logStore: model.logStore,
-                    updateChecker: model.updateChecker,
-                    playabilitySheetGame: model.playabilitySheetGame,
-                    playabilitySheetReport: model.playabilitySheetReport,
-                    playabilitySheetBenchmark: model.playabilitySheetBenchmark,
-                    isGpuGuardEnabled: model.isGpuGuardEnabled,
-                    signedInAccountName: model.signedInAccountName,
-                    showControllerNavHint: false,
-                    controllerPromptStyle: model.controllerHub.activePromptStyle,
-                    onPlayGame: { game in model.launchGame(game) },
-                    onTuneGame: { game in model.openPlayabilityReport(for: game) },
-                    onBrowseSteam: { model.browseSteamStore() },
-                    onSyncLibrary: { model.triggerLibrarySync() },
-                    onOpenBluetoothSettings: { model.openBluetoothSettings() },
-                    onConfigureController: { dev in model.controllerHub.openConfigureTester(for: dev.id) },
-                    onCloseControllerTester: { model.controllerHub.closeConfigureTester() },
-                    onResetCircularity: { model.controllerHub.resetCircularityTraces() },
-                    onTestRumble: { l, r in model.controllerHub.testRumble(leftMotor: l, rightMotor: r) },
-                    onUpdateDeadzone: { dz in
-                        if let id = model.controllerHub.activeDevice?.id {
-                            model.controllerHub.updateDeadzone(for: id, percent: dz)
+                case .signIn:
+                    SignInView(
+                        accountName: Binding(
+                            get: { model.accountName },
+                            set: {
+                                model.accountName = $0
+                                model.clearCredentialsError()
+                            }
+                        ),
+                        password: Binding(
+                            get: { model.password },
+                            set: {
+                                model.password = $0
+                                model.clearCredentialsError()
+                            }
+                        ),
+                        guardCode: $model.steamGuardCode,
+                        isPasswordVisible: model.isPasswordVisible,
+                        qrChallengeURL: model.qrChallengeURL,
+                        guardCodePrompt: {
+                            if case .awaitingGuardCode(_, let msg) = model.authState { return msg }
+                            if case .awaitingDeviceConfirmation(let ch) = model.authState { return ch.codeType.promptLabel }
+                            return nil
+                        }(),
+                        isAuthenticating: model.authState == .authenticating,
+                        errorMessage: model.authState.errorMessage,
+                        shakeProgress: model.shakeProgress,
+                        setupSample: model.setup.sample,
+                        railPhase: model.setup.railPhase,
+                        thugalgalParticles: model.setup.thugalgalParticles,
+                        dissolveStartTime: model.setup.dissolveStartTime,
+                        onTogglePasswordVisibility: {
+                            model.togglePasswordVisibility()
+                        },
+                        onQRScan: {
+                            if model.qrChallengeURL != nil {
+                                model.startLiveQRSession()
+                            } else {
+                                model.approveQRScan()
+                            }
+                        },
+                        onSubmit: {
+                            model.submitCredentials()
+                        },
+                        onSubmitGuardCode: {
+                            model.submitSteamGuardCode()
+                        },
+                        onBackToWelcome: {
+                            model.replayFromWelcome()
                         }
-                    },
-                    onUpdateResponseCurve: { curve in
-                        if let id = model.controllerHub.activeDevice?.id {
-                            model.controllerHub.updateResponseCurve(for: id, curve: curve)
-                        }
-                    },
-                    onUpdateVibrationIntensity: { val in
-                        if let id = model.controllerHub.activeDevice?.id {
-                            model.controllerHub.updateVibrationIntensity(for: id, percent: val)
-                        }
-                    },
-                    onUpdatePromptStyle: { style in
-                        if let id = model.controllerHub.activeDevice?.id {
-                            model.controllerHub.updatePromptStyle(for: id, style: style)
-                        }
-                    },
-                    onToggleVibration: {
-                        if let id = model.controllerHub.activeDevice?.id {
-                            model.controllerHub.toggleVibration(for: id)
-                        }
-                    },
-                    onResetTuneDefaults: {
-                        if let id = model.controllerHub.activeDevice?.id {
-                            model.controllerHub.resetTuningDefaults(for: id)
-                        }
-                    },
-                    onClosePlayabilitySheet: { model.closePlayabilityReport() },
-                    onCheckUpdatesNow: {
-                        model.triggerConsoleUpdateRow()
-                    },
-                    onToggleAutoUpdate: { model.updateChecker.isAutoCheckEnabled.toggle() },
-                    onToggleGpuGuard: { model.isGpuGuardEnabled.toggle() },
-                    onToggleAppearance: { model.toggleAppearance() },
-                    onActivateConsoleSystemRow: { row in model.activateConsoleSystemRow(row) },
-                    onSignOutOrSignIn: {
-                        if model.signedInAccountName != nil {
-                            model.signOut()
-                        } else {
-                            model.beginParallelSignIn()
-                        }
-                    },
-                    onToggleNotifications: { model.toggleNotificationsPanel() },
-                    onClearNotifications: { model.clearNotifications() },
-                    onNotificationUpdateAction: { model.triggerConsoleUpdateRow() }
-                )
-                .transition(.opacity)
+                    )
+                    .transition(.opacity)
+
+                case .earlyProgress:
+                    EarlyProgressView(sample: model.setup.sample)
+                        .transition(.opacity)
+
+                case .connected:
+                    ConnectedBeatView()
+                        .transition(.opacity)
+
+                case .home:
+                    HomeStageView(
+                        games: model.games,
+                        activeGameIndex: $model.activeGameIndex,
+                        isInfoExpanded: $model.isHeroInfoExpanded,
+                        isAllGamesOpen: $model.isAllGamesOpen,
+                        isControllersPanelOpen: $model.isControllersPanelOpen,
+                        isNotificationsPanelOpen: $model.isNotificationsPanelOpen,
+                        notificationActivities: model.notificationActivities,
+                        hasNotificationBadge: model.hasNotificationBadge,
+                        isUpdateReadyBadge: model.isUpdateReadyBadge,
+                        libraryFilter: $model.libraryFilter,
+                        librarySearchQuery: $model.librarySearchQuery,
+                        isLibrarySyncing: model.isLibrarySyncing,
+                        toastCenter: model.toastCenter,
+                        activeTab: $model.activeTab,
+                        consoleMode: $model.consoleMode,
+                        connectedDevices: model.controllerHub.devices,
+                        testerDevice: model.controllerHub.isTesterWindowOpen ? model.controllerHub.activeDevice : nil,
+                        gamepadDiagnostics: model.controllerHub.diagnostics,
+                        hardwareSpec: model.hardwareSpec,
+                        telemetrySnapshot: model.telemetrySnapshot,
+                        frametimesMs: model.frametimesMs,
+                        frametimeMetrics: model.frametimeMetrics,
+                        backgroundTasks: model.backgroundTasks,
+                        logStore: model.logStore,
+                        updateChecker: model.updateChecker,
+                        playabilitySheetGame: model.playabilitySheetGame,
+                        playabilitySheetReport: model.playabilitySheetReport,
+                        playabilitySheetBenchmark: model.playabilitySheetBenchmark,
+                        isGpuGuardEnabled: model.isGpuGuardEnabled,
+                        signedInAccountName: model.signedInAccountName,
+                        showControllerNavHint: false,
+                        controllerPromptStyle: model.controllerHub.activePromptStyle,
+                        onPlayGame: { game in model.launchGame(game) },
+                        onTuneGame: { game in model.openPlayabilityReport(for: game) },
+                        onBrowseSteam: { model.browseSteamStore() },
+                        onSyncLibrary: { model.triggerLibrarySync() },
+                        onOpenBluetoothSettings: { model.openBluetoothSettings() },
+                        onConfigureController: { dev in model.controllerHub.openConfigureTester(for: dev.id) },
+                        onCloseControllerTester: { model.controllerHub.closeConfigureTester() },
+                        onResetCircularity: { model.controllerHub.resetCircularityTraces() },
+                        onTestRumble: { l, r in model.controllerHub.testRumble(leftMotor: l, rightMotor: r) },
+                        onUpdateDeadzone: { dz in
+                            if let id = model.controllerHub.activeDevice?.id {
+                                model.controllerHub.updateDeadzone(for: id, percent: dz)
+                            }
+                        },
+                        onUpdateResponseCurve: { curve in
+                            if let id = model.controllerHub.activeDevice?.id {
+                                model.controllerHub.updateResponseCurve(for: id, curve: curve)
+                            }
+                        },
+                        onUpdateVibrationIntensity: { val in
+                            if let id = model.controllerHub.activeDevice?.id {
+                                model.controllerHub.updateVibrationIntensity(for: id, percent: val)
+                            }
+                        },
+                        onUpdatePromptStyle: { style in
+                            if let id = model.controllerHub.activeDevice?.id {
+                                model.controllerHub.updatePromptStyle(for: id, style: style)
+                            }
+                        },
+                        onToggleVibration: {
+                            if let id = model.controllerHub.activeDevice?.id {
+                                model.controllerHub.toggleVibration(for: id)
+                            }
+                        },
+                        onResetTuneDefaults: {
+                            if let id = model.controllerHub.activeDevice?.id {
+                                model.controllerHub.resetTuningDefaults(for: id)
+                            }
+                        },
+                        onClosePlayabilitySheet: { model.closePlayabilityReport() },
+                        onCheckUpdatesNow: {
+                            model.triggerConsoleUpdateRow()
+                        },
+                        onToggleAutoUpdate: { model.updateChecker.isAutoCheckEnabled.toggle() },
+                        onToggleGpuGuard: { model.isGpuGuardEnabled.toggle() },
+                        onToggleAppearance: { model.toggleAppearance() },
+                        onActivateConsoleSystemRow: { row in model.activateConsoleSystemRow(row) },
+                        onSignOutOrSignIn: {
+                            if model.signedInAccountName != nil {
+                                model.signOut()
+                            } else {
+                                model.beginParallelSignIn()
+                            }
+                        },
+                        onToggleNotifications: { model.toggleNotificationsPanel() },
+                        onClearNotifications: { model.clearNotifications() },
+                        onNotificationUpdateAction: { model.triggerConsoleUpdateRow() }
+                    )
+                    .transition(.opacity)
+                }
             }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .environment(\.steametalViewport, viewport)
         }
         .background(ConsoleWindowBridgeView(isConsoleModeActive: model.consoleMode.isActive))
         .environment(\.steametalTheme, model.theme)
