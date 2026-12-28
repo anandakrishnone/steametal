@@ -152,7 +152,7 @@ public final class AppFlowModel {
             self?.handleControllerCommand(cmd)
         }
         self.controllerHub.onDeviceConnected = { [weak self] device in
-            guard let self, self.canInterruptWithDesktopNotifications else { return }
+            guard let self else { return }
             self.notifyControllerConnected(
                 controller: device.kind,
                 batteryPercent: device.batteryPercent,
@@ -955,12 +955,8 @@ public final class AppFlowModel {
         if game.installed {
             activeLaunchTask?.cancel()
             let launchToastID = UUID()
-            if canInterruptWithDesktopNotifications {
-                notifyGameLaunching(id: launchToastID, game: game, phase: .starting) { [weak self] in
-                    self?.stopActiveGame()
-                }
-            } else {
-                showConsoleToast("Launching \(game.title)")
+            notifyGameLaunching(id: launchToastID, game: game, phase: .starting) { [weak self] in
+                self?.stopActiveGame()
             }
 
             let request = GameLaunchRequest(
@@ -982,10 +978,8 @@ public final class AppFlowModel {
                             category: .metal,
                             message: "Launched \(game.title) (\(request.graphicsEngine.rawValue))."
                         )
-                        if self.canInterruptWithDesktopNotifications {
-                            self.notifyGameLaunching(id: launchToastID, game: game, phase: .running) { [weak self] in
-                                self?.stopActiveGame()
-                            }
+                        self.notifyGameLaunching(id: launchToastID, game: game, phase: .running) { [weak self] in
+                            self?.stopActiveGame()
                         }
 
                     case .frametimeSample(let ms, let width, let height):
@@ -1005,11 +999,7 @@ public final class AppFlowModel {
                     case .failed(let reason, let message):
                         self.toastCenter.dismiss(id: launchToastID)
                         self.logStore.append(level: .warning, category: .metal, message: message)
-                        if self.canInterruptWithDesktopNotifications {
-                            self.notifyLaunchFailed(game: game, reason: reason)
-                        } else {
-                            self.showConsoleToast("Could not launch \(game.title)")
-                        }
+                        self.notifyLaunchFailed(game: game, reason: reason)
                     }
                 }
             }
@@ -1027,11 +1017,7 @@ public final class AppFlowModel {
     public func installGame(_ game: GameLibraryItem) {
         activeInstallTask?.cancel()
         let installToastID = UUID()
-        if canInterruptWithDesktopNotifications {
-            notifyProgress(id: installToastID, task: .install, game: game, progress: 0.0)
-        } else {
-            showConsoleToast("Installing \(game.title)")
-        }
+        notifyProgress(id: installToastID, task: .install, game: game, progress: 0.0)
 
         activeInstallTask = gameLauncher.installGame(
             game,
@@ -1042,23 +1028,14 @@ public final class AppFlowModel {
                 guard let self else { return }
                 switch event {
                 case .progress(let fraction):
-                    if self.canInterruptWithDesktopNotifications {
-                        self.notifyProgress(id: installToastID, task: .install, game: game, progress: fraction)
-                    }
+                    self.notifyProgress(id: installToastID, task: .install, game: game, progress: fraction)
                 case .completed:
-                    if self.canInterruptWithDesktopNotifications {
-                        self.notifyProgress(id: installToastID, task: .install, game: game, progress: 1.0)
-                    } else {
-                        self.showConsoleToast("\(game.title) installed")
-                    }
+                    self.notifyProgress(id: installToastID, task: .install, game: game, progress: 1.0)
                     self.logStore.append(level: .notice, category: .engine, message: "Installed \(game.title) with optimal Apple Silicon preset.")
                     self.triggerLibrarySync(durationMs: 0)
                 case .failed(let msg):
                     self.toastCenter.dismiss(id: installToastID)
                     self.logStore.append(level: .warning, category: .engine, message: msg)
-                    if !self.canInterruptWithDesktopNotifications {
-                        self.showConsoleToast("Install paused: \(game.title)")
-                    }
                 }
             }
         }
