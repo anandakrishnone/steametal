@@ -31,6 +31,9 @@ public final class AppFlowModel {
     public var isHeroInfoExpanded: Bool = false
     public var isAllGamesOpen: Bool = false
     public var isControllersPanelOpen: Bool = false
+    public var isNotificationsPanelOpen: Bool = false
+    public var notificationActivities: [NotificationActivityItem] = []
+    public var hasUnreadNotifications: Bool = false
     public var isControllerDrawerOpen: Bool {
         get { isControllersPanelOpen }
         set { isControllersPanelOpen = newValue }
@@ -93,6 +96,24 @@ public final class AppFlowModel {
     /// modal prompts may interrupt the viewport. Updates surface quietly inside System -> Updates.
     public var canInterruptWithDesktopNotifications: Bool {
         !consoleMode.isActive
+    }
+
+    public var hasNotificationBadge: Bool {
+        if hasUnreadNotifications { return true }
+        switch updateChecker.status {
+        case .updateAvailable, .downloading, .verifying, .staged:
+            return true
+        default:
+            if case .available = consoleMode.systemUpdateStage { return true }
+            if case .installed = consoleMode.systemUpdateStage { return true }
+            return false
+        }
+    }
+
+    public var isUpdateReadyBadge: Bool {
+        if case .staged = updateChecker.status { return true }
+        if case .installed = consoleMode.systemUpdateStage { return true }
+        return false
     }
 
     public init(
@@ -175,7 +196,7 @@ public final class AppFlowModel {
         }
     }
 
-    /// Factory creating the live production app model wired to Valve auth, Keychain, VDF/Web sync, artwork cache, native launcher, and silent DMG auto-updater.
+    /// Factory creating the live production app model wired to Valve auth, Keychain, VDF/Web sync, artwork cache, native launcher, and manual DMG updater.
     public static func makeLiveProductionModel(initialBeat: AppFlowBeat = .splash) -> AppFlowModel {
         AppFlowModel(
             authService: LiveSteamAuthService(),
@@ -188,7 +209,7 @@ public final class AppFlowModel {
             games: [],
             initialBeat: initialBeat,
             updateInstaller: LiveAutoUpdateInstaller(),
-            autoStageUpdates: true,
+            autoStageUpdates: false,
             persistUpdatePreferences: true
         )
     }
@@ -371,10 +392,7 @@ public final class AppFlowModel {
                 switch result {
                 case .updateAvailable(let info):
                     self.consoleMode.systemUpdateStage = .available(version: info.version.description)
-                    self.showConsoleToast("SteaMetal v\(info.version) ready to install")
-                    if self.updateChecker.autoStageOnDiscovery, self.updateChecker.installer != nil {
-                        self.triggerConsoleUpdateRow(silentDelayMs: silentDelayMs)
-                    }
+                    self.showConsoleToast("SteaMetal v\(info.version) available")
                 case .staged(let info, _):
                     self.consoleMode.systemUpdateStage = .installed(version: info.version.description)
                     self.showConsoleToast("SteaMetal v\(info.version) ready to restart")
@@ -439,11 +457,23 @@ public final class AppFlowModel {
     public func startTelemetryPolling() {
         telemetryLoopTask?.cancel()
         telemetryLoopTask = Task { @MainActor [weak self] in
+            var hasInitialSample = false
             while !Task.isCancelled {
                 guard let self else { return }
+                let needsLiveTelemetry =
+                    !hasInitialSample
+                    || self.activeTab == .performance
+                    || (self.consoleMode.isActive && self.consoleMode.activeTab == .performance)
+                    || self.activeLaunchTask != nil
+                if !needsLiveTelemetry {
+                    try? await Task.sleep(for: .milliseconds(1500))
+                    continue
+                }
+                hasInitialSample = true
+                let includeWineScan = self.activeLaunchTask != nil || self.activeTab == .performance || self.consoleMode.activeTab == .performance
                 let sampler = self.telemetrySampler
                 let snap = await Task.detached(priority: .utility) {
-                    sampler.sample(includeWineProcessScan: true)
+                    sampler.sample(includeWineProcessScan: includeWineScan)
                 }.value
                 self.telemetrySnapshot = snap
                 self.frametimesMs = self.frametimeProfiler.recentFrametimesMs(maxPoints: 90)
@@ -487,6 +517,7 @@ public final class AppFlowModel {
             consoleMode.toggleConsoleMode()
             if consoleMode.isActive {
                 isControllersPanelOpen = false
+                isNotificationsPanelOpen = false
                 isAllGamesOpen = false
                 syncConsoleUpdateStageFromChecker()
             }
@@ -654,6 +685,13 @@ public final class AppFlowModel {
                 }
             case .toggleConsoleMode:
                 break
+            }
+            return
+        }
+
+        if isNotificationsPanelOpen {
+            if command == .back {
+                closeNotificationsPanel()
             }
             return
         }
@@ -826,13 +864,61 @@ public final class AppFlowModel {
 
     public func toggleControllersPanel() {
         withAnimation(SteaMetalTheme.Motion.glide) {
-            isControllersPanelOpen.toggle()
+            let next = !isControllersPanelOpen
+            isControllersPanelOpen = next
+            if next {
+                isNotificationsPanelOpen = false
+            }
         }
     }
 
     public func closeControllersPanel() {
         withAnimation(SteaMetalTheme.Motion.glide) {
             isControllersPanelOpen = false
+        }
+    }
+
+    public func toggleNotificationsPanel() {
+        withAnimation(SteaMetalTheme.Motion.glide) {
+            let next = !isNotificationsPanelOpen
+            isNotificationsPanelOpen = next
+            if next {
+                isControllersPanelOpen = false
+                hasUnreadNotifications = false
+            }
+        }
+    }
+
+    public func closeNotificationsPanel() {
+        withAnimation(SteaMetalTheme.Motion.glide) {
+            isNotificationsPanelOpen = false
+        }
+    }
+
+    public func clearNotifications() {
+        withAnimation(SteaMetalTheme.Motion.glide) {
+            notificationActivities.removeAll()
+            hasUnreadNotifications = false
+        }
+    }
+
+    public func recordNotificationActivity(
+        kind: NotificationActivityKind,
+        title: String,
+        subtitle: String,
+        markUnread: Bool = true
+    ) {
+        let item = NotificationActivityItem(
+            kind: kind,
+            title: title,
+            subtitle: subtitle
+        )
+        notificationActivities.insert(item, at: 0)
+        if notificationActivities.count > NotificationsDrawerSpec.maxStoredItems {
+            notificationActivities = Array(notificationActivities.prefix(NotificationsDrawerSpec.maxStoredItems))
+        }
+        if markUnread && !isNotificationsPanelOpen {
+            hasUnreadNotifications = true
         }
     }
 
@@ -858,6 +944,15 @@ public final class AppFlowModel {
         connection: ControllerConnectionType,
         separator: ControllerMetaSeparator = .besideTitle
     ) {
+        let meta = connection == .bluetooth
+            ? (batteryPercent.map { "Bluetooth · \($0)%" } ?? "Bluetooth")
+            : "USB-C"
+        recordNotificationActivity(
+            kind: .controller,
+            title: "\(controller.displayName) connected",
+            subtitle: meta,
+            markUnread: false
+        )
         toastCenter.enqueueController(
             controller: controller,
             batteryPercent: batteryPercent,
@@ -1096,6 +1191,12 @@ public final class AppFlowModel {
                         self.toastCenter.dismiss(id: launchToastID)
                         if let benchmark {
                             self.benchmarkStore.save(benchmark)
+                            self.recordNotificationActivity(
+                                kind: .game,
+                                title: "\(game.title) benchmark saved",
+                                subtitle: "\(benchmark.averageFPS) FPS avg · \(benchmark.stutterLabel)",
+                                markUnread: true
+                            )
                             self.logStore.append(
                                 level: .notice,
                                 category: .metal,
@@ -1138,6 +1239,12 @@ public final class AppFlowModel {
                     self.notifyProgress(id: installToastID, task: .install, game: game, progress: fraction)
                 case .completed:
                     self.notifyProgress(id: installToastID, task: .install, game: game, progress: 1.0)
+                    self.recordNotificationActivity(
+                        kind: .game,
+                        title: "\(game.title) installed",
+                        subtitle: "Ready with \(self.hardwareSpec.chipName) preset",
+                        markUnread: true
+                    )
                     self.logStore.append(level: .notice, category: .engine, message: "Installed \(game.title) with optimal Apple Silicon preset.")
                     self.triggerLibrarySync(durationMs: 0)
                 case .failed(let msg):
@@ -1213,6 +1320,12 @@ public final class AppFlowModel {
             if let note = result.cloudSyncNote {
                 self.logStore.append(level: .info, category: .engine, message: note)
             }
+            self.recordNotificationActivity(
+                kind: .sync,
+                title: "Library synced",
+                subtitle: "\(self.games.count) \(self.games.count == 1 ? "game" : "games") ready on \(self.hardwareSpec.chipName)",
+                markUnread: showToast
+            )
 
             if showToast && self.canInterruptWithDesktopNotifications {
                 self.notifyLibrarySynced(event: .library(gameCount: self.games.count))
@@ -1594,6 +1707,10 @@ public struct RootFlowView: View {
                     isInfoExpanded: $model.isHeroInfoExpanded,
                     isAllGamesOpen: $model.isAllGamesOpen,
                     isControllersPanelOpen: $model.isControllersPanelOpen,
+                    isNotificationsPanelOpen: $model.isNotificationsPanelOpen,
+                    notificationActivities: model.notificationActivities,
+                    hasNotificationBadge: model.hasNotificationBadge,
+                    isUpdateReadyBadge: model.isUpdateReadyBadge,
                     libraryFilter: $model.libraryFilter,
                     librarySearchQuery: $model.librarySearchQuery,
                     isLibrarySyncing: model.isLibrarySyncing,
@@ -1670,7 +1787,10 @@ public struct RootFlowView: View {
                         } else {
                             model.beginParallelSignIn()
                         }
-                    }
+                    },
+                    onToggleNotifications: { model.toggleNotificationsPanel() },
+                    onClearNotifications: { model.clearNotifications() },
+                    onNotificationUpdateAction: { model.triggerConsoleUpdateRow() }
                 )
                 .transition(.opacity)
             }
