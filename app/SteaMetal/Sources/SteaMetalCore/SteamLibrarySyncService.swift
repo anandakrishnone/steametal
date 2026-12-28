@@ -1,0 +1,573 @@
+import Foundation
+
+// MARK: - Steam Library Sync Service (Local VDF/ACF + IPlayerService Cloud Merge + Artwork Cache)
+
+public struct SteamOwnedGameRecord: Sendable, Equatable {
+    public let appID: String
+    public let name: String
+    public let playtimeMinutes: Int
+    public let lastPlayedEpoch: TimeInterval
+
+    public init(
+        appID: String,
+        name: String,
+        playtimeMinutes: Int = 0,
+        lastPlayedEpoch: TimeInterval = 0
+    ) {
+        self.appID = appID
+        self.name = name
+        self.playtimeMinutes = playtimeMinutes
+        self.lastPlayedEpoch = lastPlayedEpoch
+    }
+}
+
+public struct SteamLibrarySyncResult: Sendable, Equatable {
+    public let games: [GameLibraryItem]
+    public let updatedSession: SteamAuthSession?
+    public let localAccountName: String?
+    public let syncedFromCloud: Bool
+
+    public init(
+        games: [GameLibraryItem],
+        updatedSession: SteamAuthSession? = nil,
+        localAccountName: String? = nil,
+        syncedFromCloud: Bool = false
+    ) {
+        self.games = games
+        self.updatedSession = updatedSession
+        self.localAccountName = localAccountName
+        self.syncedFromCloud = syncedFromCloud
+    }
+}
+
+public protocol SteamLibrarySyncing: Sendable {
+    func syncLibrary(
+        session: SteamAuthSession?,
+        authService: any SteamAuthServicing,
+        hardware: MacHardwareSpec
+    ) async -> SteamLibrarySyncResult
+}
+
+/// Deterministic offline sync service used by unit tests and snapshots.
+public struct PreviewSteamLibrarySyncService: SteamLibrarySyncing {
+    public let delayMs: Int
+    public let fixedGames: [GameLibraryItem]?
+
+    public init(delayMs: Int = 880, fixedGames: [GameLibraryItem]? = nil) {
+        self.delayMs = delayMs
+        self.fixedGames = fixedGames
+    }
+
+    public func syncLibrary(
+        session: SteamAuthSession?,
+        authService: any SteamAuthServicing,
+        hardware: MacHardwareSpec
+    ) async -> SteamLibrarySyncResult {
+        if delayMs > 0 {
+            try? await Task.sleep(for: .milliseconds(delayMs))
+        }
+        return SteamLibrarySyncResult(
+            games: fixedGames ?? [],
+            updatedSession: session,
+            localAccountName: session?.accountName,
+            syncedFromCloud: false
+        )
+    }
+}
+
+public struct LiveSteamLibrarySyncService: SteamLibrarySyncing {
+    public static let ownedGamesEndpoint = URL(
+        string: "https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/"
+    )!
+
+    public let homeDirectory: URL
+    private let session: URLSession
+
+    public init(
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        session: URLSession = .shared
+    ) {
+        self.homeDirectory = homeDirectory
+        self.session = session
+    }
+
+    public func syncLibrary(
+        session authSession: SteamAuthSession?,
+        authService: any SteamAuthServicing,
+        hardware: MacHardwareSpec
+    ) async -> SteamLibrarySyncResult {
+        let paths = SteaMetalRuntimePaths.discover(homeDirectory: homeDirectory)
+        let macSteamapps = homeDirectory.appendingPathComponent("Library/Application Support/Steam/steamapps")
+
+        // 1. Discover local Windows (m4run) and native macOS Steam libraries (including external drives)
+        let windowsManifests = scanAllSteamapps(rootSteamapps: paths.sharedSteamapps)
+        let macManifests = scanAllSteamapps(rootSteamapps: macSteamapps)
+
+        // 2. Discover offline local Steam account if signed out
+        let localUser = discoverLocalSteamUser(paths: paths)
+        var effectiveSession = authSession
+        var cloudGames: [SteamOwnedGameRecord] = []
+        var syncedFromCloud = false
+
+        // 3. Query IPlayerService/GetOwnedGames when a Steam session is present
+        if var activeSession = authSession, !activeSession.steamID.isEmpty {
+            if activeSession.isAccessTokenExpired(), !activeSession.refreshToken.isEmpty {
+                if let refreshed = try? await authService.refreshAccessToken(
+                    refreshToken: activeSession.refreshToken,
+                    steamID: activeSession.steamID
+                ), !refreshed.isEmpty {
+                    activeSession = activeSession.withUpdatedAccessToken(refreshed)
+                    effectiveSession = activeSession
+                }
+            }
+            if !activeSession.accessToken.isEmpty,
+               let fetched = try? await fetchOwnedGames(
+                steamID: activeSession.steamID,
+                accessToken: activeSession.accessToken
+               ) {
+                cloudGames = fetched
+                syncedFromCloud = true
+            }
+        }
+
+        let merged = Self.mergeAndSort(
+            windowsManifests: windowsManifests,
+            macManifests: macManifests,
+            cloudGames: cloudGames,
+            hardware: hardware,
+            homeDirectory: homeDirectory
+        )
+
+        return SteamLibrarySyncResult(
+            games: merged,
+            updatedSession: effectiveSession,
+            localAccountName: effectiveSession?.accountName ?? localUser?.personaName ?? localUser?.accountName,
+            syncedFromCloud: syncedFromCloud
+        )
+    }
+
+    public func fetchOwnedGames(steamID: String, accessToken: String) async throws -> [SteamOwnedGameRecord] {
+        var comps = URLComponents(url: Self.ownedGamesEndpoint, resolvingAgainstBaseURL: false)!
+        comps.queryItems = [
+            URLQueryItem(name: "access_token", value: accessToken),
+            URLQueryItem(name: "steamid", value: steamID),
+            URLQueryItem(name: "include_appinfo", value: "true"),
+            URLQueryItem(name: "include_played_free_games", value: "true"),
+            URLQueryItem(name: "format", value: "json")
+        ]
+
+        var req = URLRequest(url: comps.url!)
+        req.httpMethod = "GET"
+        req.timeoutInterval = 12.0
+
+        let (data, response) = try await session.data(for: req)
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            throw URLError(.badServerResponse)
+        }
+
+        struct OwnedPayload: Decodable {
+            struct GameDTO: Decodable {
+                let appid: Int
+                let name: String?
+                let playtime_forever: Int?
+                let rtime_last_played: TimeInterval?
+            }
+            struct Body: Decodable {
+                let games: [GameDTO]?
+            }
+            let response: Body
+        }
+
+        let decoded = try JSONDecoder().decode(OwnedPayload.self, from: data)
+        return (decoded.response.games ?? []).compactMap { dto in
+            let id = String(dto.appid)
+            let name = (dto.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty, !SteamAppFilter.isNonGameTool(appID: id, name: name) else {
+                return nil
+            }
+            return SteamOwnedGameRecord(
+                appID: id,
+                name: name,
+                playtimeMinutes: dto.playtime_forever ?? 0,
+                lastPlayedEpoch: dto.rtime_last_played ?? 0
+            )
+        }
+    }
+
+    /// Deterministic merge, playability scoring, and sorting across Windows Metal, native macOS, and Cloud libraries.
+    public static func mergeAndSort(
+        windowsManifests: [SteamAppManifest],
+        macManifests: [SteamAppManifest],
+        cloudGames: [SteamOwnedGameRecord],
+        hardware: MacHardwareSpec,
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        now: Date = Date()
+    ) -> [GameLibraryItem] {
+        var winByID: [String: SteamAppManifest] = [:]
+        for m in windowsManifests where m.isFullyInstalled && !SteamAppFilter.isNonGameTool(appID: m.appID, name: m.name) {
+            winByID[m.appID] = m
+        }
+
+        var macByID: [String: SteamAppManifest] = [:]
+        for m in macManifests where m.isFullyInstalled && !SteamAppFilter.isNonGameTool(appID: m.appID, name: m.name) {
+            macByID[m.appID] = m
+        }
+
+        var cloudByID: [String: SteamOwnedGameRecord] = [:]
+        for c in cloudGames where !SteamAppFilter.isNonGameTool(appID: c.appID, name: c.name) {
+            cloudByID[c.appID] = c
+        }
+
+        let allIDs = Set(winByID.keys).union(macByID.keys).union(cloudByID.keys)
+        let catalogLookup = Dictionary(
+            uniqueKeysWithValues: GameLibraryCatalog.defaultGames(resolveLocalArt: false).map { ($0.id, $0) }
+        )
+
+        var items: [GameLibraryItem] = []
+        items.reserveCapacity(allIDs.count)
+
+        for appID in allIDs {
+            let win = winByID[appID]
+            let mac = macByID[appID]
+            let cloud = cloudByID[appID]
+            let known = catalogLookup[appID]
+
+            let title = win?.name ?? mac?.name ?? cloud?.name ?? known?.title ?? "Steam App \(appID)"
+            let platform: GameInstallPlatform
+            let manifest: SteamAppManifest?
+            if let win {
+                platform = .windowsMetal
+                manifest = win
+            } else if let mac {
+                platform = .macOSNative
+                manifest = mac
+            } else {
+                platform = .cloudOnly
+                manifest = nil
+            }
+            let installed = platform != .cloudOnly
+
+            let lastPlayed = max(win?.lastPlayedEpoch ?? 0, mac?.lastPlayedEpoch ?? 0, cloud?.lastPlayedEpoch ?? 0)
+            let playtimeMinutes = cloud?.playtimeMinutes ?? 0
+
+            let sizeLabel: String = {
+                if let bytes = manifest?.sizeOnDiskBytes, bytes > 0 {
+                    return formatByteSize(bytes)
+                }
+                if let known { return known.sizeLabel }
+                return "Steam Cloud"
+            }()
+
+            let cover = known?.cover ?? syntheticCoverSpec(forAppID: appID)
+
+            // Evaluate playability on real Apple Silicon hardware for accurate engine/FPS/resolution labels
+            let probeItem = GameLibraryItem(
+                id: appID,
+                title: title,
+                installed: installed,
+                tag: installed ? "Installed" : "Cloud",
+                fpsLabel: known?.fpsLabel ?? "60 FPS",
+                engineLabel: platform == .macOSNative ? "Native Metal" : (known?.engineLabel ?? "DXMT + MSync"),
+                resolutionLabel: known?.resolutionLabel ?? "1080p",
+                sizeLabel: sizeLabel,
+                playedDetail: "",
+                metaSummary: "",
+                cover: cover
+            )
+            let report = PlayabilityEngine.evaluate(game: probeItem, hardware: hardware)
+
+            let resolvedEngine = platform == .macOSNative ? "Native Metal" : report.recommendedBackend
+            let resolvedFPS = report.predictedAvgFPS > 0 ? "\(report.predictedAvgFPS) FPS" : "60 FPS"
+            let resolvedRes = report.recommendedResolution == "N/A" ? "1080p" : report.recommendedResolution
+            let recency = formatRecency(lastPlayedEpoch: lastPlayed, installed: installed, playtimeMinutes: playtimeMinutes, now: now)
+            let metaSummary = installed ? "\(resolvedEngine) · \(resolvedFPS)" : "Steam Cloud · \(sizeLabel)"
+            let tag = platform == .macOSNative ? "Native" : (installed ? "Metal" : "Cloud")
+
+            let heroURL = GameLibraryCatalog.discoverLocalArtworkURL(appId: appID, homeDirectory: homeDirectory)
+            let logoURL = GameLibraryCatalog.discoverLocalLogoURL(appId: appID, homeDirectory: homeDirectory)
+            let headerURL = GameLibraryCatalog.discoverLocalHeaderURL(appId: appID, homeDirectory: homeDirectory)
+
+            items.append(GameLibraryItem(
+                id: appID,
+                title: title,
+                installed: installed,
+                tag: tag,
+                fpsLabel: resolvedFPS,
+                engineLabel: resolvedEngine,
+                resolutionLabel: resolvedRes,
+                sizeLabel: sizeLabel,
+                playedDetail: recency,
+                metaSummary: metaSummary,
+                cover: cover,
+                localArtworkURL: heroURL,
+                localLogoURL: logoURL,
+                localHeaderURL: headerURL,
+                installPlatform: platform,
+                installDirName: manifest?.installDir,
+                installLibraryPath: manifest?.steamappsURL,
+                lastPlayedEpoch: lastPlayed,
+                playtimeMinutes: playtimeMinutes
+            ))
+        }
+
+        // Deterministic sort:
+        // 1. Installed & recently played (desc)
+        // 2. Installed alphabetically
+        // 3. Cloud recently played (desc)
+        // 4. Cloud alphabetically
+        return items.sorted { lhs, rhs in
+            if lhs.installed != rhs.installed {
+                return lhs.installed && !rhs.installed
+            }
+            let lhsPlayed = lhs.lastPlayedEpoch > 0
+            let rhsPlayed = rhs.lastPlayedEpoch > 0
+            if lhsPlayed != rhsPlayed {
+                return lhsPlayed && !rhsPlayed
+            }
+            if lhsPlayed && lhs.lastPlayedEpoch != rhs.lastPlayedEpoch {
+                return lhs.lastPlayedEpoch > rhs.lastPlayedEpoch
+            }
+            return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
+        }
+    }
+
+    // MARK: - Helpers
+
+    private func scanAllSteamapps(rootSteamapps: URL) -> [SteamAppManifest] {
+        var directories: [URL] = [rootSteamapps]
+        let vdfURL = rootSteamapps.appendingPathComponent("libraryfolders.vdf")
+        if let raw = try? String(contentsOf: vdfURL, encoding: .utf8) {
+            for entry in SteamVDFParser.parseLibraryFolders(raw) {
+                let candidate = entry.steamappsURL
+                if !directories.contains(candidate) {
+                    directories.append(candidate)
+                }
+            }
+        }
+        var results: [SteamAppManifest] = []
+        for dir in directories {
+            results.append(contentsOf: SteamVDFParser.scanManifests(in: dir))
+        }
+        return results
+    }
+
+    private func discoverLocalSteamUser(paths: SteaMetalRuntimePaths) -> SteamLocalUserRecord? {
+        let candidates = [
+            paths.steamClientDir.appendingPathComponent("config/loginusers.vdf"),
+            homeDirectory.appendingPathComponent("Library/Application Support/Steam/config/loginusers.vdf")
+        ]
+        for url in candidates {
+            if let raw = try? String(contentsOf: url, encoding: .utf8),
+               let first = SteamVDFParser.parseLoginUsers(raw).first {
+                return first
+            }
+        }
+        return nil
+    }
+
+    public static func formatByteSize(_ bytes: UInt64) -> String {
+        let gb = Double(bytes) / 1_073_741_824.0
+        if gb >= 1.0 {
+            return String(format: "%.1f GB", gb)
+        }
+        let mb = max(1.0, Double(bytes) / 1_048_576.0)
+        return String(format: "%.0f MB", mb)
+    }
+
+    public static func formatRecency(
+        lastPlayedEpoch: TimeInterval,
+        installed: Bool,
+        playtimeMinutes: Int,
+        now: Date = Date()
+    ) -> String {
+        guard lastPlayedEpoch > 0 else {
+            return installed ? "Not played yet" : "Steam Cloud"
+        }
+        let elapsed = max(0, now.timeIntervalSince1970 - lastPlayedEpoch)
+        let hours = Int(elapsed / 3600.0)
+        let days = Int(elapsed / 86_400.0)
+        let base: String
+        if hours < 1 {
+            base = "Last played just now"
+        } else if hours < 24 {
+            base = "Last played \(hours)h ago"
+        } else if days == 1 {
+            base = "Last played yesterday"
+        } else if days < 14 {
+            base = "Last played \(days) days ago"
+        } else {
+            let weeks = max(2, days / 7)
+            base = "Last played \(weeks) weeks ago"
+        }
+
+        if playtimeMinutes >= 60 {
+            let hrs = Double(playtimeMinutes) / 60.0
+            return "\(base) · \(String(format: "%.1f hrs", hrs))"
+        }
+        return base
+    }
+
+    private static func syntheticCoverSpec(forAppID appID: String) -> GameCoverSpec {
+        let motifs = GameCoverMotif.allCases
+        let hash = abs(appID.hashValue)
+        let motif = motifs[hash % motifs.count]
+        let palettes: [(UInt32, UInt32, UInt32, UInt32)] = [
+            (0x162238, 0x0A0E17, 0x4EA1FF, 0x34D399),
+            (0x281726, 0x0E0A12, 0xF59E0B, 0xC084FC),
+            (0x132620, 0x090F0D, 0x34D399, 0x60A5FA),
+            (0x1E1B2E, 0x0B0B14, 0x818CF8, 0xF472B6),
+            (0x231A16, 0x0E0B0A, 0xFB923C, 0x38BDF8)
+        ]
+        let p = palettes[hash % palettes.count]
+        return GameCoverSpec(
+            bgTopHex: p.0,
+            bgBottomHex: p.1,
+            accentPrimaryHex: p.2,
+            accentSecondaryHex: p.3,
+            motif: motif
+        )
+    }
+}
+
+// MARK: - Bounded-Concurrency Official Steam Artwork Disk Cache
+
+public struct CachedSteamArtworkSet: Sendable, Equatable {
+    public let appID: String
+    public let heroURL: URL?
+    public let logoURL: URL?
+    public let headerURL: URL?
+}
+
+public actor SteamArtworkCache {
+    public static let shared = SteamArtworkCache()
+    public static let maxConcurrentDownloads = 4
+
+    private let cacheDir: URL
+    private let homeDirectory: URL
+    private let session: URLSession
+    private var inFlight: Set<String> = []
+
+    public init(
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        session: URLSession = .shared
+    ) {
+        self.homeDirectory = homeDirectory
+        self.cacheDir = homeDirectory.appendingPathComponent(".m4run/art", isDirectory: true)
+        self.session = session
+    }
+
+    public func ensureArtwork(
+        for appIDs: [String],
+        onCached: @escaping @Sendable (CachedSteamArtworkSet) -> Void
+    ) async {
+        try? FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)
+
+        var pending: [String] = []
+        for id in appIDs where !id.isEmpty && !inFlight.contains(id) {
+            inFlight.insert(id)
+            pending.append(id)
+        }
+        guard !pending.isEmpty else { return }
+
+        let dir = cacheDir
+        let home = homeDirectory
+        let urlSession = session
+
+        await withTaskGroup(of: (String, CachedSteamArtworkSet?).self) { group in
+            var nextIdx = 0
+
+            func enqueueNext() {
+                guard nextIdx < pending.count else { return }
+                let appID = pending[nextIdx]
+                nextIdx += 1
+                group.addTask(priority: .utility) {
+                    let result = await Self.fetchOrResolveArtwork(
+                        appID: appID,
+                        cacheDir: dir,
+                        homeDirectory: home,
+                        session: urlSession
+                    )
+                    return (appID, result)
+                }
+            }
+
+            for _ in 0..<min(Self.maxConcurrentDownloads, pending.count) {
+                enqueueNext()
+            }
+
+            for await (finishedID, result) in group {
+                inFlight.remove(finishedID)
+                if let result {
+                    onCached(result)
+                }
+                enqueueNext()
+            }
+        }
+    }
+
+    private static func fetchOrResolveArtwork(
+        appID: String,
+        cacheDir: URL,
+        homeDirectory: URL,
+        session: URLSession
+    ) async -> CachedSteamArtworkSet? {
+        let hero = await resolveOrDownload(
+            appID: appID,
+            remoteFile: "library_hero.jpg",
+            existing: GameLibraryCatalog.discoverLocalArtworkURL(appId: appID, homeDirectory: homeDirectory),
+            cacheDir: cacheDir,
+            session: session
+        )
+        let logo = await resolveOrDownload(
+            appID: appID,
+            remoteFile: "logo.png",
+            existing: GameLibraryCatalog.discoverLocalLogoURL(appId: appID, homeDirectory: homeDirectory),
+            cacheDir: cacheDir,
+            session: session
+        )
+        let header = await resolveOrDownload(
+            appID: appID,
+            remoteFile: "header.jpg",
+            existing: GameLibraryCatalog.discoverLocalHeaderURL(appId: appID, homeDirectory: homeDirectory),
+            cacheDir: cacheDir,
+            session: session
+        )
+
+        guard hero != nil || logo != nil || header != nil else { return nil }
+        return CachedSteamArtworkSet(appID: appID, heroURL: hero, logoURL: logo, headerURL: header)
+    }
+
+    private static func resolveOrDownload(
+        appID: String,
+        remoteFile: String,
+        existing: URL?,
+        cacheDir: URL,
+        session: URLSession
+    ) async -> URL? {
+        if let existing, FileManager.default.isReadableFile(atPath: existing.path) {
+            return existing
+        }
+        let dest = cacheDir.appendingPathComponent("\(appID)_\(remoteFile)")
+        if FileManager.default.isReadableFile(atPath: dest.path) {
+            return dest
+        }
+
+        let urlStr = "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/\(appID)/\(remoteFile)"
+        guard let url = URL(string: urlStr) else { return nil }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 10.0
+
+        do {
+            let (data, response) = try await session.data(for: req)
+            guard let http = response as? HTTPURLResponse,
+                  (200...299).contains(http.statusCode),
+                  data.count > 256 else {
+                return nil
+            }
+            try data.write(to: dest, options: .atomic)
+            return dest
+        } catch {
+            return nil
+        }
+    }
+}
