@@ -7174,9 +7174,9 @@
     ];
 
     const OV_NAV_VARS = [
-      { id: "cinema-shelf", idx: "01", name: "Cinema Shelf", short: "Cinema Shelf", desc: "Full-bleed official HD key art theater with crossfading backdrop, official game logo left, hardware-original Play / Check / Menu right, and spring-lifted 6-game shelf." },
-      { id: "cinema-dial-shelf", idx: "02", name: "Dial + Shelf", short: "Dial + Shelf", desc: "Cinema Shelf with SteaMetal's floating Tick Dial anchored beside the lower-right actions, morphing smoothly across every game on the 6-game shelf." },
-      { id: "cinema-pure-shelf", idx: "03", name: "Pure Shelf", short: "Pure Shelf", desc: "Editorial lower-left composition grouping the official game logo, verdict, and hardware Play / Check pills together so the right key art stays completely open." }
+      { id: "btn-mono-hairline", idx: "01", name: "Monochrome Hairline", short: "Mono Hairline", desc: "PS5 / Apple TV editorial purity: crisp monochrome hairline vector rings with zero color clutter, silk-white Play pill, and flat matte obsidian Check / Menu pills." },
+      { id: "btn-native-console", idx: "02", name: "Native Console", short: "Native Console", desc: "Calibrated flat 2D official console colors (deep Xbox emerald/crimson/cobalt/gold, flat matte DualSense symbols, crisp Switch discs) paired with pure flat matte pills." },
+      { id: "btn-flat-keycap", idx: "03", name: "Flat Keycap", short: "Flat Keycap", desc: "Pure flat 2D hardware keycap glyphs with subtle bottom key-edge thickness and zero gloss; solid silk-white Play pill paired with open borderless Check and Menu prompts." }
     ];
 
     const OV_MAC_TIERS = [
@@ -7583,21 +7583,16 @@
 
     let ovCapUid = 0;
 
-    function renderOvGamepadCapSVG(btn, style, inverted = false, size = 20, onDark = null) {
+    function renderOvGamepadCapSVG(btn, style, inverted = false, size = 20, onDark = null, variantOverride = null) {
       const uid = "gcap_" + (++ovCapUid);
+      const vMode = variantOverride !== null ? variantOverride : (ovVarIdx[4] || 0); // 0: Mono Hairline | 1: Native Console | 2: Flat Keycap
       const darkSurface = onDark === null ? isDark : onDark;
       const fg = inverted
         ? (darkSurface ? "#0a0c10" : "#f5f7fb")
         : (darkSurface ? "#f5f7fb" : "#12151c");
       const mutedFg = inverted
         ? (darkSurface ? "rgba(10,12,16,0.34)" : "rgba(245,247,251,0.34)")
-        : (darkSurface ? "rgba(245,247,251,0.28)" : "rgba(18,21,28,0.26)");
-      const bmpFill = inverted
-        ? (darkSurface ? "rgba(10,12,16,0.10)" : "rgba(255,255,255,0.16)")
-        : (darkSurface ? "rgba(255,255,255,0.08)" : "rgba(18,21,28,0.06)");
-      const bmpStroke = inverted
-        ? (darkSurface ? "rgba(10,12,16,0.42)" : "rgba(255,255,255,0.52)")
-        : (darkSurface ? "rgba(245,247,251,0.42)" : "rgba(18,21,28,0.34)");
+        : (darkSurface ? "rgba(245,247,251,0.30)" : "rgba(18,21,28,0.28)");
       const fontStack = "ui-rounded,'SF Pro Rounded',-apple-system,BlinkMacSystemFont,sans-serif";
 
       // 1. Pure Flat 2D Authentic Hardware D-Pad Left/Right Glyph
@@ -7612,7 +7607,7 @@
         }
         if (style === "Switch") {
           return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" class="ov-cap-svg shrink-0">
-            <path d="M 9.4 3.8 H 14.6 V 9.4 H 20.2 V 14.6 H 14.6 V 20.2 H 9.4 V 14.6 H 3.8 V 9.4 H 9.4 Z" fill="none" stroke="${mutedFg}" stroke-width="1.3" stroke-linejoin="round"/>
+            <path d="M 9.4 3.8 H 14.6 V 9.4 H 20.2 V 14.6 H 14.6 V 20.2 H 9.4 V 14.6 H 3.8 V 9.4 H 9.4 Z" stroke="${mutedFg}" stroke-width="1.3" stroke-linejoin="round"/>
             <path d="M 5.4 12 L 8.2 10.3 V 13.7 Z" fill="${fg}"/>
             <path d="M 18.6 12 L 15.8 10.3 V 13.7 Z" fill="${fg}"/>
           </svg>`;
@@ -7628,8 +7623,9 @@
       // 2. Pure Flat 2D Authentic Guide / PlayStation / Switch Home Emblem
       if (btn === "home") {
         if (style === "Switch") {
+          const ringCol = vMode === 0 ? fg : "#5582db";
           return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" class="ov-cap-svg shrink-0">
-            <circle cx="12" cy="12" r="9.6" stroke="#5b89e5" stroke-width="1.8"/>
+            <circle cx="12" cy="12" r="9.6" stroke="${ringCol}" stroke-width="${vMode === 0 ? "1.5" : "1.8"}"/>
             <path d="M 7.5 11.7 L 12 7.8 L 16.5 11.7 M 9.1 10.9 V 15.4 H 14.9 V 10.9" stroke="${fg}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
             <rect x="11.0" y="12.7" width="2.0" height="2.7" fill="${fg}"/>
           </svg>`;
@@ -7642,7 +7638,6 @@
             </g>
           </svg>`;
         }
-        // Official Flat 2D Xbox Sphere Mark (identical curved X ribbons, zero gradient/gloss)
         const cutCol = inverted
           ? (darkSurface ? "#f5f7fb" : "#0a0c10")
           : (darkSurface ? "#080a0e" : "#ffffff");
@@ -7667,115 +7662,198 @@
 
         if (style === "PS") {
           shellD = isLeft
-            ? "M 2.6 14.8 C 3.8 7.8 11.0 3.7 22.8 3.2 L 31.0 3.2 C 32.6 3.2 33.6 4.2 33.6 5.8 L 33.6 16.2 C 33.6 17.7 32.5 18.8 30.8 18.8 L 6.4 18.8 C 3.7 18.8 2.2 17.2 2.6 14.8 Z"
-            : "M 33.4 14.8 C 32.2 7.8 25.0 3.7 13.2 3.2 L 5.0 3.2 C 3.4 3.2 2.4 4.2 2.4 5.8 L 2.4 16.2 C 2.4 17.7 3.5 18.8 5.2 18.8 L 29.6 18.8 C 32.3 18.8 33.8 17.2 33.4 14.8 Z";
+            ? "M 2.6 14.4 C 3.8 7.6 11.0 3.6 22.8 3.1 L 31.0 3.1 C 32.6 3.1 33.6 4.1 33.6 5.7 L 33.6 15.4 C 33.6 16.9 32.5 18.0 30.8 18.0 L 6.4 18.0 C 3.7 18.0 2.2 16.5 2.6 14.4 Z"
+            : "M 33.4 14.4 C 32.2 7.6 25.0 3.6 13.2 3.1 L 5.0 3.1 C 3.4 3.1 2.4 4.1 2.4 5.7 L 2.4 15.4 C 2.4 16.9 3.5 18.0 5.2 18.0 L 29.6 18.0 C 32.3 18.0 33.8 16.5 33.4 14.4 Z";
           label = isLeft ? "L1" : "R1";
           tx = isLeft ? 19.2 : 16.8;
         } else if (style === "Switch") {
           shellD = isLeft
-            ? "M 2.6 15.0 C 3.8 8.2 10.2 3.8 19.6 3.5 L 31.0 3.5 C 32.6 3.5 33.6 4.5 33.6 6.1 L 33.6 16.2 C 33.6 17.7 32.5 18.8 30.8 18.8 L 6.0 18.8 C 3.5 18.8 2.2 17.3 2.6 15.0 Z"
-            : "M 33.4 15.0 C 32.2 8.2 25.8 3.8 16.4 3.5 L 5.0 3.5 C 3.4 3.5 2.4 4.5 2.4 6.1 L 2.4 16.2 C 2.4 17.7 3.5 18.8 5.2 18.8 L 30.0 18.8 C 32.5 18.8 33.8 17.3 33.4 15.0 Z";
+            ? "M 2.6 14.6 C 3.8 8.0 10.2 3.7 19.6 3.4 L 31.0 3.4 C 32.6 3.4 33.6 4.4 33.6 6.0 L 33.6 15.4 C 33.6 16.9 32.5 18.0 30.8 18.0 L 6.0 18.0 C 3.5 18.0 2.2 16.6 2.6 14.6 Z"
+            : "M 33.4 14.6 C 32.2 8.0 25.8 3.7 16.4 3.4 L 5.0 3.4 C 3.4 3.4 2.4 4.4 2.4 6.0 L 2.4 15.4 C 2.4 16.9 3.5 18.0 5.2 18.0 L 30.0 18.0 C 32.5 18.0 33.8 16.6 33.4 14.6 Z";
           label = isLeft ? "L" : "R";
           tx = isLeft ? 19.0 : 17.0;
         } else {
           shellD = isLeft
-            ? "M 2.6 14.2 C 3.4 7.3 9.0 3.4 18.0 3.4 L 31.0 3.4 C 32.6 3.4 33.6 4.4 33.6 6.0 L 33.6 16.2 C 33.6 17.7 32.5 18.8 30.8 18.8 L 5.8 18.8 C 3.5 18.8 2.3 16.8 2.6 14.2 Z"
-            : "M 33.4 14.2 C 32.6 7.3 27.0 3.4 18.0 3.4 L 5.0 3.4 C 3.4 3.4 2.4 4.4 2.4 6.0 L 2.4 16.2 C 2.4 17.7 3.5 18.8 5.2 18.8 L 30.2 18.8 C 32.5 18.8 33.7 16.8 33.4 14.2 Z";
+            ? "M 2.6 13.8 C 3.4 7.1 9.0 3.3 18.0 3.3 L 31.0 3.3 C 32.6 3.3 33.6 4.3 33.6 5.9 L 33.6 15.4 C 33.6 16.9 32.5 18.0 30.8 18.0 L 5.8 18.0 C 3.5 18.0 2.3 16.2 2.6 13.8 Z"
+            : "M 33.4 13.8 C 32.6 7.1 27.0 3.3 18.0 3.3 L 5.0 3.3 C 3.4 3.3 2.4 4.3 2.4 5.9 L 2.4 15.4 C 2.4 16.9 3.5 18.0 5.2 18.0 L 30.2 18.0 C 32.5 18.0 33.7 16.2 33.4 13.8 Z";
           label = isLeft ? "LB" : "RB";
           tx = isLeft ? 19.0 : 17.0;
         }
 
+        if (vMode === 2) {
+          // 03 Flat Keycap: solid matte flat cap + crisp 2px flat bottom physical edge (zero gloss!)
+          const capFill = darkSurface ? "#181c26" : "#e5e8ef";
+          const capRim = darkSurface ? "rgba(255,255,255,0.22)" : "rgba(18,21,28,0.22)";
+          const capEdge = darkSurface ? "rgba(255,255,255,0.34)" : "rgba(18,21,28,0.34)";
+          const capInk = darkSurface ? "#f5f7fb" : "#12151c";
+          return `<svg width="${w}" height="${h}" viewBox="0 0 36 22" fill="none" class="ov-cap-svg shrink-0">
+            <path d="${shellD}" transform="translate(0, 1.8)" fill="${capEdge}"/>
+            <path d="${shellD}" fill="${capFill}" stroke="${capRim}" stroke-width="1.2" stroke-linejoin="round"/>
+            <text x="${tx}" y="11.2" text-anchor="middle" dominant-baseline="central" fill="${capInk}" font-size="9.5" font-weight="700" letter-spacing="0.03em" style="font-family:${fontStack}">${label}</text>
+          </svg>`;
+        }
+
+        const bmpFill = vMode === 0
+          ? "none"
+          : (darkSurface ? "#171b24" : "#e9ecf2");
+        const bmpStroke = vMode === 0
+          ? (darkSurface ? "rgba(245,247,251,0.55)" : "rgba(18,21,28,0.45)")
+          : (darkSurface ? "rgba(255,255,255,0.20)" : "rgba(18,21,28,0.18)");
         return `<svg width="${w}" height="${h}" viewBox="0 0 36 22" fill="none" class="ov-cap-svg shrink-0">
-          <path d="${shellD}" fill="${bmpFill}" stroke="${bmpStroke}" stroke-width="1.35" stroke-linejoin="round"/>
-          <text x="${tx}" y="11.6" text-anchor="middle" dominant-baseline="central" fill="${fg}" font-size="9.6" font-weight="700" letter-spacing="0.03em" style="font-family:${fontStack}">${label}</text>
+          <path d="${shellD}" fill="${bmpFill}" stroke="${bmpStroke}" stroke-width="1.4" stroke-linejoin="round"/>
+          <text x="${tx}" y="11.2" text-anchor="middle" dominant-baseline="central" fill="${fg}" font-size="9.5" font-weight="700" letter-spacing="0.03em" style="font-family:${fontStack}">${label}</text>
         </svg>`;
       }
 
-      // 4. Pure Flat 2D Authentic Face Buttons (PS5 DualSense / Switch Pro / Xbox Series X|S)
-      if (style === "PS") {
-        // Authentic flat DualSense face button: flat matte dark disc + sharp iconic PlayStation symbol (zero gradient/gloss)
-        const psFill = inverted
-          ? "#14171f"
-          : (darkSurface ? "#171b24" : "#161922");
-        const psBorder = inverted
-          ? "none"
-          : (darkSurface ? "rgba(255,255,255,0.22)" : "rgba(18,21,28,0.16)");
-        let shape = "";
-        if (btn === "a") shape = `<path d="M 8.1 8.1 L 15.9 15.9 M 15.9 8.1 L 8.1 15.9" stroke="#7AB8FF" stroke-width="2.1" stroke-linecap="butt"/>`;
-        else if (btn === "b") shape = `<circle cx="12" cy="12" r="4.4" stroke="#F87171" stroke-width="2.0"/>`;
-        else if (btn === "x") shape = `<rect x="8.0" y="8.0" width="8.0" height="8.0" stroke="#E879F9" stroke-width="1.95" stroke-linejoin="miter"/>`;
-        else shape = `<path d="M 12 7.2 L 16.6 15.2 H 7.4 Z" stroke="#34D399" stroke-width="1.95" stroke-linejoin="miter"/>`;
+      // Helper for PlayStation sharp mitered geometric glyphs
+      const psSymbol = (col) => {
+        if (btn === "a") return `<path d="M 8.2 8.2 L 15.8 15.8 M 15.8 8.2 L 8.2 15.8" stroke="${col}" stroke-width="2.05" stroke-linecap="butt"/>`;
+        if (btn === "b") return `<circle cx="12" cy="12" r="4.35" stroke="${col}" stroke-width="1.95"/>`;
+        if (btn === "x") return `<rect x="8.1" y="8.1" width="7.8" height="7.8" stroke="${col}" stroke-width="1.9" stroke-linejoin="miter"/>`;
+        return `<path d="M 12 7.3 L 16.5 15.1 H 7.5 Z" stroke="${col}" stroke-width="1.9" stroke-linejoin="miter"/>`;
+      };
+
+      // =========================================================================
+      // DIRECTION 01 · MONOCHROME HAIRLINE (PS5 / Apple TV Pure Editorial)
+      // =========================================================================
+      if (vMode === 0) {
+        const ringStroke = inverted
+          ? (darkSurface ? "rgba(10,12,16,0.72)" : "rgba(245,247,251,0.78)")
+          : (darkSurface ? "rgba(245,247,251,0.68)" : "rgba(18,21,28,0.58)");
+        if (style === "PS") {
+          return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" class="ov-cap-svg shrink-0">
+            <circle cx="12" cy="12" r="9.8" stroke="${ringStroke}" stroke-width="1.5"/>
+            ${psSymbol(fg)}
+          </svg>`;
+        }
+        const map = style === "Switch" ? { a: "B", b: "A", x: "Y", y: "X" } : { a: "A", b: "B", x: "X", y: "Y" };
+        const ch = map[btn] || "A";
         return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" class="ov-cap-svg shrink-0">
-          <circle cx="12" cy="12" r="10.2" fill="${psFill}" stroke="${psBorder}" stroke-width="${inverted ? "0" : "1.1"}"/>
-          ${shape}
+          <circle cx="12" cy="12" r="9.8" stroke="${ringStroke}" stroke-width="1.5"/>
+          <text x="12" y="12.4" text-anchor="middle" dominant-baseline="central" fill="${fg}" font-size="11.8" font-weight="700" style="font-family:${fontStack}">${ch}</text>
+        </svg>`;
+      }
+
+      // =========================================================================
+      // DIRECTION 03 · FLAT KEYCAP (Pure Flat 2D Physical Keycap, Zero Gloss)
+      // =========================================================================
+      if (vMode === 2) {
+        const capBg = inverted
+          ? (darkSurface ? "#141720" : "#f5f7fb")
+          : (darkSurface ? "#161a23" : "#161a23");
+        const capRim = inverted
+          ? (darkSurface ? "rgba(10,12,16,0.32)" : "rgba(255,255,255,0.28)")
+          : (darkSurface ? "rgba(255,255,255,0.24)" : "rgba(18,21,28,0.24)");
+        const capBase = inverted
+          ? (darkSurface ? "rgba(10,12,16,0.52)" : "rgba(255,255,255,0.42)")
+          : (darkSurface ? "rgba(255,255,255,0.34)" : "rgba(18,21,28,0.42)");
+
+        if (style === "PS") {
+          const psCol = { a: "#78B8FF", b: "#F87171", x: "#E879F9", y: "#34D399" }[btn] || "#78B8FF";
+          return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" class="ov-cap-svg shrink-0">
+            <circle cx="12" cy="13.4" r="9.5" fill="${capBase}"/>
+            <circle cx="12" cy="11.2" r="9.5" fill="${capBg}" stroke="${capRim}" stroke-width="1.15"/>
+            <g transform="translate(0,-0.8)">${psSymbol(psCol)}</g>
+          </svg>`;
+        }
+        if (style === "Switch") {
+          const swMap = { a: "B", b: "A", x: "Y", y: "X" };
+          const ch = swMap[btn] || "B";
+          const swTxt = (inverted && !darkSurface) ? "#0a0c10" : "#f5f7fb";
+          return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" class="ov-cap-svg shrink-0">
+            <circle cx="12" cy="13.4" r="9.5" fill="${capBase}"/>
+            <circle cx="12" cy="11.2" r="9.5" fill="${capBg}" stroke="${capRim}" stroke-width="1.15"/>
+            <text x="12" y="11.6" text-anchor="middle" dominant-baseline="central" fill="${swTxt}" font-size="11.6" font-weight="800" style="font-family:${fontStack}">${ch}</text>
+          </svg>`;
+        }
+        const xbKey = {
+          a: { ch: "A", col: "#3CD66B" },
+          b: { ch: "B", col: "#F45D63" },
+          x: { ch: "X", col: "#42A5FF" },
+          y: { ch: "Y", col: "#F5C428" }
+        }[btn] || { ch: "A", col: "#3CD66B" };
+        return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" class="ov-cap-svg shrink-0">
+          <circle cx="12" cy="13.4" r="9.5" fill="${capBase}"/>
+          <circle cx="12" cy="11.2" r="9.5" fill="${capBg}" stroke="${capRim}" stroke-width="1.15"/>
+          <text x="12" y="11.6" text-anchor="middle" dominant-baseline="central" fill="${xbKey.col}" font-size="11.8" font-weight="800" style="font-family:${fontStack}">${xbKey.ch}</text>
+        </svg>`;
+      }
+
+      // =========================================================================
+      // DIRECTION 02 · NATIVE CONSOLE (Calibrated Flat Official Brand Colors)
+      // =========================================================================
+      if (style === "PS") {
+        const psFill = "#151922";
+        const psBorder = inverted ? "none" : (darkSurface ? "rgba(255,255,255,0.20)" : "rgba(18,21,28,0.16)");
+        const psCol = { a: "#72B2FF", b: "#F46B73", x: "#E278F0", y: "#32C997" }[btn] || "#72B2FF";
+        return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" class="ov-cap-svg shrink-0">
+          <circle cx="12" cy="12" r="10.1" fill="${psFill}" stroke="${psBorder}" stroke-width="${inverted ? "0" : "1.1"}"/>
+          ${psSymbol(psCol)}
         </svg>`;
       }
 
       if (style === "Switch") {
-        // Authentic flat Nintendo Switch OS face button: crisp flat solid disc + bold clean letter (zero gloss)
         const swMap = { a: "B", b: "A", x: "Y", y: "X" };
         const ch = swMap[btn] || "B";
         const discFill = inverted
-          ? (darkSurface ? "#14171f" : "#f5f7fb")
-          : (darkSurface ? "#f2f4f8" : "#14171f");
+          ? (darkSurface ? "#151922" : "#f5f7fb")
+          : (darkSurface ? "#f2f4f8" : "#151922");
         const txtFill = inverted
           ? (darkSurface ? "#f5f7fb" : "#0a0c10")
           : (darkSurface ? "#0a0c10" : "#f5f7fb");
         return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" class="ov-cap-svg shrink-0">
-          <circle cx="12" cy="12" r="10.2" fill="${discFill}"/>
-          <text x="12" y="12.4" text-anchor="middle" dominant-baseline="central" fill="${txtFill}" font-size="12.5" font-weight="800" style="font-family:${fontStack}">${ch}</text>
+          <circle cx="12" cy="12" r="10.1" fill="${discFill}"/>
+          <text x="12" y="12.4" text-anchor="middle" dominant-baseline="central" fill="${txtFill}" font-size="12.2" font-weight="800" style="font-family:${fontStack}">${ch}</text>
         </svg>`;
       }
 
-      // Authentic Flat 2D Xbox Series X|S OS Face Button: solid signature flat Xbox color disc + bold dark knock-out letter
+      // Calibrated Authentic Xbox Series X|S Matte Palette (deep official Xbox green/crimson/cobalt + white letters, warm gold + dark Y)
       const xbSpec = {
-        a: { ch: "A", bg: "#2CC95E" },
-        b: { ch: "B", bg: "#EA4D52" },
-        x: { ch: "X", bg: "#2F9BFF" },
-        y: { ch: "Y", bg: "#F2C024" }
-      }[btn] || { ch: "A", bg: "#2CC95E" };
+        a: { ch: "A", bg: "#1B9E48", txt: "#ffffff" },
+        b: { ch: "B", bg: "#D64045", txt: "#ffffff" },
+        x: { ch: "X", bg: "#1D7CE0", txt: "#ffffff" },
+        y: { ch: "Y", bg: "#E5B41E", txt: "#0b0d12" }
+      }[btn] || { ch: "A", bg: "#1B9E48", txt: "#ffffff" };
 
       return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" class="ov-cap-svg shrink-0">
-        <circle cx="12" cy="12" r="10.2" fill="${xbSpec.bg}"/>
-        <text x="12" y="12.4" text-anchor="middle" dominant-baseline="central" fill="#090b0f" font-size="12.8" font-weight="800" style="font-family:${fontStack}">${xbSpec.ch}</text>
+        <circle cx="12" cy="12" r="10.1" fill="${xbSpec.bg}"/>
+        <text x="12" y="12.4" text-anchor="middle" dominant-baseline="central" fill="${xbSpec.txt}" font-size="12.2" font-weight="800" style="font-family:${fontStack}">${xbSpec.ch}</text>
       </svg>`;
     }
 
     function renderOvNavMiniThumb(idx) {
       if (idx === 0) {
-        // 01 Cinema Shelf: Logo left + hardware buttons right + 6-tile shelf bottom
-        return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="46" height="30" viewBox="0 0 46 30" fill="none">
-          <rect x="4" y="3" width="38" height="24" rx="5" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.2"/>
-          <line x1="8" y1="13" x2="21" y2="13" stroke="currentColor" stroke-opacity="0.68" stroke-width="1.8" stroke-linecap="round"/>
-          <rect x="28" y="11.5" width="10" height="2.8" rx="1.4" fill="currentColor" fill-opacity="0.58"/>
-          <rect x="7.5" y="18.2" width="7.5" height="5.5" rx="1.3" stroke="currentColor" stroke-opacity="0.82" stroke-width="1.2"/>
-          <rect x="16.5" y="19" width="6.5" height="4.4" rx="1.1" stroke="currentColor" stroke-opacity="0.32" stroke-width="1"/>
-          <rect x="24.5" y="19" width="6.5" height="4.4" rx="1.1" stroke="currentColor" stroke-opacity="0.32" stroke-width="1"/>
-          <rect x="32.5" y="19" width="6" height="4.4" rx="1.1" stroke="currentColor" stroke-opacity="0.26" stroke-width="1"/>
+        // 01 Monochrome Hairline: Pure outline circle + crisp monochrome ring
+        return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center gap-2"><svg width="56" height="24" viewBox="0 0 56 24" fill="none">
+          <circle cx="12" cy="12" r="8" stroke="currentColor" stroke-opacity="0.72" stroke-width="1.4"/>
+          <text x="12" y="12.5" text-anchor="middle" dominant-baseline="central" fill="currentColor" font-size="9.5" font-weight="700" style="font-family:ui-rounded,-apple-system,sans-serif">A</text>
+          <rect x="25" y="5.5" width="26" height="13" rx="6.5" fill="currentColor" fill-opacity="0.10" stroke="currentColor" stroke-opacity="0.22" stroke-width="1"/>
+          <circle cx="33" cy="12" r="3.6" stroke="currentColor" stroke-opacity="0.72" stroke-width="1.1"/>
+          <line x1="39.5" y1="12" x2="46.5" y2="12" stroke="currentColor" stroke-opacity="0.55" stroke-width="1.6" stroke-linecap="round"/>
         </svg></div>`;
       }
       if (idx === 1) {
-        // 02 Dial + Shelf: Logo left + floating Tick Dial + Play pill right + 6-tile shelf bottom
-        return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="46" height="30" viewBox="0 0 46 30" fill="none">
-          <rect x="4" y="3" width="38" height="24" rx="5" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.2"/>
-          <line x1="8" y1="13" x2="19" y2="13" stroke="currentColor" stroke-opacity="0.68" stroke-width="1.8" stroke-linecap="round"/>
-          <circle cx="35.5" cy="11.5" r="2.7" stroke="#34d399" stroke-width="1.25" stroke-dasharray="11 5" stroke-linecap="round" transform="rotate(135 35.5 11.5)"/>
-          <rect x="22" y="11.8" width="8.5" height="2.6" rx="1.3" fill="currentColor" fill-opacity="0.55"/>
-          <rect x="7.5" y="18.2" width="7.5" height="5.5" rx="1.3" stroke="currentColor" stroke-opacity="0.82" stroke-width="1.2"/>
-          <rect x="16.5" y="19" width="6.5" height="4.4" rx="1.1" stroke="currentColor" stroke-opacity="0.32" stroke-width="1"/>
-          <rect x="24.5" y="19" width="6.5" height="4.4" rx="1.1" stroke="currentColor" stroke-opacity="0.32" stroke-width="1"/>
-          <rect x="32.5" y="19" width="6" height="4.4" rx="1.1" stroke="currentColor" stroke-opacity="0.26" stroke-width="1"/>
+        // 02 Native Console: Calibrated solid flat brand color discs
+        return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="64" height="24" viewBox="0 0 64 24" fill="none">
+          <circle cx="11" cy="12" r="7" fill="#1B9E48"/>
+          <text x="11" y="12.5" text-anchor="middle" dominant-baseline="central" fill="#ffffff" font-size="8.5" font-weight="800" style="font-family:ui-rounded,-apple-system,sans-serif">A</text>
+          <circle cx="25" cy="12" r="7" fill="#1D7CE0"/>
+          <text x="25" y="12.5" text-anchor="middle" dominant-baseline="central" fill="#ffffff" font-size="8.5" font-weight="800" style="font-family:ui-rounded,-apple-system,sans-serif">X</text>
+          <circle cx="39" cy="12" r="7" fill="#E5B41E"/>
+          <text x="39" y="12.5" text-anchor="middle" dominant-baseline="central" fill="#0b0d12" font-size="8.5" font-weight="800" style="font-family:ui-rounded,-apple-system,sans-serif">Y</text>
+          <circle cx="53" cy="12" r="7" fill="#D64045"/>
+          <text x="53" y="12.5" text-anchor="middle" dominant-baseline="central" fill="#ffffff" font-size="8.5" font-weight="800" style="font-family:ui-rounded,-apple-system,sans-serif">B</text>
         </svg></div>`;
       }
-      // 03 Pure Shelf: Editorial lower-left logo + actions with open right key art + 6-tile shelf bottom
-      return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="46" height="30" viewBox="0 0 46 30" fill="none">
-        <rect x="4" y="3" width="38" height="24" rx="5" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.2"/>
-        <line x1="8" y1="10.2" x2="20" y2="10.2" stroke="currentColor" stroke-opacity="0.68" stroke-width="1.8" stroke-linecap="round"/>
-        <rect x="8" y="13.2" width="10" height="2.6" rx="1.3" fill="currentColor" fill-opacity="0.58"/>
-        <rect x="7.5" y="18.2" width="7.5" height="5.5" rx="1.3" stroke="currentColor" stroke-opacity="0.82" stroke-width="1.2"/>
-        <rect x="16.5" y="19" width="6.5" height="4.4" rx="1.1" stroke="currentColor" stroke-opacity="0.32" stroke-width="1"/>
-        <rect x="24.5" y="19" width="6.5" height="4.4" rx="1.1" stroke="currentColor" stroke-opacity="0.32" stroke-width="1"/>
-        <rect x="32.5" y="19" width="6" height="4.4" rx="1.1" stroke="currentColor" stroke-opacity="0.26" stroke-width="1"/>
+      // 03 Flat Keycap: Flat physical bottom-edge keycap + borderless action label
+      return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="62" height="24" viewBox="0 0 62 24" fill="none">
+        <circle cx="13" cy="13.4" r="7.2" fill="currentColor" fill-opacity="0.32"/>
+        <circle cx="13" cy="11.4" r="7.2" fill="#161a23" stroke="currentColor" stroke-opacity="0.32" stroke-width="1"/>
+        <text x="13" y="11.8" text-anchor="middle" dominant-baseline="central" fill="#3CD66B" font-size="8.8" font-weight="800" style="font-family:ui-rounded,-apple-system,sans-serif">A</text>
+        <circle cx="32" cy="13.4" r="7.2" fill="currentColor" fill-opacity="0.32"/>
+        <circle cx="32" cy="11.4" r="7.2" fill="#161a23" stroke="currentColor" stroke-opacity="0.32" stroke-width="1"/>
+        <text x="32" y="11.8" text-anchor="middle" dominant-baseline="central" fill="#42A5FF" font-size="8.8" font-weight="800" style="font-family:ui-rounded,-apple-system,sans-serif">X</text>
+        <line x1="43" y1="12" x2="56" y2="12" stroke="currentColor" stroke-opacity="0.62" stroke-width="1.8" stroke-linecap="round"/>
       </svg></div>`;
     }
 
@@ -12238,78 +12316,59 @@
             }).join("")}
           </div>`;
 
-        // Shared Action Cluster (Hardware-Original Play / Check / Menu buttons)
+        // Shared Action Cluster (Pure Flat 2D per Button Direction: 01 Mono Hairline | 02 Native Console | 03 Flat Keycap)
         const playBtnHTML = `
           <button type="button" onclick="sendOvNavCmd('a')" class="tactile h-11 pl-4 pr-7 rounded-full inline-flex items-center gap-2.5 text-[14px] font-semibold cursor-pointer" style="background:#f5f7fb;color:#08090c">
             ${capSlot("a", true, 22, "con")}
             <span id="ovConPlayLbl">${activeG.installed ? "Play" : "Install"}</span>
           </button>`;
+        const secPillStyle = vIdx === 2
+          ? `background:transparent;border:1px solid transparent;color:${conInk}`
+          : `background:#141720;border:1px solid rgba(255,255,255,0.12);color:${conInk}`;
+        const secPadCls = vIdx === 2 ? "h-11 px-3" : "h-11 pl-3.5 pr-5";
         const checkBtnHTML = `
-          <button type="button" onclick="sendOvNavCmd('x')" class="tactile h-11 pl-3.5 pr-5 rounded-full inline-flex items-center gap-2 text-[13px] font-medium cursor-pointer" style="background:${conGlass};border:1px solid rgba(255,255,255,0.18);color:${conInk};backdrop-filter:blur(16px)">
+          <button type="button" onclick="sendOvNavCmd('x')" class="tactile ${secPadCls} rounded-full inline-flex items-center gap-2 text-[13px] font-medium cursor-pointer" style="${secPillStyle}">
             ${capSlot("x", false, 20, "con")}
             <span>Check</span>
           </button>`;
         const menuBtnHTML = `
-          <button type="button" onclick="sendOvNavCmd('y')" class="tactile h-11 pl-3.5 pr-5 rounded-full inline-flex items-center gap-2 text-[13px] font-medium cursor-pointer" style="background:${conGlass};border:1px solid rgba(255,255,255,0.18);color:${conInk};backdrop-filter:blur(16px)">
+          <button type="button" onclick="sendOvNavCmd('y')" class="tactile ${secPadCls} rounded-full inline-flex items-center gap-2 text-[13px] font-medium cursor-pointer" style="${secPillStyle}">
             ${capSlot("y", false, 20, "con")}
             <span>Menu</span>
           </button>`;
 
-        // Hero Overlay Composition per Cinema Shelf Variation (01 Cinema Shelf | 02 Dial + Shelf | 03 Pure Shelf)
-        let heroHeaderRowHTML = "";
-        if (vIdx === 0) {
-          heroHeaderRowHTML = `
-            <div class="flex items-end justify-between gap-6">
-              <div id="ovConMetaWrap" class="ov-con-meta-swap space-y-2.5">
-                <img id="ovConLogo" ${imgAttr(activeG, "logo")} alt="${activeG.title}" class="max-h-[78px] max-w-[310px] w-auto object-contain object-left" style="filter:drop-shadow(0 4px 16px rgba(0,0,0,0.65))"/>
-                <p class="text-[12.5px]" style="color:${conMuted}">
-                  <span id="ovConVerdict" class="uppercase tracking-[0.14em] font-semibold text-[11px] mr-2" style="font-family:${f.kicker};color:${verdictCol}">${activeG.verdict} · ${activeG.fps}</span>
-                  <span id="ovConSub">${activeG.sub}</span>
-                </p>
-              </div>
-              <div class="flex items-center gap-2.5 pb-1 shrink-0">
-                ${playBtnHTML}
-                ${checkBtnHTML}
-                ${menuBtnHTML}
-              </div>
-            </div>`;
-        } else if (vIdx === 1) {
-          heroHeaderRowHTML = `
-            <div class="flex items-end justify-between gap-6">
-              <div id="ovConMetaWrap" class="ov-con-meta-swap space-y-2.5">
-                <img id="ovConLogo" ${imgAttr(activeG, "logo")} alt="${activeG.title}" class="max-h-[78px] max-w-[300px] w-auto object-contain object-left" style="filter:drop-shadow(0 4px 16px rgba(0,0,0,0.65))"/>
-                <p class="text-[12.5px]" style="color:${conMuted}">
-                  <span id="ovConVerdict" class="uppercase tracking-[0.14em] font-semibold text-[11px] mr-2" style="font-family:${f.kicker};color:${verdictCol}">${activeG.verdict} · ${activeG.fps}</span>
-                  <span id="ovConSub">${activeG.sub}</span>
-                </p>
-              </div>
-              <div class="flex items-end gap-5 pb-0.5 shrink-0">
-                <div class="flex items-center gap-2.5 pb-1">
-                  ${playBtnHTML}
-                  ${checkBtnHTML}
-                  ${menuBtnHTML}
-                </div>
-                <div id="ovConDialSlot">${renderOvConsoleDialSVG(activeG, true)}</div>
-              </div>
-            </div>`;
-        } else {
-          heroHeaderRowHTML = `
-            <div class="flex items-end justify-between gap-6">
-              <div id="ovConMetaWrap" class="ov-con-meta-swap space-y-3.5 max-w-[490px]">
-                <img id="ovConLogo" ${imgAttr(activeG, "logo")} alt="${activeG.title}" class="max-h-[76px] max-w-[300px] w-auto object-contain object-left" style="filter:drop-shadow(0 4px 16px rgba(0,0,0,0.65))"/>
-                <p class="text-[12.5px]" style="color:${conMuted}">
-                  <span id="ovConVerdict" class="uppercase tracking-[0.14em] font-semibold text-[11px] mr-2" style="font-family:${f.kicker};color:${verdictCol}">${activeG.verdict} · ${activeG.fps}</span>
-                  <span id="ovConSub">${activeG.sub}</span>
-                </p>
-                <div class="flex items-center gap-2.5 pt-0.5">
-                  ${playBtnHTML}
-                  ${checkBtnHTML}
-                  ${menuBtnHTML}
-                </div>
-              </div>
-              <div class="shrink-0"></div>
-            </div>`;
-        }
+        // Keep Cinema Shelf layout locked steady while iterating the 3 pure flat 2D button directions
+        const heroHeaderRowHTML = `
+          <div class="flex items-end justify-between gap-6">
+            <div id="ovConMetaWrap" class="ov-con-meta-swap space-y-2.5">
+              <img id="ovConLogo" ${imgAttr(activeG, "logo")} alt="${activeG.title}" class="max-h-[78px] max-w-[310px] w-auto object-contain object-left" style="filter:drop-shadow(0 4px 16px rgba(0,0,0,0.65))"/>
+              <p class="text-[12.5px]" style="color:${conMuted}">
+                <span id="ovConVerdict" class="uppercase tracking-[0.14em] font-semibold text-[11px] mr-2" style="font-family:${f.kicker};color:${verdictCol}">${activeG.verdict} · ${activeG.fps}</span>
+                <span id="ovConSub">${activeG.sub}</span>
+              </p>
+            </div>
+            <div class="flex items-center gap-2.5 pb-1 shrink-0">
+              ${playBtnHTML}
+              ${checkBtnHTML}
+              ${menuBtnHTML}
+            </div>
+          </div>`;
+
+        // Crisp Enlarged Glyph Specimen Bar (compares Xbox, PlayStation, and Switch side by side for active button direction)
+        const specimenRow = (brand, label) => `
+          <div class="flex items-center gap-2.5 px-3 py-1.5 rounded-full" style="background:${isDark ? "rgba(255,255,255,0.035)" : "rgba(18,21,28,0.04)"};border:1px solid ${deskBorder}">
+            <span class="text-[10.5px] font-semibold uppercase tracking-[0.08em] muted w-[64px]" style="font-family:${f.kicker}">${label}</span>
+            ${renderOvGamepadCapSVG("a", brand, false, 22, isDark, vIdx)}
+            ${renderOvGamepadCapSVG("b", brand, false, 22, isDark, vIdx)}
+            ${renderOvGamepadCapSVG("x", brand, false, 22, isDark, vIdx)}
+            ${renderOvGamepadCapSVG("y", brand, false, 22, isDark, vIdx)}
+            <span class="w-px h-3.5 mx-0.5" style="background:${deskBorder}"></span>
+            ${renderOvGamepadCapSVG("lb", brand, false, 20, isDark, vIdx)}
+            ${renderOvGamepadCapSVG("rb", brand, false, 20, isDark, vIdx)}
+            <span class="w-px h-3.5 mx-0.5" style="background:${deskBorder}"></span>
+            ${renderOvGamepadCapSVG("home", brand, false, 20, isDark, vIdx)}
+            ${renderOvGamepadCapSVG("dpad_lr", brand, false, 20, isDark, vIdx)}
+          </div>`;
 
         // Persistent Dual-Layer Shell (Desktop Entry + Full-Screen Console Mode both mounted for seamless 480ms spatial morph!)
         stage.innerHTML = `
@@ -12499,6 +12558,13 @@
                   </div>
                 </div>
               </div>
+            </div>
+
+            <!-- Full Brand Glyph Specimen Strip (Xbox · PlayStation · Switch at 22px) -->
+            <div class="flex flex-wrap items-center justify-center gap-2.5">
+              ${specimenRow("Xbox", "Xbox")}
+              ${specimenRow("PS", "PS5")}
+              ${specimenRow("Switch", "Switch")}
             </div>
 
             <!-- Interactive Mode + Hardware-Original Gamepad Strip -->
