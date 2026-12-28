@@ -729,10 +729,14 @@ public struct ConsoleModeView: View {
 
     @ViewBuilder
     private func heroArtworkImage(for game: GameLibraryItem) -> some View {
-        if !isSnapshot, let url = game.localArtworkURL, let nsImage = NSImage(contentsOf: url) {
-            Image(nsImage: nsImage)
-                .resizable()
-                .aspectRatio(contentMode: .fill)
+        if !isSnapshot, let url = game.localArtworkURL, let nsImage = SteamImageCache.shared.image(for: url) {
+            Color.clear
+                .overlay {
+                    Image(nsImage: nsImage)
+                        .resizable()
+                        .scaledToFill()
+                }
+                .clipped()
         } else {
             GameCoverArtView(game: game)
         }
@@ -957,7 +961,7 @@ public struct ConsoleModeView: View {
                 }
                 .padding(.bottom, 22)
 
-                // Bottom 6-Game Poster Shelf
+                // Bottom Poster Shelf (caps tile width cleanly when fewer than 6 games are installed)
                 HStack(spacing: 14) {
                     ForEach(Array(shelfGames.enumerated()), id: \.element.id) { idx, item in
                         let isFocused = idx == clampedShelfIndex
@@ -976,7 +980,11 @@ public struct ConsoleModeView: View {
                                 .opacity(isFocused ? 0.92 : 0)
                                 .animation(isSnapshot ? nil : .spring(response: 0.34, dampingFraction: 0.84), value: isFocused)
                         }
-                        .frame(maxWidth: .infinity)
+                        .frame(maxWidth: shelfGames.count < ConsoleModeSpec.shelfVisibleCount ? 196 : .infinity)
+                    }
+
+                    if shelfGames.count < ConsoleModeSpec.shelfVisibleCount {
+                        Spacer(minLength: 0)
                     }
                 }
                 .padding(.bottom, 16)
@@ -1011,7 +1019,7 @@ public struct ConsoleModeView: View {
 
     @ViewBuilder
     private func gameLogoLockup(game: GameLibraryItem) -> some View {
-        if !isSnapshot, let logoURL = game.localLogoURL, let nsImage = NSImage(contentsOf: logoURL) {
+        if !isSnapshot, let logoURL = game.localLogoURL, let nsImage = SteamImageCache.shared.image(for: logoURL) {
             Image(nsImage: nsImage)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
@@ -1030,10 +1038,14 @@ public struct ConsoleModeView: View {
         let shape = RoundedRectangle(cornerRadius: ConsoleModeSpec.shelfTileRadius, style: .continuous)
         return ZStack(alignment: .bottomLeading) {
             Group {
-                if !isSnapshot, let headerURL = item.localHeaderURL, let nsImage = NSImage(contentsOf: headerURL) {
-                    Image(nsImage: nsImage)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
+                if !isSnapshot, let headerURL = item.localHeaderURL, let nsImage = SteamImageCache.shared.image(for: headerURL) {
+                    Color.clear
+                        .overlay {
+                            Image(nsImage: nsImage)
+                                .resizable()
+                                .scaledToFill()
+                        }
+                        .clipped()
                 } else {
                     GameCoverArtView(game: item)
                 }
