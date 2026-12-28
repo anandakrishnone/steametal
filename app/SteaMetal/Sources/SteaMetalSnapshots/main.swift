@@ -795,17 +795,22 @@ private struct SnapshotRunner {
             filename: "splash_steam_then_m_dark.png"
         )
 
-        // Pre-Install Playability & Spec Readiness Sheet (Dark & Light)
+        // Locked Two-Tab Expected & Original Benchmark Sheet (Dark, Light, Recorded Dial + Wave, Unplayed)
         let m4Spec = MacHardwareSpec.presetM4Base16GB(availableStorageGB: 148)
+        let ittGame = snapshotGames[0] // It Takes Two
+        let ittReport = PlayabilityEngine.evaluate(game: ittGame, hardware: m4Spec)
+        let ittBenchmark = RecordedGameBenchmark.sampleRecorded(for: ittGame, report: ittReport, hardware: m4Spec)
         let cpGame = snapshotGames[8] // Cyberpunk 2077 (Cloud)
         let cpReport = PlayabilityEngine.evaluate(game: cpGame, hardware: m4Spec)
         try render(
             HomeStageView(
                 games: snapshotGames,
-                activeGameIndex: .constant(8),
+                activeGameIndex: .constant(0),
                 hardwareSpec: m4Spec,
-                playabilitySheetGame: cpGame,
-                playabilitySheetReport: cpReport
+                playabilitySheetGame: ittGame,
+                playabilitySheetReport: ittReport,
+                playabilitySheetBenchmark: nil,
+                initialPlayabilityTab: .expected
             ),
             theme: .dark,
             filename: "playability_report_dark.png"
@@ -816,10 +821,38 @@ private struct SnapshotRunner {
                 activeGameIndex: .constant(8),
                 hardwareSpec: m4Spec,
                 playabilitySheetGame: cpGame,
-                playabilitySheetReport: cpReport
+                playabilitySheetReport: cpReport,
+                playabilitySheetBenchmark: nil,
+                initialPlayabilityTab: .expected
             ),
             theme: .light,
             filename: "playability_report_light.png"
+        )
+        try render(
+            HomeStageView(
+                games: snapshotGames,
+                activeGameIndex: .constant(0),
+                hardwareSpec: m4Spec,
+                playabilitySheetGame: ittGame,
+                playabilitySheetReport: ittReport,
+                playabilitySheetBenchmark: ittBenchmark,
+                initialPlayabilityTab: .benchmark
+            ),
+            theme: .dark,
+            filename: "playability_benchmark_dark.png"
+        )
+        try render(
+            HomeStageView(
+                games: snapshotGames,
+                activeGameIndex: .constant(0),
+                hardwareSpec: m4Spec,
+                playabilitySheetGame: ittGame,
+                playabilitySheetReport: ittReport,
+                playabilitySheetBenchmark: nil,
+                initialPlayabilityTab: .benchmark
+            ),
+            theme: .dark,
+            filename: "playability_benchmark_unplayed_dark.png"
         )
 
         // Performance Tab: Live FPS & Frametime Sparkline, Current Usage, Background Activity & Logs
