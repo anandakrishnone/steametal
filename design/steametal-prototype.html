@@ -7137,7 +7137,7 @@
     // SCENE 6: OVERNIGHT MORNING SELECTION STUDIOS (5 AREAS x 6 ITERATIONS)
     // =========================================================================
     let ovActiveTab = 4; // 0: Splash (Locked 02), 1: Tester (Locked 02), 2: Playability (Locked 01), 3: Performance (Locked 03), 4: Gamepad Nav (Active)
-    let ovVarIdx = [1, 1, 0, 2, 0];
+    let ovVarIdx = [1, 1, 0, 2, 2];
 
     // Splash animation state
     let ovSplashProgress = 0;
@@ -12424,12 +12424,11 @@
           consoleMenuOverlayHTML = `
             <div id="ovConDrawerWrap" class="ov-con-center-wrap ${ovNavDrawerOpen ? "is-open" : ""}" onclick="if(event.target===this)sendOvNavCmd('b')">
               <div class="ov-con-center-body w-full max-w-[392px] px-4 flex flex-col gap-6" style="color:${conInk}">
-                <div class="flex items-center justify-between px-4 text-[12px]" style="color:rgba(245,247,251,0.52)">
-                  <div class="flex items-center gap-2">
-                    <div class="w-4 h-4 shrink-0">${renderGlyphSVG("ov_cm_ctr")}</div>
-                    <span class="font-semibold" style="color:${conInk};font-family:${f.title}">Console Menu</span>
-                  </div>
-                  <span class="tabular-nums">Apple M4 · 12:30</span>
+                <div class="flex items-center justify-center">
+                  <span class="inline-flex items-baseline select-none" aria-label="Menu">
+                    <span class="inline-block w-[25px] h-[22.5px] shrink-0 translate-y-[1.2px] mr-[0.5px]">${renderGlyphSVG("ov_cm_ctr")}</span>
+                    <span class="text-[26px] font-semibold leading-none tracking-[-0.025em]" style="color:${conInk};font-family:${f.title}">enu</span>
+                  </span>
                 </div>
 
                 ${renderGlidingMenuRows("#090b10")}
