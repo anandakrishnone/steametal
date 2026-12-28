@@ -2207,4 +2207,219 @@ final class SteaMetalTests: XCTestCase {
         let licenses = try String(contentsOf: repoRoot.appendingPathComponent("THIRD_PARTY_LICENSES.md"), encoding: .utf8)
         XCTAssertFalse(licenses.contains("\u{2014}"), "THIRD_PARTY_LICENSES.md must not contain em dashes")
     }
+
+    // MARK: - 29. Console Mode Performance (`Pure Floating`), System (`Editorial About`), MacHardwareArtwork & Zero Disturbance
+
+    @MainActor
+    func testConsolePerformanceSubTabSwitchingAndZeroCopyLogsRule() throws {
+        let games = GameLibraryCatalog.defaultGames(resolveLocalArt: false)
+        let dualSense = ConnectedControllerDevice(
+            id: "test-ds5-perf",
+            kind: .dualsense,
+            name: "DualSense",
+            connection: .bluetooth,
+            batteryPercent: 84
+        )
+        let hub = ControllerHubModel(initialDevices: [dualSense])
+        let model = AppFlowModel(games: games, initialBeat: .home, controllerHub: hub)
+
+        model.enterConsoleMode()
+        XCTAssertTrue(model.consoleMode.isActive)
+        XCTAssertEqual(model.consoleMode.activeTab, .library)
+
+        // RB switches to Performance tab, starting on Live sub-pane
+        hub.dispatchNav(.nextTab)
+        XCTAssertEqual(model.consoleMode.activeTab, .performance)
+        XCTAssertEqual(model.consoleMode.performanceSubTab, .live)
+
+        // D-pad Right / Left cycles Live -> Background -> Logs -> Live -> Logs cleanly
+        hub.dispatchNav(.moveRight)
+        XCTAssertEqual(model.consoleMode.performanceSubTab, .background)
+        hub.dispatchNav(.moveRight)
+        XCTAssertEqual(model.consoleMode.performanceSubTab, .logs)
+        hub.dispatchNav(.moveRight)
+        XCTAssertEqual(model.consoleMode.performanceSubTab, .live)
+        hub.dispatchNav(.moveLeft)
+        XCTAssertEqual(model.consoleMode.performanceSubTab, .logs)
+
+        // Back (B/Circle) resets Logs -> Live first, then Live -> Library
+        hub.dispatchNav(.back)
+        XCTAssertEqual(model.consoleMode.activeTab, .performance)
+        XCTAssertEqual(model.consoleMode.performanceSubTab, .live)
+        hub.dispatchNav(.back)
+        XCTAssertEqual(model.consoleMode.activeTab, .library)
+
+        // Locked Rule: ZERO "Copy Logs" button, hint, or shortcut anywhere in ConsoleModeView.swift
+        let packageRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let consoleSource = try String(
+            contentsOf: packageRoot.appendingPathComponent("Sources/SteaMetalCore/ConsoleModeView.swift"),
+            encoding: .utf8
+        )
+        XCTAssertFalse(consoleSource.localizedCaseInsensitiveContains("Copy Logs"))
+    }
+
+    @MainActor
+    func testConsoleSystemEditorialAboutNavigationSilentUpdatesAndZeroDisturbanceGuard() async throws {
+        let games = GameLibraryCatalog.defaultGames(resolveLocalArt: false)
+        let dualSense = ConnectedControllerDevice(
+            id: "test-ds5-sys",
+            kind: .dualsense,
+            name: "DualSense",
+            connection: .bluetooth,
+            batteryPercent: 84
+        )
+        let hub = ControllerHubModel(initialDevices: [dualSense])
+        let center = PopupToastCenter(autoScheduleTimers: false)
+        let upToDateChecker = AutoUpdateChecker(
+            currentVersion: SteaMetalVersion(major: 0, minor: 4, patch: 0),
+            transport: MockUpdateTransport { _, _ in
+                UpdateHTTPResponse(statusCode: 304, etag: "\"v040\"", body: Data())
+            }
+        )
+        let model = AppFlowModel(
+            games: games,
+            toastCenter: center,
+            initialBeat: .home,
+            updateChecker: upToDateChecker,
+            controllerHub: hub
+        )
+
+        // Desktop mode permits non-console notifications; Console Mode suppresses ALL interrupting desktop popups
+        XCTAssertTrue(model.canInterruptWithDesktopNotifications)
+        model.enterConsoleMode()
+        XCTAssertFalse(model.canInterruptWithDesktopNotifications)
+        XCTAssertFalse(ConsoleWindowManager.shared.isInteractiveDesktopProcess)
+
+        // Background update discovery during Console Mode updates System -> Updates silently with ZERO Desktop popups
+        let release = ReleaseUpdateInfo(
+            version: SteaMetalVersion(major: 0, minor: 4, patch: 1),
+            tagName: "v0.4.1",
+            title: "SteaMetal 0.4.1",
+            releaseNotes: "Silent update.",
+            downloadURL: URL(string: "https://github.com/anandakrishnone/steametal/releases/tag/v0.4.1")!
+        )
+        model.handleBackgroundUpdateDiscovered(release)
+        XCTAssertTrue(center.items.isEmpty, "Console Mode must never pop Desktop toast overlays")
+        XCTAssertEqual(model.consoleMode.systemUpdateStage, .available(version: "0.4.1"))
+        XCTAssertEqual(model.consoleMode.systemUpdateStage.valueLabel, "Install & Restart")
+        XCTAssertEqual(model.consoleMode.systemUpdateStage.valueTone, .blue)
+
+        // Switch to System tab (Library -> Performance -> System)
+        hub.dispatchNav(.previousTab)
+        XCTAssertEqual(model.consoleMode.activeTab, .system)
+        XCTAssertEqual(model.consoleMode.focusedSystemRow, .updates)
+
+        // Activating Row 0 while available transitions available -> installing -> installed silently
+        model.activateConsoleSystemRow(.updates, silentDelayMs: 25)
+        XCTAssertEqual(model.consoleMode.systemUpdateStage, .installing(version: "0.4.1"))
+        XCTAssertEqual(model.consoleMode.systemUpdateStage.valueLabel, "Installing...")
+        try? await Task.sleep(for: .milliseconds(70))
+        XCTAssertEqual(model.consoleMode.systemUpdateStage, .installed(version: "0.4.1"))
+        XCTAssertEqual(model.consoleMode.systemUpdateStage.valueLabel, "Ready")
+        XCTAssertEqual(model.consoleMode.systemUpdateStage.valueTone, .ok)
+
+        // Reset to current and verify silent check: current -> checking -> current
+        model.consoleMode.systemUpdateStage = .current
+        model.activateConsoleSystemRow(.updates, silentDelayMs: 10)
+        XCTAssertEqual(model.consoleMode.systemUpdateStage, .checking)
+        XCTAssertEqual(model.consoleMode.systemUpdateStage.valueLabel, "Checking...")
+        try? await Task.sleep(for: .milliseconds(60))
+        XCTAssertEqual(model.consoleMode.systemUpdateStage, .current)
+        XCTAssertEqual(model.consoleMode.systemUpdateStage.valueLabel, "Up to date")
+
+        // D-pad Up/Down navigation wraps cleanly across all 4 rows (0 -> 1 -> 2 -> 3 -> 0 -> 3)
+        hub.dispatchNav(.moveDown)
+        XCTAssertEqual(model.consoleMode.focusedSystemRow, .gpuGuard)
+        XCTAssertTrue(model.isGpuGuardEnabled)
+        hub.dispatchNav(.moveRight)
+        XCTAssertFalse(model.isGpuGuardEnabled)
+        hub.dispatchNav(.confirm)
+        XCTAssertTrue(model.isGpuGuardEnabled)
+
+        hub.dispatchNav(.moveDown)
+        XCTAssertEqual(model.consoleMode.focusedSystemRow, .graphicsEngine)
+        XCTAssertEqual(model.consoleMode.graphicsEngine, .autoMetal)
+        hub.dispatchNav(.moveRight)
+        XCTAssertEqual(model.consoleMode.graphicsEngine, .d3dMetal4)
+        hub.dispatchNav(.confirm)
+        XCTAssertEqual(model.consoleMode.graphicsEngine, .dxmt)
+        hub.dispatchNav(.moveLeft)
+        XCTAssertEqual(model.consoleMode.graphicsEngine, .d3dMetal4)
+
+        hub.dispatchNav(.moveDown)
+        XCTAssertEqual(model.consoleMode.focusedSystemRow, .shaderCache)
+        XCTAssertEqual(model.consoleMode.displayShaderCacheLabel, "2.4 GB")
+        hub.dispatchNav(.confirm)
+        XCTAssertTrue(model.consoleMode.shaderCacheCleared)
+        XCTAssertEqual(model.consoleMode.displayShaderCacheLabel, "Clean")
+
+        hub.dispatchNav(.moveDown)
+        XCTAssertEqual(model.consoleMode.focusedSystemRow, .updates)
+        hub.dispatchNav(.moveUp)
+        XCTAssertEqual(model.consoleMode.focusedSystemRow, .shaderCache)
+
+        // Back returns cleanly from System to Library
+        hub.dispatchNav(.back)
+        XCTAssertEqual(model.consoleMode.activeTab, .library)
+
+        // Exiting Console Mode restores Desktop notification eligibility
+        model.exitConsoleMode()
+        XCTAssertTrue(model.canInterruptWithDesktopNotifications)
+        model.handleBackgroundUpdateDiscovered(release)
+        XCTAssertEqual(center.items.count, 1)
+    }
+
+    @MainActor
+    func testMacHardwareArtworkPortraitCompositingIdentityAndZeroEmDashHygiene() throws {
+        let m4Spec = MacHardwareSpec.presetM4Base16GB(availableStorageGB: 148)
+
+        // 1. Dynamic MacDeviceIdentity resolves screen-bearing MacBook Pro 14" & headless Mac mini cleanly
+        let mbp = MacDeviceIdentity.resolve(
+            modelIdentifier: "Mac16,1",
+            hardware: m4Spec,
+            osVersion: OperatingSystemVersion(majorVersion: 27, minorVersion: 0, patchVersion: 1)
+        )
+        XCTAssertEqual(mbp.displayName, "MacBook Pro 14\" (M4)")
+        XCTAssertEqual(mbp.macOSDisplayVersion, "macOS Golden Gate (27.0.1)")
+        XCTAssertFalse(mbp.isHeadlessDesktop)
+
+        let mini = MacDeviceIdentity.resolve(
+            modelIdentifier: "Mac16,10",
+            hardware: m4Spec,
+            osVersion: OperatingSystemVersion(majorVersion: 15, minorVersion: 3, patchVersion: 0)
+        )
+        XCTAssertEqual(mini.displayName, "Mac mini (M4)")
+        XCTAssertEqual(mini.macOSDisplayVersion, "macOS Sequoia (15.3)")
+        XCTAssertTrue(mini.isHeadlessDesktop)
+
+        // 2. Real Retina hardware portraits render non-empty trimmed images for both laptop & headless desktop
+        let mbpPortrait = MacHardwareArtwork.shared.portrait(forModelIdentifier: "Mac16,1", pixelSize: 512)
+        XCTAssertGreaterThan(mbpPortrait.size.width, 120)
+        XCTAssertGreaterThan(mbpPortrait.size.height, 80)
+
+        let miniPortrait = MacHardwareArtwork.shared.portrait(forModelIdentifier: "Mac16,10", pixelSize: 512)
+        XCTAssertGreaterThan(miniPortrait.size.width, 100)
+        XCTAssertGreaterThan(miniPortrait.size.height, 50)
+
+        // 3. Zero em dashes across all newly added & updated files
+        let packageRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let files = [
+            "Sources/SteaMetalCore/MacHardwareArtwork.swift",
+            "Sources/SteaMetalCore/ConsoleWindowManager.swift",
+            "Sources/SteaMetalCore/ConsoleModeView.swift",
+            "Sources/SteaMetalCore/HomeStageView.swift",
+            "Sources/SteaMetalCore/RootFlowView.swift",
+            "Sources/SteaMetalSnapshots/main.swift"
+        ]
+        for rel in files {
+            let text = try String(contentsOf: packageRoot.appendingPathComponent(rel), encoding: .utf8)
+            XCTAssertFalse(text.contains("\u{2014}"), "\(rel) must not contain em dashes")
+        }
+    }
 }
