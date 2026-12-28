@@ -63,8 +63,11 @@ public final class AppFlowModel {
     public let gameLauncher: any GameLaunching
     private let artworkCache: SteamArtworkCache?
     private let runNativeSetupOnSignIn: Bool
+    private let enableLiveLibraryWatch: Bool
     private let authService: any SteamAuthServicing
     private let bluetoothSettingsHandler: @MainActor () -> Void
+    private var libraryWatcher: SteamLibraryWatcher?
+    private var periodicSyncTask: Task<Void, Never>?
     private var watchSetupTask: Task<Void, Never>?
     private var transitionTask: Task<Void, Never>?
     private var librarySyncTask: Task<Void, Never>?
@@ -100,6 +103,7 @@ public final class AppFlowModel {
         gameLauncher: any GameLaunching = PreviewGameLauncherService(),
         artworkCache: SteamArtworkCache? = nil,
         runNativeSetupOnSignIn: Bool = false,
+        enableLiveLibraryWatch: Bool = false,
         games: [GameLibraryItem]? = nil,
         toastCenter: PopupToastCenter? = nil,
         initialBeat: AppFlowBeat = .welcome,
@@ -107,6 +111,9 @@ public final class AppFlowModel {
         hardwareSpec: MacHardwareSpec? = nil,
         benchmarkStore: RecordedBenchmarkStore? = nil,
         updateChecker: AutoUpdateChecker? = nil,
+        updateInstaller: (any UpdateInstalling)? = nil,
+        autoStageUpdates: Bool = false,
+        persistUpdatePreferences: Bool = false,
         controllerHub: ControllerHubModel? = nil,
         onOpenBluetoothSettings: (@MainActor () -> Void)? = nil
     ) {
@@ -118,6 +125,7 @@ public final class AppFlowModel {
         self.gameLauncher = gameLauncher
         self.artworkCache = artworkCache
         self.runNativeSetupOnSignIn = runNativeSetupOnSignIn
+        self.enableLiveLibraryWatch = enableLiveLibraryWatch
         self.games = games ?? GameLibraryCatalog.defaultGames()
         self.toastCenter = toastCenter ?? PopupToastCenter()
         self.beat = initialBeat
@@ -135,11 +143,17 @@ public final class AppFlowModel {
         self.logStore = logs
         self.frametimeProfiler = FrametimeRingProfiler()
         self.telemetrySampler = AppleSiliconTelemetrySampler()
-        self.updateChecker = updateChecker ?? AutoUpdateChecker(logStore: logs)
+        self.updateChecker = updateChecker ?? AutoUpdateChecker(
+            installer: updateInstaller,
+            autoStageOnDiscovery: autoStageUpdates,
+            persistPreferences: persistUpdatePreferences,
+            logStore: logs
+        )
         self.controllerHub = controllerHub ?? ControllerHubModel(logStore: logs)
         self.bluetoothSettingsHandler = onOpenBluetoothSettings ?? {
             ControllersDrawerSpec.openSystemBluetoothSettings()
         }
+        self.consoleMode.systemUpdateStage = ConsoleSystemUpdateStage.from(checkerStatus: self.updateChecker.status)
 
         self.backgroundTasks = Self.buildBackgroundTasks(
             isSyncing: false,
@@ -161,7 +175,7 @@ public final class AppFlowModel {
         }
     }
 
-    /// Factory creating the live production app model wired to Valve auth, Keychain, VDF/Web sync, artwork cache, and native launcher.
+    /// Factory creating the live production app model wired to Valve auth, Keychain, VDF/Web sync, artwork cache, native launcher, and silent DMG auto-updater.
     public static func makeLiveProductionModel(initialBeat: AppFlowBeat = .splash) -> AppFlowModel {
         AppFlowModel(
             authService: LiveSteamAuthService(),
@@ -170,7 +184,12 @@ public final class AppFlowModel {
             gameLauncher: LiveGameLauncherService(),
             artworkCache: SteamArtworkCache.shared,
             runNativeSetupOnSignIn: true,
-            initialBeat: initialBeat
+            enableLiveLibraryWatch: true,
+            games: [],
+            initialBeat: initialBeat,
+            updateInstaller: LiveAutoUpdateInstaller(),
+            autoStageUpdates: true,
+            persistUpdatePreferences: true
         )
     }
 
@@ -188,7 +207,9 @@ public final class AppFlowModel {
             withAnimation(SteaMetalTheme.Motion.glide) {
                 beat = .home
             }
-            triggerLibrarySync(durationMs: 0)
+            if !isLibrarySyncing && games.isEmpty {
+                triggerLibrarySync(durationMs: 0, showToast: false)
+            }
         } else {
             withAnimation(SteaMetalTheme.Motion.glide) {
                 beat = .welcome
@@ -217,25 +238,73 @@ public final class AppFlowModel {
         }
     }
 
-    /// Starts non-blocking background auto-update check, GameController daemon, and live telemetry loop.
+    /// Starts non-blocking background auto-update engine, Steam library watcher, GameController daemon, and live telemetry loop.
     public func startBackgroundServices() {
         controllerHub.startHardwareMonitoring()
-        updateChecker.scheduleStartupCheck(delayMs: 900) { [weak self] release in
-            guard let self else { return }
-            self.handleBackgroundUpdateDiscovered(release)
-        }
+        updateChecker.scheduleStartupCheck(
+            delayMs: 900,
+            onUpdateAvailable: { [weak self] release in
+                self?.handleBackgroundUpdateDiscovered(release)
+            },
+            onUpdateStaged: { [weak self] release in
+                self?.handleBackgroundUpdateStaged(release)
+            }
+        )
         startTelemetryPolling()
+
+        if enableLiveLibraryWatch {
+            triggerLibrarySync(durationMs: 0, showToast: false)
+            startLiveLibraryWatcher()
+            startPeriodicLibrarySync()
+        }
+    }
+
+    private func startLiveLibraryWatcher() {
+        let watcher = SteamLibraryWatcher()
+        watcher.start { [weak self] in
+            guard let self else { return }
+            self.logStore.append(level: .info, category: .engine, message: "Detected Steam library change on disk; syncing...")
+            self.triggerLibrarySync(durationMs: 0, showToast: self.beat == .home)
+        }
+        self.libraryWatcher = watcher
+    }
+
+    private func startPeriodicLibrarySync() {
+        periodicSyncTask?.cancel()
+        periodicSyncTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(600))
+                guard let self, !Task.isCancelled else { return }
+                if !self.isLibrarySyncing {
+                    self.triggerLibrarySync(durationMs: 0, showToast: false)
+                }
+            }
+        }
     }
 
     /// Processes a background update discovery while strictly honoring the Console Mode Zero Disturbance Guarantee.
     public func handleBackgroundUpdateDiscovered(_ release: ReleaseUpdateInfo) {
         consoleMode.systemUpdateStage = .available(version: release.version.description)
         guard canInterruptWithDesktopNotifications else { return }
+        let progress = updateChecker.autoStageOnDiscovery ? 0.05 : 1.0
+        notifyProgress(
+            task: .update,
+            subject: "SteaMetal \(release.version)",
+            progress: progress
+        )
+    }
+
+    /// Processes a verified, silently staged update while honoring the Console Mode Zero Disturbance Guarantee.
+    public func handleBackgroundUpdateStaged(_ release: ReleaseUpdateInfo) {
+        consoleMode.systemUpdateStage = .installed(version: release.version.description)
+        guard canInterruptWithDesktopNotifications else { return }
         notifyProgress(
             task: .update,
             subject: "SteaMetal \(release.version)",
             progress: 1.0
-        )
+        ) { [weak self] in
+            _ = self?.updateChecker.applyStagedUpdateOnQuit(relaunch: true, terminateApp: true)
+        }
     }
 
     public func syncConsoleUpdateStageFromChecker() {
@@ -297,12 +366,19 @@ public final class AppFlowModel {
             consoleUpdateTask?.cancel()
             consoleUpdateTask = Task { @MainActor [weak self] in
                 guard let self else { return }
-                let result = await self.updateChecker.checkNow(silentIfOffline: true)
+                let result = await self.updateChecker.checkNow(silentIfOffline: self.consoleMode.isActive)
                 guard !Task.isCancelled else { return }
-                if case .updateAvailable(let info) = result {
+                switch result {
+                case .updateAvailable(let info):
                     self.consoleMode.systemUpdateStage = .available(version: info.version.description)
                     self.showConsoleToast("SteaMetal v\(info.version) ready to install")
-                } else {
+                    if self.updateChecker.autoStageOnDiscovery, self.updateChecker.installer != nil {
+                        self.triggerConsoleUpdateRow(silentDelayMs: silentDelayMs)
+                    }
+                case .staged(let info, _):
+                    self.consoleMode.systemUpdateStage = .installed(version: info.version.description)
+                    self.showConsoleToast("SteaMetal v\(info.version) ready to restart")
+                default:
                     self.consoleMode.systemUpdateStage = .current
                     self.showConsoleToast("SteaMetal v\(self.updateChecker.currentVersion) is up to date")
                 }
@@ -311,21 +387,48 @@ public final class AppFlowModel {
         case .available(let version):
             consoleMode.systemUpdateStage = .installing(version: version)
             consoleUpdateTask?.cancel()
-            consoleUpdateTask = Task { @MainActor [weak self] in
-                if silentDelayMs > 0 {
-                    try? await Task.sleep(for: .milliseconds(silentDelayMs))
+            if updateChecker.installer != nil, let release = updateChecker.pendingRelease {
+                let toastID = UUID()
+                consoleUpdateTask = Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    let record = await self.updateChecker.downloadAndStage(release) { [weak self] frac in
+                        guard let self, self.canInterruptWithDesktopNotifications else { return }
+                        self.notifyProgress(id: toastID, task: .update, subject: "SteaMetal \(release.version)", progress: frac)
+                    }
+                    guard !Task.isCancelled else { return }
+                    if let record {
+                        self.consoleMode.systemUpdateStage = .installed(version: record.release.version.description)
+                        self.showConsoleToast("SteaMetal v\(record.release.version) ready · restart to apply")
+                        if self.canInterruptWithDesktopNotifications {
+                            self.notifyProgress(id: toastID, task: .update, subject: "SteaMetal \(record.release.version)", progress: 1.0) { [weak self] in
+                                _ = self?.updateChecker.applyStagedUpdateOnQuit(relaunch: true, terminateApp: true)
+                            }
+                        }
+                    } else {
+                        self.consoleMode.systemUpdateStage = .available(version: version)
+                        self.showConsoleToast("Update download failed · try again later")
+                    }
                 }
-                guard let self, !Task.isCancelled else { return }
-                self.consoleMode.systemUpdateStage = .installed(version: version)
-                self.logStore.append(
-                    level: .notice,
-                    category: .updater,
-                    message: "Staged SteaMetal v\(version) silently in background for next launch."
-                )
-                self.showConsoleToast("SteaMetal v\(version) ready for next launch")
+            } else {
+                consoleUpdateTask = Task { @MainActor [weak self] in
+                    if silentDelayMs > 0 {
+                        try? await Task.sleep(for: .milliseconds(silentDelayMs))
+                    }
+                    guard let self, !Task.isCancelled else { return }
+                    self.consoleMode.systemUpdateStage = .installed(version: version)
+                    self.logStore.append(
+                        level: .notice,
+                        category: .updater,
+                        message: "Staged SteaMetal v\(version) silently in background for next launch."
+                    )
+                    self.showConsoleToast("SteaMetal v\(version) ready for next launch")
+                }
             }
 
         case .installed(let version):
+            if updateChecker.applyStagedUpdateOnQuit(relaunch: true, terminateApp: true) {
+                return
+            }
             showConsoleToast("v\(version) staged · applies automatically on relaunch")
 
         case .checking, .installing:
@@ -1051,7 +1154,7 @@ public final class AppFlowModel {
         notifyLibrarySynced(event: .library(gameCount: gameCount ?? games.count))
     }
 
-    public func triggerLibrarySync(durationMs: Int = 880) {
+    public func triggerLibrarySync(durationMs: Int = 880, showToast: Bool = true) {
         librarySyncTask?.cancel()
         isLibrarySyncing = true
 
@@ -1060,7 +1163,7 @@ public final class AppFlowModel {
                 try? await Task.sleep(for: .milliseconds(durationMs))
                 guard let self, !Task.isCancelled else { return }
                 self.isLibrarySyncing = false
-                if self.canInterruptWithDesktopNotifications {
+                if showToast && self.canInterruptWithDesktopNotifications {
                     self.notifyLibrarySynced(event: .library(gameCount: self.games.count))
                 }
             }
@@ -1071,6 +1174,7 @@ public final class AppFlowModel {
         let authSvc = authService
         let hw = hardwareSpec
         let sessionSnapshot = currentSession
+        let replaceWhenEmpty = enableLiveLibraryWatch
 
         librarySyncTask = Task { @MainActor [weak self] in
             let result = await syncSvc.syncLibrary(
@@ -1088,12 +1192,25 @@ public final class AppFlowModel {
             if let localName = result.localAccountName, !localName.isEmpty {
                 self.syncedAccountName = localName
             }
-            if !result.games.isEmpty {
+            if !result.games.isEmpty || replaceWhenEmpty {
                 self.games = result.games
-                self.activeGameIndex = max(0, min(self.games.count - 1, self.activeGameIndex))
-                self.prefetchMissingArtwork(for: result.games)
+                self.activeGameIndex = self.games.isEmpty ? 0 : max(0, min(self.games.count - 1, self.activeGameIndex))
+                if !result.games.isEmpty {
+                    self.prefetchMissingArtwork(for: result.games)
+                }
             }
-            if self.canInterruptWithDesktopNotifications {
+
+            let cloudSuffix = result.syncedFromCloud ? ", \(result.cloudOwnedCount) Steam Cloud" : ""
+            self.logStore.append(
+                level: .info,
+                category: .engine,
+                message: "Synced \(result.games.count) Steam games (\(result.localInstalledCount) installed\(cloudSuffix))."
+            )
+            if let note = result.cloudSyncNote {
+                self.logStore.append(level: .info, category: .engine, message: note)
+            }
+
+            if showToast && self.canInterruptWithDesktopNotifications {
                 self.notifyLibrarySynced(event: .library(gameCount: self.games.count))
             }
         }
@@ -1537,7 +1654,7 @@ public struct RootFlowView: View {
                     },
                     onClosePlayabilitySheet: { model.closePlayabilityReport() },
                     onCheckUpdatesNow: {
-                        Task { _ = await model.updateChecker.checkNow(silentIfOffline: false) }
+                        model.triggerConsoleUpdateRow()
                     },
                     onToggleAutoUpdate: { model.updateChecker.isAutoCheckEnabled.toggle() },
                     onToggleGpuGuard: { model.isGpuGuardEnabled.toggle() },
