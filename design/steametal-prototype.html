@@ -103,6 +103,7 @@
 
     .theme-dark .muted { color: rgba(244, 245, 247, 0.52); }
     .theme-light .muted { color: rgba(16, 18, 23, 0.50); }
+    #ovConLayer .muted { color: rgba(245, 247, 251, 0.52); }
 
     .theme-dark .cta-solid { background: #f4f5f7; color: #0a0b0e; }
     .theme-light .cta-solid { background: #101217; color: #ffffff; }
@@ -2221,15 +2222,15 @@
       opacity: 0;
       visibility: hidden;
       pointer-events: none;
-      transform: translateY(14px) scale(0.99);
-      transition: opacity 300ms cubic-bezier(.22,1,.36,1), transform 420ms cubic-bezier(.22,1,.36,1), visibility 0s linear 300ms;
+      transform: translateY(10px) scale(0.992);
+      transition: opacity 150ms ease, transform 240ms cubic-bezier(.22,1,.36,1), visibility 0s linear 150ms;
     }
     .ov-con-subpane.is-on {
       opacity: 1;
       visibility: visible;
       pointer-events: auto;
       transform: translateY(0) scale(1);
-      transition: opacity 340ms cubic-bezier(.22,1,.36,1), transform 440ms cubic-bezier(.16,1,.3,1), visibility 0s linear 0s;
+      transition: opacity 260ms cubic-bezier(.22,1,.36,1) 45ms, transform 360ms cubic-bezier(.16,1,.3,1), visibility 0s linear 0s;
     }
     .ov-con-drawer-wrap {
       position: absolute;
@@ -2317,6 +2318,25 @@
       border-radius: 14px;
       pointer-events: none;
       transition: transform 280ms cubic-bezier(.22,1,.36,1), height 240ms ease;
+    }
+    .ov-sys-focus-bar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      border-radius: 16px;
+      background: #f5f7fb;
+      pointer-events: none;
+      transition: transform 280ms cubic-bezier(.22,1,.36,1), width 240ms ease, height 240ms ease;
+    }
+    .ov-con-perf-thumb {
+      position: absolute;
+      top: 4px;
+      bottom: 4px;
+      left: 0;
+      border-radius: 9999px;
+      background: #f5f7fb;
+      pointer-events: none;
+      transition: transform 300ms cubic-bezier(.22,1,.36,1), width 240ms ease;
     }
     .ov-con-sheet-wrap {
       position: absolute;
@@ -7202,7 +7222,7 @@
     // Console Mode & Gamepad Navigation Studio state
     let ovNavPrompt = "PS"; // Xbox (Locked Kenney Outline) | PS (Locked AL2009man Matte) | Switch (Locked Kenney Outline)
     let ovNavConsoleMode = true; // true: Full-Screen Console Mode | false: Desktop Mode with Entry Trigger
-    let ovNavTabIdx = 0; // 0: Library, 1: Performance, 2: System
+    let ovNavTabIdx = 2; // 0: Library (Locked Cinema Shelf), 1: Performance (Locked Pure Floating), 2: System (Active)
     let ovNavCardIdx = 0; // 0..5
     let ovNavDrawerOpen = false; // Console Menu (Locked 03 · Split Header)
     let ovNavSheetOpen = false;
@@ -7210,12 +7230,19 @@
     let ovNavHeroBuf = 0;
     let ovNavPreloaded = false;
     let ovNavToastTimer = null;
-    let ovNavLastAction = "Console Menu";
+    let ovNavLastAction = "Console System";
+    let ovConPerfSub = 0; // 0: Live | 1: Background | 2: Logs
     let ovConMenuHud = true;
     let ovConMenuCapIdx = 0; // 0: 60 FPS | 1: 120 FPS | 2: Uncapped
     let ovConMenuMfxIdx = 0; // 0: Quality | 1: Balanced | 2: Off
     let ovConMenuVol = 72;
-    let ovConMenuFocusIdx = 0; // 0..4
+    let ovConMenuFocusIdx = 0; // 0..3
+    let ovSysFocusIdx = 0; // 0: Updates | 1: GPU Guard | 2: Graphics Engine | 3: Shader Cache
+    let ovSysUpdateState = "current"; // current | available | checking | installing | installed
+    let ovSysUpdateTimer = null;
+    let ovSysGpuGuard = true;
+    let ovSysEngineIdx = 0; // 0: Auto (Metal) | 1: D3DMetal 4 | 2: DXMT
+    let ovSysCacheCleared = false;
 
     const OV_SPLASH_VARS = [
       { id: "piston-trace", idx: "01", name: "Piston Trace", short: "Piston Trace", desc: "Steam crank locks in first; then both machined titanium M strokes extrude cleanly out of the lower hub and upper piston joint, turning the shoulders and pressing straight down both pillars." },
@@ -7241,9 +7268,9 @@
     ];
 
     const OV_NAV_VARS = [
-      { id: "cm-status-list", idx: "01", name: "Status + Clean List", short: "Status + List", desc: "Centered [M]enu with quiet controller battery strip above 4 equal rows (Controller with tuning symbol, Performance HUD, Frame Limit, Volume) and compact Desktop exit in the footer." },
-      { id: "cm-icon-row", idx: "02", name: "Inline Tuning Icon", short: "Inline Icon", desc: "Pure [M]enu directly over 4 rows: controller row pairs silhouette + name with polished battery and the tuning symbol (zero 'Tune' word), plus compact Desktop exit in the footer." },
-      { id: "cm-controller-bar", idx: "03", name: "Separated Controller", short: "Split Header", desc: "Dedicated controller status strip with circular tuning icon separated by one hairline from the 3 live controls (Performance HUD, Frame Limit, Volume) and compact Desktop footer." }
+      { id: "con-sys-split", idx: "01", name: "About Split", short: "About Split", desc: "Real MacBook Pro hardware portrait & macOS identity anchored left of one vertical hairline, with 4 gliding Silk-White system & silent update controls on the right." },
+      { id: "con-sys-portrait", idx: "02", name: "Center Portrait", short: "Center Portrait", desc: "Centered About-This-Mac hardware portrait & macOS title above one clean hairline and a floating 2x2 spatial grid of controller-navigable system settings." },
+      { id: "con-sys-editorial", idx: "03", name: "Editorial About", short: "Editorial About", desc: "Classic centered vertical About-This-Mac column: hardware portrait, macOS version, and compact gliding Silk-White rows surrounded by calm dark cinema canvas." }
     ];
 
     const OV_MAC_TIERS = [
@@ -7652,6 +7679,163 @@
       requestAnimationFrame(positionOvCmFocusBar);
     }
 
+    const OV_SYS_ENGINE_OPTS = ["Auto (Metal)", "D3DMetal 4", "DXMT"];
+
+    function getOvSysUpdateMeta() {
+      if (ovSysUpdateState === "checking") {
+        return { sub: "Checking quietly in background", val: "Checking...", tone: "muted" };
+      }
+      if (ovSysUpdateState === "available") {
+        return { sub: "SteaMetal v0.4.1 ready in background", val: "Install & Restart", tone: "blue" };
+      }
+      if (ovSysUpdateState === "installing") {
+        return { sub: "Applying v0.4.1 silently in background", val: "Installing...", tone: "blue" };
+      }
+      if (ovSysUpdateState === "installed") {
+        return { sub: "v0.4.1 staged for next launch", val: "Ready", tone: "ok" };
+      }
+      return { sub: "SteaMetal v0.4.0 · Checked in background", val: "Up to date", tone: "ok" };
+    }
+
+    function positionOvConPerfThumb() {
+      const wrap = document.getElementById("ovConPerfPillWrap");
+      const thumb = document.getElementById("ovConPerfThumb");
+      if (!wrap || !thumb) return;
+      const active = document.getElementById("ovConPerfPill_" + ovConPerfSub);
+      if (!active) return;
+      const wRect = wrap.getBoundingClientRect();
+      const bRect = active.getBoundingClientRect();
+      thumb.style.width = `${bRect.width.toFixed(1)}px`;
+      thumb.style.transform = `translateX(${(bRect.left - wRect.left).toFixed(1)}px)`;
+    }
+
+    function setOvConPerfSub(idx) {
+      const target = ((idx % 3) + 3) % 3;
+      if (target === ovConPerfSub && document.getElementById("ovConPerfSub_0")) return;
+      ovConPerfSub = target;
+      syncOvConPerfSubInPlace();
+    }
+
+    function syncOvConPerfSubInPlace() {
+      [0, 1, 2].forEach((i) => {
+        const pane = document.getElementById("ovConPerfSub_" + i);
+        if (pane) pane.classList.toggle("is-on", i === ovConPerfSub);
+        const btn = document.getElementById("ovConPerfPill_" + i);
+        if (btn) {
+          const on = i === ovConPerfSub;
+          btn.style.color = on ? "#080b10" : "rgba(245,247,251,0.56)";
+          btn.style.fontWeight = on ? "600" : "500";
+        }
+      });
+      requestAnimationFrame(positionOvConPerfThumb);
+    }
+
+    function positionOvSysFocusBar() {
+      const list = document.getElementById("ovSysList");
+      const bar = document.getElementById("ovSysFocusBar");
+      if (!list || !bar) return;
+      const active = list.querySelector(`[data-sys-idx="${ovSysFocusIdx}"]`);
+      if (!active) return;
+      const lRect = list.getBoundingClientRect();
+      const aRect = active.getBoundingClientRect();
+      bar.style.width = `${aRect.width.toFixed(1)}px`;
+      bar.style.height = `${aRect.height.toFixed(1)}px`;
+      bar.style.transform = `translate(${(aRect.left - lRect.left).toFixed(1)}px, ${(aRect.top - lRect.top).toFixed(1)}px)`;
+    }
+
+    function syncOvSysInPlace() {
+      const upd = getOvSysUpdateMeta();
+      const engVal = OV_SYS_ENGINE_OPTS[ovSysEngineIdx];
+      const cacheVal = ovSysCacheCleared ? "Clean" : "2.4 GB";
+      const valColor = (tone, on) => {
+        if (tone === "ok") return on ? "#0f7a4d" : "#34d399";
+        if (tone === "blue") return on ? "#1c72e2" : "#4ea1ff";
+        return on ? "rgba(8,11,16,0.62)" : "rgba(245,247,251,0.56)";
+      };
+
+      const updSubEl = document.getElementById("ovSysUpdSub");
+      const updValEl = document.getElementById("ovSysUpdVal");
+      if (updSubEl) updSubEl.textContent = upd.sub;
+      if (updValEl) updValEl.textContent = upd.val;
+      const gpuValEl = document.getElementById("ovSysGpuVal");
+      if (gpuValEl) gpuValEl.textContent = ovSysGpuGuard ? "On" : "Off";
+      const engValEl = document.getElementById("ovSysEngVal");
+      if (engValEl) engValEl.textContent = engVal;
+      const cacheValEl = document.getElementById("ovSysCacheVal");
+      if (cacheValEl) cacheValEl.textContent = cacheVal;
+
+      document.querySelectorAll("[data-sys-idx]").forEach((el) => {
+        const idx = Number(el.dataset.sysIdx);
+        const on = idx === ovSysFocusIdx;
+        el.classList.toggle("is-focus", on);
+        el.style.color = on ? "#080b10" : "rgba(245,247,251,0.72)";
+        el.querySelectorAll("[data-sys-sub]").forEach((s) => {
+          s.style.color = on ? "rgba(8,11,16,0.58)" : "rgba(245,247,251,0.46)";
+        });
+        el.querySelectorAll("[data-sys-val]").forEach((s) => {
+          const kind = s.dataset.sysVal;
+          if (kind === "upd") s.style.color = valColor(upd.tone, on);
+          else if (kind === "gpu") s.style.color = valColor(ovSysGpuGuard ? "ok" : "muted", on);
+          else s.style.color = on ? "rgba(8,11,16,0.72)" : "rgba(245,247,251,0.62)";
+        });
+      });
+
+      ["current", "available"].forEach((s) => {
+        const b = document.getElementById("ovSysScBtn_" + s);
+        const isCurrent = s === "current" ? (ovSysUpdateState === "current" || ovSysUpdateState === "checking") : (ovSysUpdateState === "available" || ovSysUpdateState === "installing" || ovSysUpdateState === "installed");
+        if (b) { b.classList.toggle("is-on", isCurrent); b.classList.toggle("muted", !isCurrent); }
+      });
+
+      requestAnimationFrame(positionOvSysFocusBar);
+    }
+
+    function setOvSysUpdateScenario(state) {
+      if (ovSysUpdateTimer) { clearTimeout(ovSysUpdateTimer); ovSysUpdateTimer = null; }
+      ovSysUpdateState = state;
+      syncOvSysInPlace();
+    }
+
+    function actOvSysItem(idx, triggerAction = true) {
+      ovSysFocusIdx = Math.max(0, Math.min(3, idx));
+      if (triggerAction) {
+        if (ovSysFocusIdx === 0) {
+          if (ovSysUpdateState === "current") {
+            ovSysUpdateState = "checking";
+            syncOvSysInPlace();
+            if (ovSysUpdateTimer) clearTimeout(ovSysUpdateTimer);
+            ovSysUpdateTimer = setTimeout(() => {
+              ovSysUpdateState = "current";
+              syncOvSysInPlace();
+              showOvConToast("SteaMetal v0.4.0 is up to date");
+            }, 650);
+            return;
+          } else if (ovSysUpdateState === "available") {
+            ovSysUpdateState = "installing";
+            syncOvSysInPlace();
+            if (ovSysUpdateTimer) clearTimeout(ovSysUpdateTimer);
+            ovSysUpdateTimer = setTimeout(() => {
+              ovSysUpdateState = "installed";
+              syncOvSysInPlace();
+              showOvConToast("SteaMetal v0.4.1 ready for next launch");
+            }, 850);
+            return;
+          } else if (ovSysUpdateState === "installed") {
+            showOvConToast("v0.4.1 staged · applies automatically on relaunch");
+          }
+        } else if (ovSysFocusIdx === 1) {
+          ovSysGpuGuard = !ovSysGpuGuard;
+          showOvConToast(`GPU Guard · ${ovSysGpuGuard ? "On" : "Off"}`);
+        } else if (ovSysFocusIdx === 2) {
+          ovSysEngineIdx = (ovSysEngineIdx + 1) % OV_SYS_ENGINE_OPTS.length;
+          showOvConToast(`Graphics Engine · ${OV_SYS_ENGINE_OPTS[ovSysEngineIdx]}`);
+        } else if (ovSysFocusIdx === 3) {
+          ovSysCacheCleared = !ovSysCacheCleared;
+          showOvConToast(ovSysCacheCleared ? "Cleared 2.4 GB shader cache" : "Pre-warmed 2.4 GB shader cache");
+        }
+      }
+      syncOvSysInPlace();
+    }
+
     function sendOvNavCmd(cmd) {
       if (cmd === "home") {
         toggleOvConsoleMode();
@@ -7699,14 +7883,52 @@
         ovNavTabIdx = (ovNavTabIdx + 1) % 3;
         ovNavLastAction = `Switched to ${["Library", "Performance", "System"][ovNavTabIdx]}`;
         opts.tabChanged = true;
+      } else if (cmd === "up" || cmd === "down") {
+        if (ovNavDrawerOpen || ovNavSheetOpen) return;
+        if (ovNavTabIdx === 2) {
+          const isGrid = (ovVarIdx[4] || 0) === 1;
+          const step = cmd === "up" ? (isGrid ? -2 : -1) : (isGrid ? 2 : 1);
+          ovSysFocusIdx = (ovSysFocusIdx + step + 4) % 4;
+          syncOvSysInPlace();
+          return;
+        }
+        return;
       } else if (cmd === "left") {
-        if (ovNavDrawerOpen || ovNavSheetOpen || ovNavTabIdx !== 0) return;
+        if (ovNavDrawerOpen || ovNavSheetOpen) return;
+        if (ovNavTabIdx === 1) { setOvConPerfSub(ovConPerfSub - 1); return; }
+        if (ovNavTabIdx === 2) {
+          const isGrid = (ovVarIdx[4] || 0) === 1;
+          if (isGrid) {
+            ovSysFocusIdx = (ovSysFocusIdx + 3) % 4;
+            syncOvSysInPlace();
+          } else if (ovSysFocusIdx === 1) {
+            actOvSysItem(1, true);
+          } else if (ovSysFocusIdx === 2) {
+            ovSysEngineIdx = (ovSysEngineIdx + OV_SYS_ENGINE_OPTS.length - 1) % OV_SYS_ENGINE_OPTS.length;
+            showOvConToast(`Graphics Engine · ${OV_SYS_ENGINE_OPTS[ovSysEngineIdx]}`);
+            syncOvSysInPlace();
+          }
+          return;
+        }
+        if (ovNavTabIdx !== 0) return;
         ovNavCardIdx = (ovNavCardIdx + OV_NAV_GAMES.length - 1) % OV_NAV_GAMES.length;
         ovNavLastAction = `Focused ${OV_NAV_GAMES[ovNavCardIdx].title}`;
         opts.gameChanged = true;
         opts.dir = -1;
       } else if (cmd === "right") {
-        if (ovNavDrawerOpen || ovNavSheetOpen || ovNavTabIdx !== 0) return;
+        if (ovNavDrawerOpen || ovNavSheetOpen) return;
+        if (ovNavTabIdx === 1) { setOvConPerfSub(ovConPerfSub + 1); return; }
+        if (ovNavTabIdx === 2) {
+          const isGrid = (ovVarIdx[4] || 0) === 1;
+          if (isGrid) {
+            ovSysFocusIdx = (ovSysFocusIdx + 1) % 4;
+            syncOvSysInPlace();
+          } else if (ovSysFocusIdx === 1 || ovSysFocusIdx === 2) {
+            actOvSysItem(ovSysFocusIdx, true);
+          }
+          return;
+        }
+        if (ovNavTabIdx !== 0) return;
         ovNavCardIdx = (ovNavCardIdx + 1) % OV_NAV_GAMES.length;
         ovNavLastAction = `Focused ${OV_NAV_GAMES[ovNavCardIdx].title}`;
         opts.gameChanged = true;
@@ -7714,7 +7936,7 @@
       } else if (cmd === "y") {
         ovNavSheetOpen = false;
         ovNavDrawerOpen = !ovNavDrawerOpen;
-        ovNavLastAction = ovNavDrawerOpen ? "Opened Console Menu" : "Closed Console Menu";
+        ovNavLastAction = ovNavDrawerOpen ? "Opened Menu" : "Closed Menu";
         opts.overlayChanged = true;
       } else if (cmd === "x") {
         if (ovNavTabIdx !== 0) return;
@@ -7723,8 +7945,9 @@
         ovNavLastAction = ovNavSheetOpen ? `Checked ${OV_NAV_GAMES[ovNavCardIdx].title}` : "Closed Playability";
         opts.overlayChanged = true;
       } else if (cmd === "b") {
-        if (ovNavDrawerOpen) { ovNavDrawerOpen = false; ovNavLastAction = "Closed Console Menu"; opts.overlayChanged = true; }
+        if (ovNavDrawerOpen) { ovNavDrawerOpen = false; ovNavLastAction = "Closed Menu"; opts.overlayChanged = true; }
         else if (ovNavSheetOpen) { ovNavSheetOpen = false; ovNavLastAction = "Closed Playability"; opts.overlayChanged = true; }
+        else if (ovNavTabIdx === 1 && ovConPerfSub !== 0) { setOvConPerfSub(0); return; }
         else if (ovNavTabIdx !== 0) { ovNavTabIdx = 0; ovNavLastAction = "Returned to Library"; opts.tabChanged = true; }
         else { showOvConToast(`Press ${ovNavPrompt === "PS" ? "PS" : (ovNavPrompt === "Switch" ? "Home" : "Guide")} or Shift+Cmd+C to return to Desktop`); return; }
       } else if (cmd === "a") {
@@ -7738,6 +7961,9 @@
           showOvConToast(`${g.installed ? "Launching" : "Installing with Preset:"} ${g.title}`);
         } else if (ovNavTabIdx === 0) {
           showOvConToast(`${g.installed ? "Launching" : "Installing with Preset:"} ${g.title}`);
+        } else if (ovNavTabIdx === 2) {
+          actOvSysItem(ovSysFocusIdx, true);
+          return;
         } else {
           showOvConToast("Selected");
         }
@@ -7792,31 +8018,41 @@
 
     function renderOvNavMiniThumb(idx) {
       if (idx === 0) {
-        // 01 Status + Clean List: [M]enu + quiet status line + 4 equal gliding rows + compact footer
+        // 01 About Split: Mac portrait left | vertical hairline | 4 gliding rows right
         return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="46" height="30" viewBox="0 0 46 30" fill="none">
           <rect x="4" y="3" width="38" height="24" rx="5" stroke="currentColor" stroke-opacity="0.30" stroke-width="1.2"/>
-          <line x1="17" y1="7.2" x2="29" y2="7.2" stroke="currentColor" stroke-opacity="0.36" stroke-width="1.2" stroke-linecap="round"/>
-          <rect x="13" y="10" width="20" height="3.8" rx="1.9" fill="currentColor" fill-opacity="0.82"/>
-          <line x1="15" y1="16.5" x2="31" y2="16.5" stroke="currentColor" stroke-opacity="0.32" stroke-width="1.3" stroke-linecap="round"/>
-          <line x1="15" y1="20.2" x2="31" y2="20.2" stroke="currentColor" stroke-opacity="0.32" stroke-width="1.3" stroke-linecap="round"/>
+          <rect x="8.5" y="8" width="9.5" height="6.8" rx="1.2" stroke="currentColor" stroke-opacity="0.72" stroke-width="1.15"/>
+          <line x1="7.2" y1="16" x2="19.3" y2="16" stroke="currentColor" stroke-opacity="0.72" stroke-width="1.3" stroke-linecap="round"/>
+          <line x1="9.5" y1="19.8" x2="17" y2="19.8" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.1" stroke-linecap="round"/>
+          <line x1="22" y1="6.5" x2="22" y2="23.5" stroke="currentColor" stroke-opacity="0.22" stroke-width="1"/>
+          <rect x="24.5" y="7.5" width="14" height="3.6" rx="1.6" fill="currentColor" fill-opacity="0.82"/>
+          <line x1="25.5" y1="14.5" x2="37.5" y2="14.5" stroke="currentColor" stroke-opacity="0.36" stroke-width="1.3" stroke-linecap="round"/>
+          <line x1="25.5" y1="18.5" x2="37.5" y2="18.5" stroke="currentColor" stroke-opacity="0.36" stroke-width="1.3" stroke-linecap="round"/>
+          <line x1="25.5" y1="22.5" x2="37.5" y2="22.5" stroke="currentColor" stroke-opacity="0.36" stroke-width="1.3" stroke-linecap="round"/>
         </svg></div>`;
       }
       if (idx === 1) {
-        // 02 Inline Tuning Icon: [M]enu directly over 4 rows with battery + tuning glyph
+        // 02 Center Portrait: Centered Mac hero over hairline + 2x2 spatial grid
         return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="46" height="30" viewBox="0 0 46 30" fill="none">
           <rect x="4" y="3" width="38" height="24" rx="5" stroke="currentColor" stroke-opacity="0.30" stroke-width="1.2"/>
-          <rect x="12.5" y="8.2" width="21" height="4.4" rx="2.2" fill="currentColor" fill-opacity="0.82"/>
-          <line x1="14.5" y1="15.6" x2="31.5" y2="15.6" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.4" stroke-linecap="round"/>
-          <line x1="14.5" y1="19.6" x2="31.5" y2="19.6" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.4" stroke-linecap="round"/>
+          <rect x="18.2" y="6" width="9.6" height="6.2" rx="1.2" stroke="currentColor" stroke-opacity="0.78" stroke-width="1.15"/>
+          <line x1="16.8" y1="13.2" x2="29.2" y2="13.2" stroke="currentColor" stroke-opacity="0.78" stroke-width="1.3" stroke-linecap="round"/>
+          <line x1="8" y1="16.2" x2="38" y2="16.2" stroke="currentColor" stroke-opacity="0.20" stroke-width="1"/>
+          <rect x="8.5" y="18.2" width="13" height="3.2" rx="1.4" fill="currentColor" fill-opacity="0.82"/>
+          <rect x="24.5" y="18.2" width="13" height="3.2" rx="1.4" fill="currentColor" fill-opacity="0.22"/>
+          <rect x="8.5" y="22.4" width="13" height="3.2" rx="1.4" fill="currentColor" fill-opacity="0.22"/>
+          <rect x="24.5" y="22.4" width="13" height="3.2" rx="1.4" fill="currentColor" fill-opacity="0.22"/>
         </svg></div>`;
       }
-      // 03 Separated Controller: Dedicated controller bar + hairline + 3 controls
+      // 03 Editorial About: Centered About-This-Mac narrow vertical stack
       return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="46" height="30" viewBox="0 0 46 30" fill="none">
         <rect x="4" y="3" width="38" height="24" rx="5" stroke="currentColor" stroke-opacity="0.30" stroke-width="1.2"/>
-        <rect x="12.5" y="7" width="21" height="5" rx="2.5" fill="currentColor" fill-opacity="0.82"/>
-        <line x1="13" y1="14.5" x2="33" y2="14.5" stroke="currentColor" stroke-opacity="0.22" stroke-width="1"/>
-        <line x1="14.5" y1="18" x2="31.5" y2="18" stroke="currentColor" stroke-opacity="0.36" stroke-width="1.3" stroke-linecap="round"/>
-        <line x1="14.5" y1="21.5" x2="31.5" y2="21.5" stroke="currentColor" stroke-opacity="0.36" stroke-width="1.3" stroke-linecap="round"/>
+        <rect x="19" y="5.8" width="8" height="5.2" rx="1" stroke="currentColor" stroke-opacity="0.78" stroke-width="1.1"/>
+        <line x1="17.8" y1="12" x2="28.2" y2="12" stroke="currentColor" stroke-opacity="0.78" stroke-width="1.2" stroke-linecap="round"/>
+        <line x1="14" y1="14.8" x2="32" y2="14.8" stroke="currentColor" stroke-opacity="0.20" stroke-width="1"/>
+        <rect x="14" y="16.8" width="18" height="2.8" rx="1.2" fill="currentColor" fill-opacity="0.82"/>
+        <line x1="15" y1="21.4" x2="31" y2="21.4" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.2" stroke-linecap="round"/>
+        <line x1="15" y1="24.2" x2="31" y2="24.2" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.2" stroke-linecap="round"/>
       </svg></div>`;
     }
 
@@ -8020,7 +8256,17 @@
         const pane = document.getElementById("ovConSubPane_" + i);
         if (pane) pane.classList.toggle("is-on", i === ovNavTabIdx);
       });
-      requestAnimationFrame(positionOvConNavThumb);
+      const tabDim = document.getElementById("ovConTabDim");
+      if (tabDim) tabDim.style.opacity = ovNavTabIdx === 0 ? "0" : "1";
+      const perfScBar = document.getElementById("ovConPerfScBar");
+      if (perfScBar) perfScBar.style.display = ovNavTabIdx === 1 ? "flex" : "none";
+      const sysScBar = document.getElementById("ovConSysScBar");
+      if (sysScBar) sysScBar.style.display = ovNavTabIdx === 2 ? "flex" : "none";
+      requestAnimationFrame(() => {
+        positionOvConNavThumb();
+        positionOvConPerfThumb();
+        positionOvSysFocusBar();
+      });
 
       // 5. Slide-In Quick Menu (Y) & Spring-Pop Playability Sheet (X)
       const drawer = document.getElementById("ovConDrawerWrap");
@@ -12348,88 +12594,233 @@
             </span>
           </button>`;
 
-        let menuInnerBodyHTML = "";
-        if (vIdx === 0) {
-          // 01 · STATUS + CLEAN LIST: Quiet controller battery strip under [M]enu + 4 equal rows (Controller -> tuning icon)
-          menuInnerBodyHTML = `
-            <div class="flex flex-col items-center gap-2.5">
+        // Locked 03 · Split Header [M]enu Overlay (Center Focus, dedicated controller row + hairline + 3 live controls + compact Desktop footer)
+        const consoleMenuOverlayHTML = `
+          <div id="ovConDrawerWrap" class="ov-con-center-wrap ${ovNavDrawerOpen ? "is-open" : ""}" onclick="if(event.target===this)sendOvNavCmd('b')">
+            <div class="ov-con-center-body w-full max-w-[392px] px-4 flex flex-col gap-6" style="color:${conInk}">
               ${menuWordmarkHTML}
-              <div class="inline-flex items-center gap-2 text-[11.5px]" style="--pop-cut:#090b10;color:rgba(245,247,251,0.56)">
-                <span id="ovConDrawerCtrlSvg" data-sz="20" class="inline-flex items-center">${renderHwControllerSVG(hwCtrl, 20)}</span>
-                <span id="ovConDrawerCtrlName" class="font-medium">${hwCtrl.name}</span>
-                <span class="opacity-35">·</span>
-                <span id="ovConDrawerBattSvg" class="inline-flex items-center">${renderPolishedBatterySVG(hwCtrl.batt)}</span>
-                <span id="ovConDrawerCtrlBatt" class="tabular-nums">${hwCtrl.batt}%</span>
-                <span class="opacity-80">${renderConnSymbolSVG(false, 0.82)}</span>
-              </div>
-            </div>
 
-            <div id="ovCmList" class="relative space-y-1">
-              <div id="ovCmFocusBar" class="ov-cm-focus-bar" style="background:#f5f7fb;height:48px"></div>
-              <button type="button" data-cm-idx="0" onclick="actOvConMenu(0,true)" class="${itemCls}" style="color:${onCol(0)}">
-                <span class="text-[14.5px] font-semibold" style="font-family:${f.title}">Controller</span>
-                <span data-cm-sub class="inline-flex items-center" style="color:${subCol(0)}">${renderTuneGlyphSVG(15, 1.9)}</span>
-              </button>
-              ${sharedControlsHTML}
-            </div>`;
-        } else if (vIdx === 1) {
-          // 02 · INLINE TUNING ICON: [M]enu directly over 4 rows; row 0 pairs silhouette + name with polished battery + tuning glyph
-          menuInnerBodyHTML = `
-            ${menuWordmarkHTML}
+              <div id="ovCmList" class="relative" style="--pop-cut:#090b10">
+                <div id="ovCmFocusBar" class="ov-cm-focus-bar" style="background:#f5f7fb;height:56px"></div>
 
-            <div id="ovCmList" class="relative space-y-1" style="--pop-cut:#090b10">
-              <div id="ovCmFocusBar" class="ov-cm-focus-bar" style="background:#f5f7fb;height:48px"></div>
-              <button type="button" data-cm-idx="0" onclick="actOvConMenu(0,true)" class="${itemCls}" style="color:${onCol(0)}">
-                <span class="flex items-center gap-3 min-w-0">
-                  <span id="ovConDrawerCtrlSvg" data-sz="24" data-cm-inv class="w-6 flex items-center justify-center shrink-0" style="${ovConMenuFocusIdx === 0 ? "filter:invert(1)" : ""}">${renderHwControllerSVG(hwCtrl, 24)}</span>
-                  <span id="ovConDrawerCtrlName" class="text-[14.5px] font-semibold truncate" style="font-family:${f.title}">${hwCtrl.name}</span>
-                </span>
-                <span class="inline-flex items-center gap-2.5 shrink-0">
-                  <span class="inline-flex items-center gap-1.5 text-[12px] tabular-nums" data-cm-sub style="color:${subCol(0)}">
-                    <span id="ovConDrawerBattSvg" data-cm-inv class="inline-flex items-center" style="${ovConMenuFocusIdx === 0 ? "filter:invert(1)" : ""}">${renderPolishedBatterySVG(hwCtrl.batt)}</span>
-                    <span id="ovConDrawerCtrlBatt">${hwCtrl.batt}%</span>
-                  </span>
-                  <span class="inline-flex items-center">${renderTuneGlyphSVG(15, 1.9)}</span>
-                </span>
-              </button>
-              ${sharedControlsHTML}
-            </div>`;
-        } else {
-          // 03 · SEPARATED CONTROLLER: Dedicated hardware controller row with circular tuning button separated by hairline from 3 live controls
-          menuInnerBodyHTML = `
-            ${menuWordmarkHTML}
-
-            <div id="ovCmList" class="relative" style="--pop-cut:#090b10">
-              <div id="ovCmFocusBar" class="ov-cm-focus-bar" style="background:#f5f7fb;height:56px"></div>
-
-              <button type="button" data-cm-idx="0" onclick="actOvConMenu(0,true)" class="ov-cm-item relative z-10 w-full px-4 h-[56px] rounded-[14px] flex items-center justify-between gap-3 text-left cursor-pointer" style="color:${onCol(0)}">
-                <span class="flex items-center gap-3 min-w-0">
-                  <span id="ovConDrawerCtrlSvg" data-sz="28" data-cm-inv class="w-8 flex items-center justify-center shrink-0" style="${ovConMenuFocusIdx === 0 ? "filter:invert(1)" : ""}">${renderHwControllerSVG(hwCtrl, 28)}</span>
-                  <span class="min-w-0 block">
-                    <span id="ovConDrawerCtrlName" class="block text-[14.5px] font-semibold leading-tight truncate" style="font-family:${f.title}">${hwCtrl.name}</span>
-                    <span data-cm-sub class="inline-flex items-center gap-1.5 text-[11px] tabular-nums mt-0.5" style="color:${subCol(0)}">
-                      <span id="ovConDrawerBattSvg" data-cm-inv class="inline-flex items-center" style="${ovConMenuFocusIdx === 0 ? "filter:invert(1)" : ""}">${renderPolishedBatterySVG(hwCtrl.batt)}</span>
-                      <span id="ovConDrawerCtrlBatt">${hwCtrl.batt}%</span>
-                      <span data-cm-inv class="inline-flex items-center opacity-80" style="${ovConMenuFocusIdx === 0 ? "filter:invert(1)" : ""}">${renderConnSymbolSVG(false, 0.78)}</span>
+                <button type="button" data-cm-idx="0" onclick="actOvConMenu(0,true)" class="ov-cm-item relative z-10 w-full px-4 h-[56px] rounded-[14px] flex items-center justify-between gap-3 text-left cursor-pointer" style="color:${onCol(0)}">
+                  <span class="flex items-center gap-3 min-w-0">
+                    <span id="ovConDrawerCtrlSvg" data-sz="28" data-cm-inv class="w-8 flex items-center justify-center shrink-0" style="${ovConMenuFocusIdx === 0 ? "filter:invert(1)" : ""}">${renderHwControllerSVG(hwCtrl, 28)}</span>
+                    <span class="min-w-0 block">
+                      <span id="ovConDrawerCtrlName" class="block text-[14.5px] font-semibold leading-tight truncate" style="font-family:${f.title}">${hwCtrl.name}</span>
+                      <span data-cm-sub class="inline-flex items-center gap-1.5 text-[11px] tabular-nums mt-0.5" style="color:${subCol(0)}">
+                        <span id="ovConDrawerBattSvg" data-cm-inv class="inline-flex items-center" style="${ovConMenuFocusIdx === 0 ? "filter:invert(1)" : ""}">${renderPolishedBatterySVG(hwCtrl.batt)}</span>
+                        <span id="ovConDrawerCtrlBatt">${hwCtrl.batt}%</span>
+                        <span data-cm-inv class="inline-flex items-center opacity-80" style="${ovConMenuFocusIdx === 0 ? "filter:invert(1)" : ""}">${renderConnSymbolSVG(false, 0.78)}</span>
+                      </span>
                     </span>
                   </span>
-                </span>
-                <span data-cm-pill class="w-8 h-8 rounded-full inline-flex items-center justify-center shrink-0 transition-colors" style="background:${ovConMenuFocusIdx === 0 ? "rgba(8,11,16,0.10)" : "rgba(255,255,255,0.08)"};color:${ovConMenuFocusIdx === 0 ? "#080b10" : "#f5f7fb"}">${renderTuneGlyphSVG(14, 1.9)}</span>
-              </button>
+                  <span data-cm-pill class="w-8 h-8 rounded-full inline-flex items-center justify-center shrink-0 transition-colors" style="background:${ovConMenuFocusIdx === 0 ? "rgba(8,11,16,0.10)" : "rgba(255,255,255,0.08)"};color:${ovConMenuFocusIdx === 0 ? "#080b10" : "#f5f7fb"}">${renderTuneGlyphSVG(14, 1.9)}</span>
+                </button>
 
-              <div class="h-px my-2.5 mx-2" style="background:rgba(255,255,255,0.10)"></div>
+                <div class="h-px my-2.5 mx-2" style="background:rgba(255,255,255,0.10)"></div>
 
-              <div class="space-y-1">
-                ${sharedControlsHTML}
+                <div class="space-y-1">
+                  ${sharedControlsHTML}
+                </div>
+              </div>
+
+              ${compactMenuFooterHTML}
+            </div>
+          </div>`;
+
+        // Console Mode Performance Tab (3 Pure Flat 2D Living-Room Variations: 01 Pure Floating | 02 Cinema Split | 03 Horizon Wave)
+        const pSc = OV_PERF_SCENARIOS[ovPerfMode] || OV_PERF_SCENARIOS.playing;
+        const pVerdict = pSc.fps >= 60 ? "Optimal" : (pSc.fps > 0 ? "Playable" : "Standby");
+        const pAccent = pSc.fps >= 58 ? okCol : (pSc.fps > 0 ? blueCol : "rgba(245,247,251,0.40)");
+        const pTrack = "rgba(255,255,255,0.11)";
+        const pGpuAccent = pSc.gpuPct >= 90 ? "#f5a623" : okCol;
+        const pMemFrac = Math.min(1, pSc.memGB / pSc.memTotal);
+        const pMemAccent = pSc.memWarn ? "#f5a623" : blueCol;
+        const pMemValCol = pSc.memWarn ? "#f5a623" : "";
+        const pThermAccent = pSc.thermal === "Warm" ? "#f5a623" : okCol;
+        const pStutterCol = pSc.stutters === 0 ? okCol : "#f5a623";
+
+        const renderConPerfWave = (vw, vh, uid = "conPerfWG") => {
+          if (pSc.fps === 0) {
+            return `<svg width="${vw}" height="${vh}" viewBox="0 0 ${vw} ${vh}" class="block w-full" style="height:${vh}px" fill="none" preserveAspectRatio="none">
+              <line x1="0" y1="${(vh * 0.56).toFixed(1)}" x2="${vw}" y2="${(vh * 0.56).toFixed(1)}" stroke="rgba(255,255,255,0.14)" stroke-dasharray="4 5" stroke-width="1"/>
+              <text x="${(vw / 2).toFixed(1)}" y="${(vh * 0.56 - 10).toFixed(1)}" text-anchor="middle" fill="rgba(245,247,251,0.45)" font-size="12" font-weight="500" style="font-family:${f.ui}">Play any game to see live frame pacing</text>
+            </svg>`;
+          }
+          const wp = buildOvBenchWavePaths(pSc.samples, vw, vh);
+          return `<svg width="${vw}" height="${vh}" viewBox="0 0 ${vw} ${vh}" class="block w-full" style="height:${vh}px" fill="none" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="${uid}" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="${pAccent}" stop-opacity="0.24"/>
+                <stop offset="100%" stop-color="${pAccent}" stop-opacity="0"/>
+              </linearGradient>
+            </defs>
+            <line x1="0" y1="${wp.ref60Y}" x2="${vw}" y2="${wp.ref60Y}" stroke="rgba(255,255,255,0.14)" stroke-dasharray="4 5" stroke-width="1"/>
+            <text x="${vw - 2}" y="${(pSc.fps >= 60 ? wp.ref60Y + 13 : wp.ref60Y - 5).toFixed(1)}" text-anchor="end" fill="rgba(245,247,251,0.44)" font-size="10" font-weight="500" style="font-family:${f.ui}">60 FPS</text>
+            <path d="${wp.area}" fill="url(#${uid})"/>
+            <path d="${wp.line}" stroke="${pAccent}" stroke-width="2.4" stroke-linecap="round"/>
+          </svg>`;
+        };
+
+        const fourMiniDialsHTML = `
+          <div class="grid grid-cols-4 gap-4 items-center">
+            ${renderOvMiniArcDial("GPU", `${pSc.gpuPct}%`, pSc.gpuSub, pSc.gpuPct / 100, pGpuAccent, pTrack)}
+            ${renderOvMiniArcDial("CPU", `${pSc.cpuPct}%`, pSc.cpuSub, pSc.cpuPct / 100, blueCol, pTrack)}
+            ${renderOvMiniArcDial("Memory", `${pSc.memGB}`, `of ${pSc.memTotal} GB`, pMemFrac, pMemAccent, pTrack, pMemValCol, "GB")}
+            ${renderOvMiniArcDial("Thermal", pSc.thermal, pSc.thermalSub, pSc.thermalPct / 100, pThermAccent, pTrack, pThermAccent)}
+          </div>`;
+
+        // Locked Console Mode Performance Tab (01 · Pure Floating, matching Desktop 03 · Pure Floating)
+        const conPerfLiveHTML = `
+          <div class="flex-1 flex flex-col justify-between min-h-0">
+            <div class="flex-1 grid grid-cols-12 items-center gap-8 min-h-0">
+              <div class="col-span-4 flex flex-col items-center justify-center text-center gap-1.5">
+                ${renderOvPerfDialSVG(pSc, pAccent, pTrack, 168, 140)}
+                <p class="text-[11px] font-semibold uppercase tracking-[0.16em]" style="font-family:${f.kicker};color:${pAccent}">${pVerdict}</p>
+              </div>
+              <div class="col-span-8 flex flex-col justify-center gap-3.5">
+                <div class="flex items-end justify-between gap-4">
+                  <div>
+                    <p class="text-[17px] font-semibold tracking-[-0.02em]" style="font-family:${f.title}">${pSc.game}</p>
+                    <p class="text-[12px] mt-0.5" style="color:${conMuted}">${pSc.preset}</p>
+                  </div>
+                  <p class="text-[12.5px] tabular-nums" style="color:${conMuted}">${pSc.fps > 0 ? `1% Low ${pSc.low1} · <span style="color:${pStutterCol};font-weight:600">${pSc.stutterLabel}</span> · ${pSc.frameMs}` : "Standing by"}</p>
+                </div>
+                ${renderConPerfWave(580, 108, "conPerfWG0")}
+              </div>
+            </div>
+            <div class="h-px w-full my-1 shrink-0" style="background:${conLine}"></div>
+            <div class="pt-4 pb-1 shrink-0">${fourMiniDialsHTML}</div>
+          </div>`;
+
+        // Console Mode System Tab (3 Authentic Mac About-Style Variations: 01 About Split | 02 Center Portrait | 03 Editorial About)
+        const sysUpd = getOvSysUpdateMeta();
+        const sysEng = OV_SYS_ENGINE_OPTS[ovSysEngineIdx];
+        const sysCache = ovSysCacheCleared ? "Clean" : "2.4 GB";
+        const sysRowCol = (idx) => idx === ovSysFocusIdx ? "#080b10" : "rgba(245,247,251,0.72)";
+        const sysSubCol = (idx) => idx === ovSysFocusIdx ? "rgba(8,11,16,0.58)" : "rgba(245,247,251,0.46)";
+        const sysValCol = (tone, idx) => {
+          const on = idx === ovSysFocusIdx;
+          if (tone === "ok") return on ? "#0f7a4d" : okCol;
+          if (tone === "blue") return on ? "#1c72e2" : blueCol;
+          return on ? "rgba(8,11,16,0.72)" : "rgba(245,247,251,0.62)";
+        };
+        const macPortraitSrc = "scratch/mac_hardware/macbook_pro_14_m4.png";
+        const sysItems = [
+          { idx: 0, title: "Updates", subId: "ovSysUpdSub", sub: sysUpd.sub, valId: "ovSysUpdVal", valKind: "upd", val: sysUpd.val, tone: sysUpd.tone },
+          { idx: 1, title: "GPU Guard", subId: "", sub: "Pause background apps while playing", valId: "ovSysGpuVal", valKind: "gpu", val: ovSysGpuGuard ? "On" : "Off", tone: ovSysGpuGuard ? "ok" : "muted" },
+          { idx: 2, title: "Graphics Engine", subId: "", sub: "Metal translation layer for Windows games", valId: "ovSysEngVal", valKind: "plain", val: sysEng, tone: "plain" },
+          { idx: 3, title: "Shader Cache", subId: "", sub: "Pre-warmed graphics shaders", valId: "ovSysCacheVal", valKind: "plain", val: sysCache, tone: "plain" }
+        ];
+
+        const renderSysRow = (it, compact = false) => `
+          <button type="button" data-sys-idx="${it.idx}" onclick="actOvSysItem(${it.idx}, true)" class="ov-cm-item relative z-10 w-full ${compact ? "px-4 py-2.5" : "px-5 py-3.5"} rounded-[16px] flex items-center justify-between gap-4 cursor-pointer text-left" style="color:${sysRowCol(it.idx)}">
+            <span class="min-w-0">
+              <span class="block ${compact ? "text-[14px]" : "text-[15px]"} font-semibold tracking-[-0.015em]" style="font-family:${f.title}">${it.title}</span>
+              ${compact ? "" : `<span ${it.subId ? `id="${it.subId}"` : ""} data-sys-sub class="block text-[11.5px] mt-0.5 truncate" style="color:${sysSubCol(it.idx)}">${it.sub}</span>`}
+            </span>
+            <span ${it.valId ? `id="${it.valId}"` : ""} data-sys-val="${it.valKind}" class="${compact ? "text-[13.5px]" : "text-[14px]"} font-semibold tabular-nums shrink-0" style="color:${sysValCol(it.tone, it.idx)}">${it.val}</span>
+          </button>`;
+
+        let conSysBodyHTML = "";
+        if (vIdx === 0) {
+          // 01 · ABOUT SPLIT (Authentic Mac Portrait Left | Vertical Hairline | Gliding Silk-White System Rows Right)
+          conSysBodyHTML = `
+            <div class="flex-1 grid grid-cols-12 gap-0 items-center min-h-0 py-1">
+              <div class="col-span-5 pr-9 h-full flex flex-col items-center justify-center text-center" style="border-right:1px solid ${conLine}">
+                <img src="${macPortraitSrc}" alt="MacBook Pro 14 (M4)" draggable="false" class="w-[236px] h-auto select-none" style="filter:drop-shadow(0 18px 34px rgba(0,0,0,0.62))"/>
+                <h3 class="text-[22px] font-semibold tracking-[-0.025em] mt-5 leading-tight" style="font-family:${f.title}">MacBook Pro 14" (M4)</h3>
+                <p class="text-[13.5px] mt-1 font-medium" style="color:rgba(245,247,251,0.72)">macOS Golden Gate (27.0.1)</p>
+                <div class="mt-4 pt-3.5 px-3 inline-flex items-center justify-center gap-2 text-[11.5px] tabular-nums whitespace-nowrap" style="border-top:1px solid ${conLine};color:${conMuted}">
+                  <span>10-Core GPU</span>
+                  <span style="opacity:0.45">·</span>
+                  <span>16 GB Unified</span>
+                  <span style="opacity:0.45">·</span>
+                  <span>148 GB Free</span>
+                </div>
+              </div>
+              <div class="col-span-7 pl-9 flex flex-col justify-center min-h-0">
+                <div class="flex items-center justify-between px-5 pb-2.5 text-[11px] font-semibold uppercase tracking-[0.14em]" style="font-family:${f.kicker};color:${conMuted}">
+                  <span>System & Updates</span>
+                  <span>v0.4.0</span>
+                </div>
+                <div id="ovSysList" class="relative space-y-1">
+                  <div id="ovSysFocusBar" class="ov-sys-focus-bar"></div>
+                  ${sysItems.map(it => renderSysRow(it, false)).join("")}
+                </div>
+              </div>
+            </div>`;
+        } else if (vIdx === 1) {
+          // 02 · CENTER PORTRAIT (Direct Tribute to Attached Mac Portrait Above Hairline + 2x2 Spatial Grid)
+          conSysBodyHTML = `
+            <div class="flex-1 flex flex-col justify-between min-h-0">
+              <div class="flex flex-col items-center justify-center text-center pt-1 pb-3 shrink-0">
+                <img src="${macPortraitSrc}" alt="MacBook Pro 14 (M4)" draggable="false" class="w-[184px] h-auto select-none" style="filter:drop-shadow(0 14px 28px rgba(0,0,0,0.62))"/>
+                <h3 class="text-[22px] font-semibold tracking-[-0.025em] mt-3.5 leading-tight" style="font-family:${f.title}">MacBook Pro 14" (M4)</h3>
+                <p class="text-[13px] mt-0.5 font-medium" style="color:rgba(245,247,251,0.72)">macOS Golden Gate (27.0.1)</p>
+                <p class="text-[11.5px] mt-1.5 tabular-nums" style="color:${conMuted}">Apple M4 · 10-Core GPU · 16 GB Unified · 148 GB Free</p>
+              </div>
+              <div class="h-px w-full shrink-0" style="background:${conLine}"></div>
+              <div class="pt-4 pb-1 shrink-0">
+                <div id="ovSysList" class="relative grid grid-cols-2 gap-x-6 gap-y-2">
+                  <div id="ovSysFocusBar" class="ov-sys-focus-bar"></div>
+                  ${sysItems.map(it => renderSysRow(it, false)).join("")}
+                </div>
+              </div>
+            </div>`;
+        } else {
+          // 03 · EDITORIAL ABOUT (Centered Narrow Apple About-This-Mac Vertical Stack)
+          conSysBodyHTML = `
+            <div class="flex-1 flex flex-col items-center justify-center min-h-0">
+              <div class="w-full max-w-[520px] flex flex-col items-center">
+                <img src="${macPortraitSrc}" alt="MacBook Pro 14 (M4)" draggable="false" class="w-[152px] h-auto select-none" style="filter:drop-shadow(0 14px 26px rgba(0,0,0,0.60))"/>
+                <h3 class="text-[21px] font-semibold tracking-[-0.025em] mt-3 leading-tight" style="font-family:${f.title}">MacBook Pro 14" (M4)</h3>
+                <p class="text-[12.5px] mt-0.5 font-medium" style="color:rgba(245,247,251,0.72)">macOS Golden Gate (27.0.1)</p>
+                <p class="text-[11px] mt-1 tabular-nums" style="color:${conMuted}">10-Core GPU · 16 GB Unified · 148 GB Free</p>
+                <div class="h-px w-full my-3.5" style="background:${conLine}"></div>
+                <div id="ovSysList" class="relative w-full space-y-0.5">
+                  <div id="ovSysFocusBar" class="ov-sys-focus-bar"></div>
+                  ${sysItems.map(it => renderSysRow(it, true)).join("")}
+                </div>
               </div>
             </div>`;
         }
 
-        const consoleMenuOverlayHTML = `
-          <div id="ovConDrawerWrap" class="ov-con-center-wrap ${ovNavDrawerOpen ? "is-open" : ""}" onclick="if(event.target===this)sendOvNavCmd('b')">
-            <div class="ov-con-center-body w-full max-w-[392px] px-4 flex flex-col gap-6" style="color:${conInk}">
-              ${menuInnerBodyHTML}
-              ${compactMenuFooterHTML}
+        const conPerfBgHTML = `
+          <div class="flex-1 flex flex-col justify-center min-h-0">
+            <div class="flex items-center justify-between pb-3 text-[11px] font-semibold uppercase tracking-[0.14em]" style="font-family:${f.kicker};color:${conMuted};border-bottom:1px solid ${conLine}">
+              <span>Running Services</span>
+              <span class="tabular-nums">${pSc.bg.filter(x => x.active).length} active · ${pSc.memGB} GB unified</span>
+            </div>
+            <div>
+              ${pSc.bg.map((item, idx) => `
+                <div class="py-4 flex items-center justify-between gap-6" style="${idx > 0 ? `border-top:1px solid ${conLine}` : ""}">
+                  <div class="min-w-0">
+                    <p class="text-[15.5px] font-semibold tracking-[-0.015em]" style="font-family:${f.title}">${item.name}</p>
+                    <p class="text-[12.5px] mt-0.5" style="color:${conMuted}">${item.detail}</p>
+                  </div>
+                  <div class="text-right shrink-0">
+                    <p class="text-[11px] font-semibold uppercase tracking-[0.12em]" style="font-family:${f.kicker};color:${item.active ? okCol : conMuted}">${item.status}</p>
+                    <p class="text-[12.5px] tabular-nums mt-0.5" style="color:${conMuted}">${item.stats}</p>
+                  </div>
+                </div>`).join("")}
+            </div>
+          </div>`;
+
+        const conPerfLogsHTML = `
+          <div class="flex-1 flex flex-col justify-center min-h-0">
+            <div class="flex items-center justify-between pb-3 text-[11px] font-semibold uppercase tracking-[0.14em]" style="font-family:${f.kicker};color:${conMuted};border-bottom:1px solid ${conLine}">
+              <span>Live Session Log</span>
+              <span>${OV_SAMPLE_LOGS.length} recent events</span>
+            </div>
+            <div>
+              ${OV_SAMPLE_LOGS.slice(0, 6).map((l, idx) => `
+                <div class="py-3.5 flex items-baseline gap-5 text-[13px]" style="${idx > 0 ? `border-top:1px solid ${conLine}` : ""}">
+                  <span class="text-[11.5px] tabular-nums shrink-0 w-[62px]" style="color:${conMuted}">${l.time}</span>
+                  <span class="text-[11.5px] font-semibold shrink-0 w-[88px]" style="color:${l.level === "notice" ? blueCol : conMuted}">${l.cat}</span>
+                  <span class="truncate" style="color:rgba(245,247,251,0.88)">${l.msg}</span>
+                </div>`).join("")}
             </div>
           </div>`;
 
@@ -12502,6 +12893,7 @@
                   <img id="ovConHero0" ${imgAttr(activeG, "hero")} alt="" class="ov-con-hero-img" style="opacity:1;transform:scale(1) translateX(0)"/>
                   <img id="ovConHero1" ${imgAttr(activeG, "hero")} alt="" class="ov-con-hero-img" style="opacity:0;transform:scale(1.06)"/>
                   <div class="absolute inset-0" style="background:linear-gradient(180deg, rgba(5,6,9,0.66) 0%, rgba(5,6,9,0.08) 28%, rgba(5,6,9,0.56) 58%, rgba(5,6,9,0.96) 79%, #050609 100%)"></div>
+                  <div id="ovConTabDim" class="absolute inset-0 transition-opacity duration-300" style="background:rgba(5,6,9,0.90);backdrop-filter:blur(20px);opacity:${ovNavTabIdx === 0 ? "0" : "1"}"></div>
                 </div>
 
                 <!-- Minimal Top Console HUD with Spring-Sliding Nav Underline -->
@@ -12541,19 +12933,43 @@
                     </div>
                   </div>
 
-                  <!-- Sub-Pane 1: Performance (Locked Pure Floating Summary) -->
-                  <div id="ovConSubPane_1" class="ov-con-subpane ${ovNavTabIdx === 1 ? "is-on" : ""} items-center justify-center px-12 gap-5 text-center">
-                    ${renderOvPerfDialSVG(OV_PERF_SCENARIOS.playing, okCol, "rgba(255,255,255,0.12)", 162, 136)}
-                    <div>
-                      <p class="text-[11.5px] font-semibold uppercase tracking-[0.16em]" style="font-family:${f.kicker};color:${okCol}">Pure Floating · Live</p>
-                      <p class="text-[14px] mt-1.5" style="color:${conMuted}">GPU 68% · CPU 24% · Memory 7.8 GB · Cool</p>
+                  <!-- Sub-Pane 1: Locked Console Mode Performance (01 Pure Floating, no Copy Logs) -->
+                  <div id="ovConSubPane_1" class="ov-con-subpane ${ovNavTabIdx === 1 ? "is-on" : ""} px-10 pt-4 pb-5 justify-between gap-4">
+                    <div class="flex-1 relative min-h-0">
+                      <div id="ovConPerfSub_0" class="ov-con-subpane ${ovConPerfSub === 0 ? "is-on" : ""}">${conPerfLiveHTML}</div>
+                      <div id="ovConPerfSub_1" class="ov-con-subpane ${ovConPerfSub === 1 ? "is-on" : ""}">${conPerfBgHTML}</div>
+                      <div id="ovConPerfSub_2" class="ov-con-subpane ${ovConPerfSub === 2 ? "is-on" : ""}">${conPerfLogsHTML}</div>
+                    </div>
+
+                    <div class="flex items-center justify-between pt-2 shrink-0 text-[11.5px]" style="color:${conMuted}">
+                      <div class="inline-flex items-center gap-2.5">
+                        ${capSlot("dpad_lr", false, 18, "con")}
+                        <div id="ovConPerfPillWrap" class="relative inline-flex items-center gap-1 p-1 rounded-full" style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.09)">
+                          <span id="ovConPerfThumb" class="ov-con-perf-thumb"></span>
+                          ${["Live", "Background", "Logs"].map((lbl, i) => `
+                            <button id="ovConPerfPill_${i}" type="button" onclick="setOvConPerfSub(${i})" class="relative z-10 px-3 py-1 rounded-full text-[11.5px] cursor-pointer transition-colors" style="color:${i === ovConPerfSub ? "#080b10" : "rgba(245,247,251,0.56)"};font-weight:${i === ovConPerfSub ? "600" : "500"}">${lbl}</button>`).join("")}
+                        </div>
+                      </div>
+                      <div class="inline-flex items-center gap-5">
+                        <button type="button" onclick="sendOvNavCmd('y')" class="inline-flex items-center gap-1.5 cursor-pointer">${capSlot("y", false, 16, "con")} <span>Menu</span></button>
+                        <button type="button" onclick="toggleOvConsoleMode(false)" class="inline-flex items-center gap-1.5 cursor-pointer">${capSlot("home", false, 16, "con")} <span>Exit Console</span></button>
+                      </div>
                     </div>
                   </div>
 
-                  <!-- Sub-Pane 2: System -->
-                  <div id="ovConSubPane_2" class="ov-con-subpane ${ovNavTabIdx === 2 ? "is-on" : ""} items-center justify-center px-12 gap-3 text-center">
-                    <p class="text-[28px] font-semibold tracking-[-0.03em]" style="font-family:${f.title}">Apple M4 · 16 GB Unified</p>
-                    <p class="text-[14px]" style="color:${conMuted}">SteaMetal v0.4.0 · Up to date · GPU Guard On</p>
+                  <!-- Sub-Pane 2: Console Mode System (3 Authentic Mac Portrait Variations) -->
+                  <div id="ovConSubPane_2" class="ov-con-subpane ${ovNavTabIdx === 2 ? "is-on" : ""} px-10 pt-4 pb-5 justify-between gap-3">
+                    ${conSysBodyHTML}
+                    <div class="flex items-center justify-between pt-1.5 shrink-0 text-[11.5px]" style="color:${conMuted}">
+                      <div class="inline-flex items-center gap-5">
+                        <span class="inline-flex items-center gap-1.5">${capSlot("dpad_lr", false, 18, "con")} <span>Navigate</span></span>
+                        <button type="button" onclick="sendOvNavCmd('a')" class="inline-flex items-center gap-1.5 cursor-pointer">${capSlot("a", false, 16, "con")} <span>Select</span></button>
+                      </div>
+                      <div class="inline-flex items-center gap-5">
+                        <button type="button" onclick="sendOvNavCmd('y')" class="inline-flex items-center gap-1.5 cursor-pointer">${capSlot("y", false, 16, "con")} <span>Menu</span></button>
+                        <button type="button" onclick="toggleOvConsoleMode(false)" class="inline-flex items-center gap-1.5 cursor-pointer">${capSlot("home", false, 16, "con")} <span>Exit Console</span></button>
+                      </div>
+                    </div>
                   </div>
                 </div>
 
@@ -12602,13 +13018,22 @@
                 <button onclick="sendOvNavCmd('y')" class="tactile px-1.5 py-1 rounded-full cursor-pointer inline-flex items-center">${capSlot("y", false, 19, "desk")}</button>
                 <button onclick="sendOvNavCmd('b')" class="tactile px-1.5 py-1 rounded-full cursor-pointer inline-flex items-center">${capSlot("b", false, 19, "desk")}</button>
               </div>
+              <div id="ovConPerfScBar" class="glass p-1 rounded-full items-center gap-0.5 font-medium" style="display:${ovNavTabIdx === 1 ? "flex" : "none"}">
+                ${["playing", "heavy", "idle"].map(m => `<button onclick="setOvPerfMode('${m}')" class="pill-toggle ${ovPerfMode === m ? "is-on" : "muted"} px-2.5 py-1 rounded-full cursor-pointer">${OV_PERF_SCENARIOS[m].label}</button>`).join("")}
+              </div>
+              <div id="ovConSysScBar" class="glass p-1 rounded-full items-center gap-0.5 font-medium" style="display:${ovNavTabIdx === 2 ? "flex" : "none"}">
+                <button id="ovSysScBtn_current" onclick="setOvSysUpdateScenario('current')" class="pill-toggle ${(ovSysUpdateState === "current" || ovSysUpdateState === "checking") ? "is-on" : "muted"} px-2.5 py-1 rounded-full cursor-pointer">Up to date</button>
+                <button id="ovSysScBtn_available" onclick="setOvSysUpdateScenario('available')" class="pill-toggle ${(ovSysUpdateState === "available" || ovSysUpdateState === "installing" || ovSysUpdateState === "installed") ? "is-on" : "muted"} px-2.5 py-1 rounded-full cursor-pointer">Update Ready</button>
+              </div>
               <button onclick="toggleTheme()" class="tactile glass px-3 py-1.5 rounded-full cursor-pointer">Dark / Light</button>
             </div>
           </div>`;
 
         requestAnimationFrame(() => {
           positionOvConNavThumb();
+          positionOvConPerfThumb();
           positionOvCmFocusBar();
+          positionOvSysFocusBar();
         });
       }
 
