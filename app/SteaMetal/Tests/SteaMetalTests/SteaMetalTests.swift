@@ -2898,10 +2898,251 @@ final class SteaMetalTests: XCTestCase {
             "Sources/SteaMetalCore/PopupToastSystem.swift",
             "Sources/SteaMetalCore/ConsoleModeView.swift",
             "Sources/SteaMetalCore/HomeStageView.swift",
-            "Sources/SteaMetalCore/RootFlowView.swift"
+            "Sources/SteaMetalCore/RootFlowView.swift",
+            "Sources/SteaMetalCore/UpdateCheckerService.swift",
+            "Sources/SteaMetalCore/SteamLibrarySyncService.swift",
+            "Sources/SteaMetalCore/SystemStageView.swift"
         ] {
             let contents = try String(contentsOf: packageRoot.appendingPathComponent(rel), encoding: .utf8)
             XCTAssertFalse(contents.contains("\u{2014}"), "\(rel) must not contain em dashes")
         }
+    }
+
+    // MARK: - 36. Real Auto-Update Download, SHA-256 Verification, Staging & Atomic Swap
+
+    @MainActor
+    func testAutoUpdateRealDownloadStageVerifyChecksumAndAtomicSwapScript() async throws {
+        let shaHex = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+        let releaseJSON = """
+        {
+          "tag_name": "v0.4.2",
+          "name": "SteaMetal 0.4.2",
+          "html_url": "https://github.com/anandakrishnone/steametal/releases/tag/v0.4.2",
+          "body": "Silent update release.",
+          "assets": [
+            {
+              "name": "SteaMetal-0.4.2-AppleSilicon.dmg",
+              "browser_download_url": "https://github.com/anandakrishnone/steametal/releases/download/v0.4.2/SteaMetal-0.4.2-AppleSilicon.dmg"
+            },
+            {
+              "name": "SteaMetal-0.4.2-AppleSilicon.dmg.sha256",
+              "browser_download_url": "https://github.com/anandakrishnone/steametal/releases/download/v0.4.2/SteaMetal-0.4.2-AppleSilicon.dmg.sha256"
+            }
+          ]
+        }
+        """.data(using: .utf8)!
+
+        let parsed = try XCTUnwrap(AutoUpdateChecker.parseGitHubRelease(data: releaseJSON))
+        XCTAssertEqual(parsed.version, SteaMetalVersion(major: 0, minor: 4, patch: 2))
+        XCTAssertTrue(parsed.downloadURL.absoluteString.hasSuffix("SteaMetal-0.4.2-AppleSilicon.dmg"))
+        XCTAssertTrue(parsed.sha256AssetURL?.absoluteString.hasSuffix(".dmg.sha256") == true)
+
+        XCTAssertEqual(
+            LiveAutoUpdateInstaller.parseSHA256Text("\(shaHex)  SteaMetal-0.4.2-AppleSilicon.dmg\n"),
+            shaHex
+        )
+
+        let swapScript = LiveAutoUpdateInstaller.buildAtomicSwapScript(
+            pid: 4242,
+            stagedAppPath: "/tmp/Staged/SteaMetal.app",
+            currentAppPath: "/Applications/SteaMetal.app",
+            updatesRootPath: "/tmp/Updates",
+            relaunch: true
+        )
+        XCTAssertTrue(swapScript.contains("PID=4242"))
+        XCTAssertTrue(swapScript.contains("/usr/bin/ditto"))
+        XCTAssertTrue(swapScript.contains("com.apple.quarantine"))
+        XCTAssertTrue(swapScript.contains("/usr/bin/open -a '/Applications/SteaMetal.app'"))
+
+        let suiteName = "in.airaai.steametal.tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        final class MockUpdateInstaller: UpdateInstalling, @unchecked Sendable {
+            var storedRecord: StagedUpdateRecord?
+            var clearedCount = 0
+            var scheduledRelaunch: Bool?
+            var failWithChecksumMismatch = false
+
+            func loadStagedRecord() -> StagedUpdateRecord? { storedRecord }
+            func clearStagedUpdates() {
+                clearedCount += 1
+                storedRecord = nil
+            }
+            func downloadAndStage(
+                release: ReleaseUpdateInfo,
+                onProgress: @escaping @Sendable (Double) -> Void,
+                onVerifying: @escaping @Sendable () -> Void
+            ) async throws -> StagedUpdateRecord {
+                onProgress(0.5)
+                onVerifying()
+                if failWithChecksumMismatch {
+                    throw AutoUpdateError.checksumMismatch(expected: "aaaa", actual: "bbbb")
+                }
+                let rec = StagedUpdateRecord(
+                    release: release,
+                    stagedAppPath: "/tmp/mock-staged/SteaMetal.app",
+                    verifiedSHA256: "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+                )
+                storedRecord = rec
+                return rec
+            }
+            func scheduleInstallAndRelaunch(stagedAppURL: URL, currentAppURL: URL, relaunch: Bool) throws {
+                scheduledRelaunch = relaunch
+            }
+        }
+
+        let mockInstaller = MockUpdateInstaller()
+        let checker = AutoUpdateChecker(
+            currentVersion: SteaMetalVersion(major: 0, minor: 4, patch: 0),
+            transport: MockUpdateTransport { _, _ in
+                UpdateHTTPResponse(statusCode: 200, etag: "\"v042\"", body: releaseJSON)
+            },
+            installer: mockInstaller,
+            autoStageOnDiscovery: true,
+            persistPreferences: true,
+            userDefaults: defaults
+        )
+
+        // Preference persistence roundtrip
+        checker.isAutoCheckEnabled = false
+        XCTAssertFalse(defaults.bool(forKey: AutoUpdateChecker.autoCheckPreferenceKey))
+        checker.isAutoCheckEnabled = true
+        XCTAssertTrue(defaults.bool(forKey: AutoUpdateChecker.autoCheckPreferenceKey))
+
+        // Full check -> download -> verify -> stage -> schedule atomic swap on `.app` bundle
+        let status = await checker.checkNow(silentIfOffline: false)
+        guard case .updateAvailable(let found) = status else {
+            return XCTFail("Expected updateAvailable, got \(status)")
+        }
+        let staged = await checker.downloadAndStage(found)
+        XCTAssertNotNil(staged)
+        if case .staged(let info, _) = checker.status {
+            XCTAssertEqual(info.version, SteaMetalVersion(major: 0, minor: 4, patch: 2))
+            XCTAssertEqual(ConsoleSystemUpdateStage.from(checkerStatus: checker.status), .installed(version: "0.4.2"))
+        } else {
+            XCTFail("Expected staged status, got \(checker.status)")
+        }
+
+        // Non-.app path refuses safely; .app path schedules atomic swap cleanly
+        XCTAssertFalse(checker.applyStagedUpdateOnQuit(relaunch: true, currentAppURL: URL(fileURLWithPath: "/usr/local/bin/SteaMetalApp")))
+        XCTAssertTrue(checker.applyStagedUpdateOnQuit(relaunch: true, currentAppURL: URL(fileURLWithPath: "/Applications/SteaMetal.app")))
+        XCTAssertEqual(mockInstaller.scheduledRelaunch, true)
+
+        // Restarting on new version v0.4.2 cleans up already-applied staged folder automatically
+        let postUpdateChecker = AutoUpdateChecker(
+            currentVersion: SteaMetalVersion(major: 0, minor: 4, patch: 2),
+            installer: mockInstaller
+        )
+        XCTAssertEqual(mockInstaller.clearedCount, 1)
+        XCTAssertNil(postUpdateChecker.stagedRecord)
+
+        // Tampered payload fails with checksum mismatch and never enters staged state
+        mockInstaller.failWithChecksumMismatch = true
+        let tamperChecker = AutoUpdateChecker(
+            currentVersion: SteaMetalVersion(major: 0, minor: 4, patch: 0),
+            installer: mockInstaller
+        )
+        let failedRecord = await tamperChecker.downloadAndStage(found)
+        XCTAssertNil(failedRecord)
+        if case .failed(let msg) = tamperChecker.status {
+            XCTAssertTrue(msg.lowercased().contains("checksum"))
+        } else {
+            XCTFail("Expected failed checksum status, got \(tamperChecker.status)")
+        }
+    }
+
+    // MARK: - 37. Steam localconfig.vdf, Hashed LibraryCache Art & Standalone Bundle Resource Discovery
+
+    func testLocalConfigVDFHashedLibraryCacheAndBundleResourceDiscovery() throws {
+        let localConfigVDF = """
+        "UserLocalConfigStore"
+        {
+            "Software"
+            {
+                "Valve"
+                {
+                    "Steam"
+                    {
+                        "apps"
+                        {
+                            "367520"
+                            {
+                                "LastPlayed"    "1798200000"
+                                "Playtime"      "420"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        """
+
+        let usage = SteamVDFParser.parseLocalConfigApps(localConfigVDF)
+        let hkUsage = try XCTUnwrap(usage["367520"])
+        XCTAssertEqual(hkUsage.lastPlayedEpoch, 1_798_200_000)
+        XCTAssertEqual(hkUsage.playtimeMinutes, 420)
+
+        let fm = FileManager.default
+        let tmpHome = fm.temporaryDirectory.appendingPathComponent("steametal-sync-\(UUID().uuidString)", isDirectory: true)
+        let tmpBundleRes = fm.temporaryDirectory.appendingPathComponent("steametal-bundle-\(UUID().uuidString)", isDirectory: true)
+        defer {
+            try? fm.removeItem(at: tmpHome)
+            try? fm.removeItem(at: tmpBundleRes)
+        }
+
+        // Create Steam's modern hashed librarycache subfolder (`librarycache/367520/<hash>/library_hero.jpg`)
+        let hashedDir = tmpHome.appendingPathComponent("Library/Application Support/Steam/appcache/librarycache/367520/0daf3933d392d7bb7c5a890917e20c917fcc458e", isDirectory: true)
+        try fm.createDirectory(at: hashedDir, withIntermediateDirectories: true)
+        let heroFile = hashedDir.appendingPathComponent("library_hero.jpg")
+        let headerFile = hashedDir.appendingPathComponent("header.jpg")
+        try Data([0xFF, 0xD8, 0xFF]).write(to: heroFile)
+        try Data([0xFF, 0xD8, 0xFF]).write(to: headerFile)
+
+        XCTAssertEqual(
+            GameLibraryCatalog.discoverLocalArtworkURL(appId: "367520", homeDirectory: tmpHome)?.standardizedFileURL,
+            heroFile.standardizedFileURL
+        )
+        XCTAssertEqual(
+            GameLibraryCatalog.discoverLocalHeaderURL(appId: "367520", homeDirectory: tmpHome)?.standardizedFileURL,
+            headerFile.standardizedFileURL
+        )
+
+        // Verify localconfig.vdf usage enriches manifests with LastPlayed == 0
+        let manifest = SteamAppManifest(
+            appID: "367520",
+            name: "Hollow Knight",
+            stateFlags: 4,
+            installDir: "Hollow Knight",
+            sizeOnDiskBytes: 9_600_000_000,
+            lastPlayedEpoch: 0,
+            steamappsURL: tmpHome.appendingPathComponent("steamapps")
+        )
+        let merged = LiveSteamLibrarySyncService.mergeAndSort(
+            windowsManifests: [],
+            macManifests: [manifest],
+            cloudGames: [],
+            localUsage: usage,
+            hardware: MacHardwareSpec.detectCurrent(),
+            homeDirectory: tmpHome,
+            now: Date(timeIntervalSince1970: 1_798_207_200)
+        )
+        XCTAssertEqual(merged.count, 1)
+        XCTAssertEqual(merged[0].lastPlayedEpoch, 1_798_200_000)
+        XCTAssertEqual(merged[0].playtimeMinutes, 420)
+        XCTAssertTrue(merged[0].playedDetail.contains("2h ago"))
+        XCTAssertEqual(merged[0].localArtworkURL?.standardizedFileURL, heroFile.standardizedFileURL)
+
+        // Verify standalone SteaMetal.app bundle resource fallback for libm4bench.dylib
+        let bundledLibDir = tmpBundleRes.appendingPathComponent("lib", isDirectory: true)
+        try fm.createDirectory(at: bundledLibDir, withIntermediateDirectories: true)
+        let bundledDylib = bundledLibDir.appendingPathComponent("libm4bench.dylib")
+        try Data([0xCF, 0xFA, 0xED, 0xFE]).write(to: bundledDylib)
+
+        let discoveredPaths = SteaMetalRuntimePaths.discover(
+            homeDirectory: tmpHome,
+            bundleResourceURL: tmpBundleRes
+        )
+        XCTAssertEqual(discoveredPaths.benchDylib.standardizedFileURL, bundledDylib.standardizedFileURL)
     }
 }
