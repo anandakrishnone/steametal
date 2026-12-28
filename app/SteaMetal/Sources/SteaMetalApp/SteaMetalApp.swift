@@ -8,7 +8,7 @@ struct SteaMetalDesktopApp: App {
     var body: some Scene {
         WindowGroup("SteaMetal") {
             RootFlowView(model: model)
-                .frame(minWidth: 1040, idealWidth: 1200, minHeight: 720, idealHeight: 780)
+                .frame(minWidth: 880, idealWidth: 1200, minHeight: 620, idealHeight: 780)
                 .onAppear {
                     model.startBackgroundServices()
                 }
