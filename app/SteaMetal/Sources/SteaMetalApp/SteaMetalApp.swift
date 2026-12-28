@@ -3,7 +3,7 @@ import SteaMetalCore
 
 @main
 struct SteaMetalDesktopApp: App {
-    @State private var model = AppFlowModel(initialBeat: .splash)
+    @State private var model = AppFlowModel.makeLiveProductionModel(initialBeat: .splash)
 
     var body: some Scene {
         WindowGroup("SteaMetal") {
