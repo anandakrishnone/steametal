@@ -1277,6 +1277,59 @@ private struct SnapshotRunner {
             theme: .light,
             filename: "desktop_system_editorial_light.png"
         )
+
+        // 11. Console Mode Flush Action Column Popup (Controller Connected + PS5 Outline `[X] Setup`)
+        let consoleCtrlToastCenter = PopupToastCenter(
+            initialItems: [
+                PopupToastItem.controllerConnected(
+                    controller: .dualsense,
+                    batteryPercent: 84,
+                    connection: .bluetooth,
+                    progress: 0.78
+                )
+            ],
+            autoScheduleTimers: false
+        )
+        try render(
+            HomeStageView(
+                games: snapshotGames,
+                activeGameIndex: .constant(0),
+                toastCenter: consoleCtrlToastCenter,
+                consoleMode: .constant(ConsoleModeState(isActive: true, activeTab: .library, isMenuOpen: false)),
+                connectedDevices: [psDualSense],
+                hardwareSpec: m4Spec,
+                deviceIdentity: mbpIdentity,
+                showControllerNavHint: false,
+                controllerPromptStyle: .playstation
+            ),
+            theme: .dark,
+            filename: "console_popup_flush_ps_dark.png"
+        )
+
+        // 12. Console Mode Flush Action Column Popup (Card 03: It Takes Two · Starting game + Coral `[O] Stop`)
+        let consoleLaunchToastCenter = PopupToastCenter(
+            initialItems: [
+                PopupToastItem.gameLaunch(
+                    metadata: LaunchToastMetadata(game: itTakesTwo, phase: .starting)
+                )
+            ],
+            autoScheduleTimers: false
+        )
+        try render(
+            HomeStageView(
+                games: snapshotGames,
+                activeGameIndex: .constant(0),
+                toastCenter: consoleLaunchToastCenter,
+                consoleMode: .constant(ConsoleModeState(isActive: true, activeTab: .library, isMenuOpen: false)),
+                connectedDevices: [psDualSense],
+                hardwareSpec: m4Spec,
+                deviceIdentity: mbpIdentity,
+                showControllerNavHint: false,
+                controllerPromptStyle: .playstation
+            ),
+            theme: .dark,
+            filename: "console_popup_launch_ps_dark.png"
+        )
     }
 
     private func render<V: View>(_ view: V, theme: SteaMetalTheme, filename: String) throws {
