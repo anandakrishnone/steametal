@@ -25,6 +25,7 @@ public struct HomeStageView: View {
     public let testerDevice: ConnectedControllerDevice?
     public let gamepadDiagnostics: LiveGamepadDiagnosticState
     public let hardwareSpec: MacHardwareSpec
+    public let deviceIdentity: MacDeviceIdentity?
     public let telemetrySnapshot: SystemTelemetrySnapshot
     public let frametimesMs: [Double]
     public let frametimeMetrics: FrametimeMetrics
@@ -60,6 +61,7 @@ public struct HomeStageView: View {
     public var onToggleAutoUpdate: (() -> Void)?
     public var onToggleGpuGuard: (() -> Void)?
     public var onToggleAppearance: (() -> Void)?
+    public var onActivateConsoleSystemRow: ((ConsoleSystemRow) -> Void)?
     public var externalTabBinding: Binding<HomeNavTab>?
     public var externalConsoleModeBinding: Binding<ConsoleModeState>?
 
@@ -84,6 +86,7 @@ public struct HomeStageView: View {
         testerDevice: ConnectedControllerDevice? = nil,
         gamepadDiagnostics: LiveGamepadDiagnosticState = .init(),
         hardwareSpec: MacHardwareSpec = .presetM4Base16GB(),
+        deviceIdentity: MacDeviceIdentity? = nil,
         telemetrySnapshot: SystemTelemetrySnapshot = .zero,
         frametimesMs: [Double] = [],
         frametimeMetrics: FrametimeMetrics = .empty,
@@ -118,7 +121,8 @@ public struct HomeStageView: View {
         onCheckUpdatesNow: (() -> Void)? = nil,
         onToggleAutoUpdate: (() -> Void)? = nil,
         onToggleGpuGuard: (() -> Void)? = nil,
-        onToggleAppearance: (() -> Void)? = nil
+        onToggleAppearance: (() -> Void)? = nil,
+        onActivateConsoleSystemRow: ((ConsoleSystemRow) -> Void)? = nil
     ) {
         self.games = games
         self._activeGameIndex = activeGameIndex
@@ -135,6 +139,7 @@ public struct HomeStageView: View {
         self.testerDevice = testerDevice
         self.gamepadDiagnostics = gamepadDiagnostics
         self.hardwareSpec = hardwareSpec
+        self.deviceIdentity = deviceIdentity
         self.telemetrySnapshot = telemetrySnapshot
         self.frametimesMs = frametimesMs
         self.frametimeMetrics = frametimeMetrics
@@ -170,6 +175,7 @@ public struct HomeStageView: View {
         self.onToggleAutoUpdate = onToggleAutoUpdate
         self.onToggleGpuGuard = onToggleGpuGuard
         self.onToggleAppearance = onToggleAppearance
+        self.onActivateConsoleSystemRow = onActivateConsoleSystemRow
     }
 
     private var activeTabBinding: Binding<HomeNavTab> {
@@ -219,6 +225,7 @@ public struct HomeStageView: View {
                         promptStyle: connectedDevices.first?.effectivePromptStyle ?? controllerPromptStyle,
                         activeDevice: connectedDevices.first,
                         hardware: hardwareSpec,
+                        deviceIdentity: deviceIdentity,
                         telemetry: telemetrySnapshot,
                         frametimesMs: frametimesMs,
                         frametimeMetrics: frametimeMetrics,
@@ -234,6 +241,13 @@ public struct HomeStageView: View {
                             } else {
                                 setConsoleModeActive(false)
                                 setControllersPanelOpen(true)
+                            }
+                        },
+                        onActivateSystemRow: { row in
+                            if let onActivateConsoleSystemRow {
+                                onActivateConsoleSystemRow(row)
+                            } else {
+                                activateConsoleSystemRowLocally(row)
                             }
                         },
                         onExitConsoleMode: {
@@ -353,7 +367,7 @@ public struct HomeStageView: View {
                     .zIndex(75)
                 }
 
-                if let toastCenter {
+                if let toastCenter, !isConsoleModeActive {
                     PopupToastOverlay(center: toastCenter)
                         .zIndex(80)
                 }
@@ -507,11 +521,13 @@ public struct HomeStageView: View {
             next.isActive = active
             if !active {
                 next.isMenuOpen = false
+                next.toastMessage = nil
             } else {
                 isControllersPanelOpen = false
                 isAllGamesOpen = false
             }
             consoleModeBinding.wrappedValue = next
+            ConsoleWindowManager.shared.syncConsoleModeFullScreen(isActive: active)
         }
         if isSnapshot {
             apply()
@@ -522,11 +538,33 @@ public struct HomeStageView: View {
         }
     }
 
+    private func activateConsoleSystemRowLocally(_ row: ConsoleSystemRow) {
+        var cur = consoleModeBinding.wrappedValue
+        cur.systemFocusIndex = row.rawValue
+        switch row {
+        case .updates:
+            onCheckUpdatesNow?()
+        case .gpuGuard:
+            onToggleGpuGuard?()
+        case .graphicsEngine:
+            cur.cycleGraphicsEngine(delta: 1)
+        case .shaderCache:
+            cur.toggleShaderCacheCleared()
+        }
+        consoleModeBinding.wrappedValue = cur
+    }
+
     private func handleConsoleKeyPress(_ press: KeyPress) -> KeyPress.Result {
         var cur = consoleModeBinding.wrappedValue
         if press.key == .escape {
             if cur.isMenuOpen {
                 cur.isMenuOpen = false
+                consoleModeBinding.wrappedValue = cur
+            } else if cur.activeTab == .performance && cur.performanceSubTab != .live {
+                cur.performanceSubTab = .live
+                consoleModeBinding.wrappedValue = cur
+            } else if cur.activeTab != .library {
+                cur.activeTab = .library
                 consoleModeBinding.wrappedValue = cur
             } else {
                 setConsoleModeActive(false)
@@ -563,6 +601,65 @@ public struct HomeStageView: View {
                 return .handled
             }
             return .ignored
+        }
+
+        if press.characters == "[" && press.modifiers.isEmpty {
+            cur.switchTab(delta: -1)
+            consoleModeBinding.wrappedValue = cur
+            return .handled
+        }
+        if press.characters == "]" && press.modifiers.isEmpty {
+            cur.switchTab(delta: 1)
+            consoleModeBinding.wrappedValue = cur
+            return .handled
+        }
+
+        if cur.activeTab == .performance {
+            if press.key == .leftArrow {
+                cur.stepPerformanceSubTab(delta: -1)
+                consoleModeBinding.wrappedValue = cur
+                return .handled
+            }
+            if press.key == .rightArrow {
+                cur.stepPerformanceSubTab(delta: 1)
+                consoleModeBinding.wrappedValue = cur
+                return .handled
+            }
+        } else if cur.activeTab == .system {
+            if press.key == .upArrow {
+                cur.moveSystemFocus(delta: -1)
+                consoleModeBinding.wrappedValue = cur
+                return .handled
+            }
+            if press.key == .downArrow {
+                cur.moveSystemFocus(delta: 1)
+                consoleModeBinding.wrappedValue = cur
+                return .handled
+            }
+            if press.key == .leftArrow || press.key == .rightArrow {
+                let delta = press.key == .rightArrow ? 1 : -1
+                if cur.focusedSystemRow == .gpuGuard {
+                    if let onActivateConsoleSystemRow {
+                        onActivateConsoleSystemRow(.gpuGuard)
+                    } else {
+                        onToggleGpuGuard?()
+                    }
+                    return .handled
+                }
+                if cur.focusedSystemRow == .graphicsEngine {
+                    cur.cycleGraphicsEngine(delta: delta)
+                    consoleModeBinding.wrappedValue = cur
+                    return .handled
+                }
+            }
+            if press.key == .return {
+                if let onActivateConsoleSystemRow {
+                    onActivateConsoleSystemRow(cur.focusedSystemRow)
+                } else {
+                    activateConsoleSystemRowLocally(cur.focusedSystemRow)
+                }
+                return .handled
+            }
         }
 
         if press.key == .leftArrow && cur.activeTab == .library {
