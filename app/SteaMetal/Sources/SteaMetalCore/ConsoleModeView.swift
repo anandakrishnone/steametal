@@ -277,6 +277,49 @@ public enum ConsoleModeSpec {
     public static let systemPortraitWidth: CGFloat = 152.0
     public static let systemRowHeight: CGFloat = 41.0
     public static let systemRowRadius: CGFloat = 16.0
+
+    public enum PopupPlacement: Sendable, Equatable {
+        case libraryFlushAboveActions(gapAboveActions: CGFloat, trailingInset: CGFloat)
+        case performanceTopRight(topInset: CGFloat, trailingInset: CGFloat)
+        case systemBottomRight(bottomInset: CGFloat, trailingInset: CGFloat)
+    }
+
+    public static func popupPlacement(for tab: HomeNavTab) -> PopupPlacement {
+        switch tab {
+        case .library:
+            return .libraryFlushAboveActions(
+                gapAboveActions: SteamNavyPopupSpec.consoleFlushLibraryGapAboveActions,
+                trailingInset: SteamNavyPopupSpec.consoleFlushEdgeInset
+            )
+        case .performance:
+            return .performanceTopRight(
+                topInset: SteamNavyPopupSpec.consoleFlushPerfTopInset,
+                trailingInset: SteamNavyPopupSpec.consoleFlushEdgeInset
+            )
+        case .system:
+            return .systemBottomRight(
+                bottomInset: SteamNavyPopupSpec.consoleFlushSystemBottomInset,
+                trailingInset: SteamNavyPopupSpec.consoleFlushEdgeInset
+            )
+        }
+    }
+
+    /// Synthesizes a pure flat Steam Navy 38x38 ring popup from a concise inline Console feedback message.
+    public static func inlineFeedbackPopupItem(message: String) -> PopupToastItem {
+        let parts = message.split(separator: "·", maxSplits: 1, omittingEmptySubsequences: true)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let title = parts.first ?? message
+        let subtitle = parts.count > 1 ? parts[1] : "Console Mode"
+        return PopupToastItem(
+            kind: .sync,
+            title: title,
+            subtitle: subtitle,
+            actionLabel: nil,
+            isWarning: false,
+            duration: 3.4,
+            progress: 0.78
+        )
+    }
 }
 
 // MARK: - Full-Screen Living-Room Console Mode (`Cinema Shelf` + `Pure Floating` + `Editorial About` + `[M]enu`)
@@ -301,6 +344,7 @@ public struct ConsoleModeView: View {
     public let backgroundTasks: [BackgroundTaskUsage]
     public let logStore: SteaMetalLogStore
     public let updateChecker: AutoUpdateChecker
+    public let toastCenter: PopupToastCenter?
     public let isGpuGuardEnabled: Bool
     public let onPlayGame: (GameLibraryItem) -> Void
     public let onCheckGame: (GameLibraryItem) -> Void
@@ -324,6 +368,7 @@ public struct ConsoleModeView: View {
         backgroundTasks: [BackgroundTaskUsage] = [],
         logStore: SteaMetalLogStore = SteaMetalLogStore(),
         updateChecker: AutoUpdateChecker = AutoUpdateChecker(),
+        toastCenter: PopupToastCenter? = nil,
         isGpuGuardEnabled: Bool = true,
         onPlayGame: @escaping (GameLibraryItem) -> Void = { _ in },
         onCheckGame: @escaping (GameLibraryItem) -> Void = { _ in },
@@ -344,6 +389,7 @@ public struct ConsoleModeView: View {
         self.backgroundTasks = backgroundTasks
         self.logStore = logStore
         self.updateChecker = updateChecker
+        self.toastCenter = toastCenter
         self.isGpuGuardEnabled = isGpuGuardEnabled
         self.onPlayGame = onPlayGame
         self.onCheckGame = onCheckGame
@@ -506,6 +552,16 @@ public struct ConsoleModeView: View {
         thermalTitle == "Cool" ? ConsoleModeSpec.okEmerald : ConsoleModeSpec.amberAccent
     }
 
+    private var activeConsolePopupItem: PopupToastItem? {
+        if let latest = toastCenter?.items.last {
+            return latest
+        }
+        if let msg = state.toastMessage, !msg.isEmpty {
+            return ConsoleModeSpec.inlineFeedbackPopupItem(message: msg)
+        }
+        return nil
+    }
+
     // MARK: - Root Console Mode Layout
 
     public var body: some View {
@@ -538,25 +594,10 @@ public struct ConsoleModeView: View {
                 .animation(isSnapshot ? nil : .easeOut(duration: 0.24), value: state.activeTab)
             }
 
-            // Quiet non-intrusive inline Console feedback capsule (never shifts layout or opens OS modals)
-            if let toast = state.toastMessage, !toast.isEmpty {
-                VStack {
-                    Text(toast)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(ConsoleModeSpec.theaterInk)
-                        .padding(.horizontal, 16)
-                        .frame(height: 32)
-                        .background(
-                            Capsule()
-                                .fill(Color(hex: 0x10131A, opacity: 0.88))
-                                .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
-                        )
-                        .padding(.top, 68)
-                    Spacer()
-                }
-                .transition(.opacity.combined(with: .offset(y: -4)))
-                .allowsHitTesting(false)
-                .zIndex(25)
+            // Zero-Occlusion Flush Steam Navy Popups for Performance (top-right) & System (bottom-right)
+            if !state.isMenuOpen, state.activeTab != .library, let popupItem = activeConsolePopupItem {
+                consoleUtilityPopupHost(item: popupItem)
+                    .zIndex(28)
             }
 
             // Locked [M]enu (`03 Split Header` Center Focus Overlay)
@@ -576,6 +617,58 @@ public struct ConsoleModeView: View {
             withAnimation(.easeOut(duration: 0.42)) {
                 heroParallaxOffset = 0
             }
+        }
+    }
+
+    private func consoleFlushPopupCard(_ item: PopupToastItem) -> some View {
+        SteamNavyPopupCardView(
+            item: item,
+            cardWidth: SteamNavyPopupSpec.consoleFlushWidth,
+            cardCornerRadius: SteamNavyPopupSpec.consoleFlushCornerRadius,
+            contentPadding: SteamNavyPopupSpec.consoleFlushPadding,
+            consolePromptStyle: promptStyle,
+            onHoverChanged: { hovering in
+                toastCenter?.setPaused(hovering, for: item.id)
+            },
+            onAction: {
+                toastCenter?.triggerAction(for: item.id)
+            },
+            onDismiss: {
+                if toastCenter?.items.contains(where: { $0.id == item.id }) == true {
+                    toastCenter?.dismiss(id: item.id)
+                } else {
+                    state.toastMessage = nil
+                }
+            }
+        )
+        .transition(.opacity.combined(with: .offset(y: 6)))
+    }
+
+    @ViewBuilder
+    private func consoleUtilityPopupHost(item: PopupToastItem) -> some View {
+        switch ConsoleModeSpec.popupPlacement(for: state.activeTab) {
+        case .performanceTopRight(let topInset, let trailingInset):
+            VStack {
+                HStack {
+                    Spacer()
+                    consoleFlushPopupCard(item)
+                }
+                .padding(.top, topInset)
+                .padding(.trailing, trailingInset)
+                Spacer()
+            }
+        case .systemBottomRight(let bottomInset, let trailingInset):
+            VStack {
+                Spacer()
+                HStack {
+                    Spacer()
+                    consoleFlushPopupCard(item)
+                }
+                .padding(.bottom, bottomInset)
+                .padding(.trailing, trailingInset)
+            }
+        case .libraryFlushAboveActions:
+            EmptyView()
         }
     }
 
@@ -726,7 +819,7 @@ public struct ConsoleModeView: View {
             }
             .frame(width: 200, alignment: .trailing)
         }
-        .padding(.horizontal, 40)
+        .padding(.horizontal, SteamNavyPopupSpec.consoleFlushEdgeInset)
         .padding(.top, 26)
         .padding(.bottom, 10)
     }
@@ -849,6 +942,13 @@ public struct ConsoleModeView: View {
                         }
                         .buttonStyle(FlatTactileButtonStyle(pressedScale: 0.96))
                     }
+                    .overlay(alignment: .bottomTrailing) {
+                        // Locked Flush Action Column: docked exactly 10pt above Play / Check / Menu, flush right!
+                        if !state.isMenuOpen, let popupItem = activeConsolePopupItem {
+                            consoleFlushPopupCard(popupItem)
+                                .padding(.bottom, 44 + SteamNavyPopupSpec.consoleFlushLibraryGapAboveActions)
+                        }
+                    }
                     .padding(.bottom, 4)
                 }
                 .padding(.bottom, 22)
@@ -901,7 +1001,7 @@ public struct ConsoleModeView: View {
                 }
             }
         }
-        .padding(.horizontal, 40)
+        .padding(.horizontal, SteamNavyPopupSpec.consoleFlushEdgeInset)
         .padding(.bottom, 22)
     }
 
