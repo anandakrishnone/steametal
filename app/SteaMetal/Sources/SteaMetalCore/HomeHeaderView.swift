@@ -23,12 +23,16 @@ public struct HomeHeaderView: View {
 
     @Binding public var activeTab: HomeNavTab
     public let isAllGamesOpen: Bool
+    public let isNotificationsPanelOpen: Bool
+    public let hasNotificationBadge: Bool
+    public let isUpdateReadyBadge: Bool
     public let isControllersPanelOpen: Bool
     public let gameCount: Int
     public let isControllerConnected: Bool
     public let controllerPromptStyle: ControllerPromptStyle
     public let onEnterConsoleMode: () -> Void
     public let onSelectLibraryCarousel: () -> Void
+    public let onToggleNotifications: () -> Void
     public let onToggleControllers: () -> Void
     public let onOpenAllGames: () -> Void
 
@@ -38,23 +42,31 @@ public struct HomeHeaderView: View {
     public init(
         activeTab: Binding<HomeNavTab>,
         isAllGamesOpen: Bool,
+        isNotificationsPanelOpen: Bool = false,
+        hasNotificationBadge: Bool = false,
+        isUpdateReadyBadge: Bool = false,
         isControllersPanelOpen: Bool = false,
         gameCount: Int = 1,
         isControllerConnected: Bool = false,
         controllerPromptStyle: ControllerPromptStyle = .xbox,
         onEnterConsoleMode: @escaping () -> Void = {},
         onSelectLibraryCarousel: @escaping () -> Void,
+        onToggleNotifications: @escaping () -> Void = {},
         onToggleControllers: @escaping () -> Void = {},
         onOpenAllGames: @escaping () -> Void
     ) {
         self._activeTab = activeTab
         self.isAllGamesOpen = isAllGamesOpen
+        self.isNotificationsPanelOpen = isNotificationsPanelOpen
+        self.hasNotificationBadge = hasNotificationBadge
+        self.isUpdateReadyBadge = isUpdateReadyBadge
         self.isControllersPanelOpen = isControllersPanelOpen
         self.gameCount = gameCount
         self.isControllerConnected = isControllerConnected
         self.controllerPromptStyle = controllerPromptStyle
         self.onEnterConsoleMode = onEnterConsoleMode
         self.onSelectLibraryCarousel = onSelectLibraryCarousel
+        self.onToggleNotifications = onToggleNotifications
         self.onToggleControllers = onToggleControllers
         self.onOpenAllGames = onOpenAllGames
     }
@@ -144,6 +156,7 @@ public struct HomeHeaderView: View {
 
         return HStack(spacing: 8) {
             consoleModeEntryPill
+            notificationsIconCircleButton
             controllerIconCircleButton
 
             if showAllGames {
@@ -207,6 +220,49 @@ public struct HomeHeaderView: View {
         .buttonStyle(FlatTactileButtonStyle(pressedScale: 0.95))
         .accessibilityLabel("Enter Console Mode")
         .help("Enter Console Mode (Shift+Cmd+C)")
+    }
+
+    private var notificationsIconCircleButton: some View {
+        let badgeColor: Color = {
+            if isUpdateReadyBadge {
+                return theme.isDark ? Color(hex: 0x34D399) : Color(hex: 0x0F7A4D)
+            }
+            return theme.isDark ? Color(hex: 0x4EA1FF) : Color(hex: 0x1C72E2)
+        }()
+
+        return Button(action: onToggleNotifications) {
+            ZStack(alignment: .topTrailing) {
+                NotificationBellIconView(size: 16.5)
+                    .foregroundStyle(isNotificationsPanelOpen ? theme.heroIconActiveInk : theme.primaryInk)
+                    .frame(width: 36, height: 36)
+                    .background(
+                        Circle()
+                            .fill(isNotificationsPanelOpen ? theme.heroIconActiveFill : theme.pillSurfaceFill)
+                            .overlay(
+                                Circle()
+                                    .strokeBorder(theme.pillSurfaceBorder, lineWidth: 1)
+                            )
+                    )
+
+                if hasNotificationBadge {
+                    Circle()
+                        .fill(badgeColor)
+                        .frame(width: 7, height: 7)
+                        .overlay(
+                            Circle()
+                                .strokeBorder(
+                                    isNotificationsPanelOpen ? theme.heroIconActiveFill : theme.canvasBackground,
+                                    lineWidth: 1.5
+                                )
+                        )
+                        .offset(x: -5, y: 5)
+                }
+            }
+        }
+        .buttonStyle(FlatTactileButtonStyle(pressedScale: 0.94))
+        .accessibilityLabel("Notifications")
+        .accessibilityValue(isNotificationsPanelOpen ? "Open" : "Closed")
+        .help("Notifications (N)")
     }
 
     private var controllerIconCircleButton: some View {
