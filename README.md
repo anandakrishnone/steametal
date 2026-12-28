@@ -14,15 +14,15 @@
 <br />
 
 <p>
-  <a href="https://github.com/anandakrishnone/steametal/releases/download/v0.2.0-beta/SteaMetal-0.2.0-beta-AppleSilicon.dmg">
+  <a href="https://github.com/anandakrishnone/steametal/releases/download/v0.3.0-beta/SteaMetal-0.3.0-beta-AppleSilicon.dmg">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset=".github/assets/download-cta-dark.svg" />
       <source media="(prefers-color-scheme: light)" srcset=".github/assets/download-cta-light.svg" />
-      <img src=".github/assets/download-cta-light.svg" alt="Download SteaMetal for macOS Apple Silicon (v0.2.0-beta)" width="330" height="68" />
+      <img src=".github/assets/download-cta-light.svg" alt="Download SteaMetal for macOS Apple Silicon (v0.3.0-beta)" width="330" height="68" />
     </picture>
   </a>
 </p>
-<p><sub>macOS 14+ Apple Silicon (4.2 MB DMG) · <a href="https://github.com/anandakrishnone/steametal/releases">All Releases</a> · <a href="https://github.com/anandakrishnone/steametal/releases/download/v0.2.0-beta/SteaMetal-0.2.0-beta-AppleSilicon.dmg.sha256">SHA-256</a></sub></p>
+<p><sub>macOS 14+ Apple Silicon (4.3 MB DMG) · <a href="https://github.com/anandakrishnone/steametal/releases">All Releases</a> · <a href="https://github.com/anandakrishnone/steametal/releases/download/v0.3.0-beta/SteaMetal-0.3.0-beta-AppleSilicon.dmg.sha256">SHA-256</a></sub></p>
 
 <br />
 
