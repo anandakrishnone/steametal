@@ -1,12 +1,23 @@
 import SwiftUI
 
-// MARK: - Locked Element 02: Minimal Symmetric Hero Bar + On-Demand Info Whisper Pill
+// MARK: - Locked Element 02: Dead-Center Primary CTA (03 Grid Locked) Hero Action Bar
 
-/// Production-locked Home Element 02 directly below the Center Stage + Soft Focus + Deep Cast carousel:
-/// - Zero always-visible static metadata spec line beneath the title
-/// - Centered game title (`42pt` semibold, `-0.042em` tracking)
-/// - Dead-center symmetrical flat 2D action row: `[<] [Tune] [ Play / Install ] [i] [>]`
-/// - Quiet on-demand Info Whisper Pill toggled via `[i]` or keyboard `I` (pure flat 2D, zero shadow)
+public enum MinimalSymmetricHeroBarSpec {
+    public static let wingWidth: CGFloat = 112.0
+    public static let wingSpacing: CGFloat = 12.0
+    public static let rightWingInnerSpacing: CGFloat = 10.0
+    public static let titleFontSize: CGFloat = 42.0
+    public static let titleTracking: CGFloat = -1.76
+    public static let titleMaxWidth: CGFloat = 840.0
+    public static let titleHorizontalPadding: CGFloat = 44.0
+    public static let titleMinimumScaleFactor: CGFloat = 0.62
+}
+
+/// Production-locked Home Element 02 (`03 Dead-Center Primary CTA`, Grid Locked):
+/// - Centered game title (`42pt` semibold, smoothly scales down to `0.62` inside `840pt` max width so long titles never clip)
+/// - Mathematically dead-center primary CTA pill (`[Play]` triangle when installed, `[Install]` download glyph when uninstalled)
+/// - Equal-width `112pt` outer wings: left trailing-aligned `<`, center primary CTA, right leading-aligned `[Tune]` + `>`
+/// - Pure flat 2D surface grammar with zero shadows and zero `(i)` info clutter
 public struct MinimalSymmetricHeroBarView: View {
     @Environment(\.steametalTheme) private var theme
     @Environment(\.steametalSnapshotMode) private var isSnapshot
@@ -14,6 +25,7 @@ public struct MinimalSymmetricHeroBarView: View {
     public let game: GameLibraryItem
     public let activeIndex: Int
     public let gameCount: Int
+    /// Retained solely for source compatibility with legacy callers; unused by the locked `03` layout.
     @Binding public var isInfoExpanded: Bool
     public let onStepPrevious: () -> Void
     public let onStepNext: () -> Void
@@ -24,7 +36,7 @@ public struct MinimalSymmetricHeroBarView: View {
         game: GameLibraryItem,
         activeIndex: Int = 0,
         gameCount: Int = 12,
-        isInfoExpanded: Binding<Bool>,
+        isInfoExpanded: Binding<Bool> = .constant(false),
         onStepPrevious: @escaping () -> Void,
         onStepNext: @escaping () -> Void,
         onPlay: (() -> Void)? = nil,
@@ -47,19 +59,23 @@ public struct MinimalSymmetricHeroBarView: View {
     public var body: some View {
         let state = stepState
 
-        VStack(spacing: 0) {
-            VStack(spacing: 16) {
-                Text(game.title)
-                    .font(.system(size: 42, weight: .semibold))
-                    .tracking(-1.76)
-                    .foregroundStyle(theme.primaryInk)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
+        VStack(spacing: 16) {
+            Text(game.title)
+                .font(.system(size: MinimalSymmetricHeroBarSpec.titleFontSize, weight: .semibold))
+                .tracking(MinimalSymmetricHeroBarSpec.titleTracking)
+                .foregroundStyle(theme.primaryInk)
+                .lineLimit(1)
+                .minimumScaleFactor(MinimalSymmetricHeroBarSpec.titleMinimumScaleFactor)
+                .truncationMode(.tail)
+                .frame(maxWidth: MinimalSymmetricHeroBarSpec.titleMaxWidth)
+                .padding(.horizontal, MinimalSymmetricHeroBarSpec.titleHorizontalPadding)
 
-                // Dead-center symmetrical action row:
-                // - 2+ games: [<] (38) [Tune] (42) [Play] [i] (42) [>] (38)
-                // - 1 game:   [Tune] (42) [Play] [i] (42) (< and > collapsed cleanly)
-                HStack(spacing: 10) {
+            // Grid-Locked Dead-Center Primary CTA (`x = 50%`):
+            // Left 112pt wing (trailing): [<] when 2+ games
+            // Center: [ Play / Install ] primary pill
+            // Right 112pt wing (leading): [Tune] (42x42) + 10pt + [>] (38x38) when 2+ games
+            HStack(spacing: MinimalSymmetricHeroBarSpec.wingSpacing) {
+                HStack(spacing: 0) {
                     if state.showStepButtons {
                         stepCircleButton(
                             pointsRight: false,
@@ -69,12 +85,13 @@ public struct MinimalSymmetricHeroBarView: View {
                         )
                         .transition(.opacity.combined(with: .scale(scale: 0.72)))
                     }
+                }
+                .frame(width: MinimalSymmetricHeroBarSpec.wingWidth, alignment: .trailing)
 
+                playPillButton
+
+                HStack(spacing: MinimalSymmetricHeroBarSpec.rightWingInnerSpacing) {
                     tuneIconButton
-
-                    playPillButton
-
-                    infoIconButton
 
                     if state.showStepButtons {
                         stepCircleButton(
@@ -86,17 +103,15 @@ public struct MinimalSymmetricHeroBarView: View {
                         .transition(.opacity.combined(with: .scale(scale: 0.72)))
                     }
                 }
-                .animation(isSnapshot ? nil : SteaMetalTheme.Motion.glide, value: state)
+                .frame(width: MinimalSymmetricHeroBarSpec.wingWidth, alignment: .leading)
             }
-            .id(game.id)
-            .transition(.opacity)
-
-            // Quiet On-Demand Info Whisper Pill (collapsed by default, zero shadow)
-            infoWhisperTray
+            .animation(isSnapshot ? nil : SteaMetalTheme.Motion.glide, value: state)
         }
+        .id(game.id)
+        .transition(.opacity)
     }
 
-    // MARK: - Symmetrical Controls (Pure Flat 2D, Zero Shadows)
+    // MARK: - Controls (Pure Flat 2D, Zero Shadows)
 
     private func stepCircleButton(
         pointsRight: Bool,
@@ -133,8 +148,8 @@ public struct MinimalSymmetricHeroBarView: View {
                 .background(Circle().fill(theme.softActionFill))
         }
         .buttonStyle(FlatTactileButtonStyle(pressedScale: 0.92))
-        .accessibilityLabel("Tune")
-        .help("Tune")
+        .accessibilityLabel("Check & Tune")
+        .help("Check & Tune (I)")
     }
 
     private var playPillButton: some View {
@@ -142,9 +157,18 @@ public struct MinimalSymmetricHeroBarView: View {
             onPlay?()
         } label: {
             HStack(spacing: 10) {
-                HeroPlayTriangleGlyph()
-                    .fill(theme.ctaForeground)
-                    .frame(width: 13, height: 13)
+                if game.installed {
+                    HeroPlayTriangleGlyph()
+                        .fill(theme.ctaForeground)
+                        .frame(width: 13, height: 13)
+                } else {
+                    HeroDownloadGlyph()
+                        .stroke(
+                            theme.ctaForeground,
+                            style: StrokeStyle(lineWidth: 2.0, lineCap: .round, lineJoin: .round)
+                        )
+                        .frame(width: 15, height: 15)
+                }
                 Text(game.primaryActionLabel)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(theme.ctaForeground)
@@ -156,64 +180,9 @@ public struct MinimalSymmetricHeroBarView: View {
         .buttonStyle(FlatTactileButtonStyle(pressedScale: 0.97))
         .accessibilityLabel(game.primaryActionLabel)
     }
-
-    private var infoIconButton: some View {
-        Button {
-            if isSnapshot {
-                isInfoExpanded.toggle()
-            } else {
-                withAnimation(SteaMetalTheme.Motion.glide) {
-                    isInfoExpanded.toggle()
-                }
-            }
-        } label: {
-            HeroInfoCircleGlyph()
-                .frame(width: 17, height: 17)
-                .foregroundStyle(isInfoExpanded ? theme.heroIconActiveInk : theme.primaryInk)
-                .frame(width: 42, height: 42)
-                .background(
-                    Circle()
-                        .fill(isInfoExpanded ? theme.heroIconActiveFill : theme.softActionFill)
-                )
-        }
-        .buttonStyle(FlatTactileButtonStyle(pressedScale: 0.92))
-        .accessibilityLabel("Game info")
-        .accessibilityValue(isInfoExpanded ? "Expanded" : "Collapsed")
-        .help("Info (I)")
-    }
-
-    // MARK: - On-Demand Info Whisper Pill
-
-    private var infoWhisperTray: some View {
-        HStack {
-            Text(game.infoSummary)
-                .font(.system(size: 12, weight: .medium))
-                .monospacedDigit()
-                .foregroundStyle(theme.mutedInk)
-                .lineLimit(1)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 6)
-                .background(
-                    Capsule()
-                        .fill(theme.pillSurfaceFill)
-                        .overlay(
-                            Capsule()
-                                .strokeBorder(theme.pillSurfaceBorder, lineWidth: 1)
-                        )
-                )
-        }
-        .frame(maxHeight: isInfoExpanded ? 44 : 0)
-        .padding(.top, isInfoExpanded ? 10 : 0)
-        .opacity(isInfoExpanded ? 1 : 0)
-        .offset(y: isInfoExpanded ? 0 : -4)
-        .clipped()
-        .allowsHitTesting(isInfoExpanded)
-        .accessibilityHidden(!isInfoExpanded)
-        .animation(isSnapshot ? nil : SteaMetalTheme.Motion.glide, value: isInfoExpanded)
-    }
 }
 
-// MARK: - Crisp Native Vector Glyphs (Exact Prototype Geometry)
+// MARK: - Crisp Native Vector Glyphs
 
 private struct HeroPlayTriangleGlyph: Shape {
     func path(in rect: CGRect) -> Path {
@@ -224,6 +193,32 @@ private struct HeroPlayTriangleGlyph: Shape {
         path.addLine(to: CGPoint(x: 19.5 * sx, y: 12.0 * sy))
         path.addLine(to: CGPoint(x: 7.0 * sx, y: 19.2 * sy))
         path.closeSubpath()
+        return path
+    }
+}
+
+/// Crisp native Install download glyph (`24x24` viewBox: vertical stem, chevron, and flat tray).
+public struct HeroDownloadGlyph: Shape {
+    public init() {}
+
+    public func path(in rect: CGRect) -> Path {
+        let sx = rect.width / 24.0
+        let sy = rect.height / 24.0
+        var path = Path()
+
+        // Vertical stem: (12, 4.5) -> (12, 14.7)
+        path.move(to: CGPoint(x: 12.0 * sx, y: 4.5 * sy))
+        path.addLine(to: CGPoint(x: 12.0 * sx, y: 14.7 * sy))
+
+        // Downward chevron: (7.8, 10.7) -> (12, 14.9) -> (16.2, 10.7)
+        path.move(to: CGPoint(x: 7.8 * sx, y: 10.7 * sy))
+        path.addLine(to: CGPoint(x: 12.0 * sx, y: 14.9 * sy))
+        path.addLine(to: CGPoint(x: 16.2 * sx, y: 10.7 * sy))
+
+        // Flat tray: (5.2, 19) -> (18.8, 19)
+        path.move(to: CGPoint(x: 5.2 * sx, y: 19.0 * sy))
+        path.addLine(to: CGPoint(x: 18.8 * sx, y: 19.0 * sy))
+
         return path
     }
 }
@@ -279,39 +274,6 @@ private struct HeroSlidersGlyph: View {
                 Path(ellipseIn: CGRect(x: 7.9 * sx, y: 14.4 * sy, width: 4.2 * sx, height: 4.2 * sy)),
                 with: .foreground,
                 lineWidth: lineWidth
-            )
-        }
-    }
-}
-
-private struct HeroInfoCircleGlyph: View {
-    var body: some View {
-        Canvas { context, size in
-            let sx = size.width / 24.0
-            let sy = size.height / 24.0
-            let unit = min(sx, sy)
-
-            // Outer ring r = 8.8 around (12, 12)
-            context.stroke(
-                Path(ellipseIn: CGRect(x: 3.2 * sx, y: 3.2 * sy, width: 17.6 * sx, height: 17.6 * sy)),
-                with: .foreground,
-                lineWidth: 1.75 * unit
-            )
-
-            // Stem M12 11.2 V16
-            var stem = Path()
-            stem.move(to: CGPoint(x: 12.0 * sx, y: 11.2 * sy))
-            stem.addLine(to: CGPoint(x: 12.0 * sx, y: 16.0 * sy))
-            context.stroke(
-                stem,
-                with: .foreground,
-                style: StrokeStyle(lineWidth: 1.85 * unit, lineCap: .round)
-            )
-
-            // Dot cx=12, cy=8.1, r=1.05
-            context.fill(
-                Path(ellipseIn: CGRect(x: 10.95 * sx, y: 7.05 * sy, width: 2.1 * sx, height: 2.1 * sy)),
-                with: .foreground
             )
         }
     }
