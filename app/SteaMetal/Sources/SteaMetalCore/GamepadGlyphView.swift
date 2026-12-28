@@ -176,3 +176,367 @@ public struct GamepadGlyphView: View {
         }
     }
 }
+
+// MARK: - Locked 01 Magic Keycap Outline (Console Mode Keyboard Fallback When No Controller Is Connected)
+
+public enum ConsolePromptInputMode: Sendable, Equatable {
+    case gamepad(ControllerPromptStyle)
+    case keyboard
+
+    public var isKeyboard: Bool {
+        if case .keyboard = self { return true }
+        return false
+    }
+}
+
+public enum ConsoleKeyboardPromptGlyph: String, Sendable, CaseIterable, Equatable, Identifiable {
+    case previousTab
+    case nextTab
+    case confirm
+    case check
+    case menu
+    case back
+    case exitConsole
+    case desktopShortcut
+    case browseHorizontal
+    case navigateVertical
+
+    public var id: String { rawValue }
+
+    public var keyLabel: String {
+        switch self {
+        case .previousTab: return "["
+        case .nextTab: return "]"
+        case .confirm: return "Return"
+        case .check: return "I"
+        case .menu: return "M"
+        case .back, .exitConsole: return "Esc"
+        case .desktopShortcut: return "⇧⌘C"
+        case .browseHorizontal: return "← →"
+        case .navigateVertical: return "↑ ↓"
+        }
+    }
+
+    public var isWideKeycap: Bool {
+        switch self {
+        case .back, .exitConsole, .desktopShortcut:
+            return true
+        default:
+            return false
+        }
+    }
+
+    public static func from(
+        gamepadGlyph: GamepadPromptGlyph,
+        verticalArrows: Bool = false,
+        useDesktopShortcut: Bool = false
+    ) -> ConsoleKeyboardPromptGlyph {
+        switch gamepadGlyph {
+        case .lb: return .previousTab
+        case .rb: return .nextTab
+        case .a: return .confirm
+        case .b: return .back
+        case .x: return .check
+        case .y: return .menu
+        case .dpad: return verticalArrows ? .navigateVertical : .browseHorizontal
+        case .home: return useDesktopShortcut ? .desktopShortcut : .exitConsole
+        }
+    }
+}
+
+public enum MagicKeycapOutlineSpec {
+    public static let regularHeight: CGFloat = 21.0
+    public static let regularMinWidth: CGFloat = 21.0
+    public static let regularWideMinWidth: CGFloat = 28.0
+    public static let regularCornerRadius: CGFloat = 5.5
+    public static let regularBorderWidth: CGFloat = 1.45
+
+    public static let compactHeight: CGFloat = 18.0
+    public static let compactMinWidth: CGFloat = 18.0
+    public static let compactWideMinWidth: CGFloat = 25.0
+    public static let compactCornerRadius: CGFloat = 5.0
+    public static let compactBorderWidth: CGFloat = 1.3
+
+    public static let pairSpacing: CGFloat = 3.0
+}
+
+/// Locked `01 · Magic Keycap Outline`: pure rounded-square keycap outline matching Tabler PS5 Outline stroke weight.
+public struct KeyboardKeycapPromptView: View {
+    public let glyph: ConsoleKeyboardPromptGlyph
+    public let compact: Bool
+    public let onLightSurface: Bool
+    public let customInk: Color?
+
+    public init(
+        glyph: ConsoleKeyboardPromptGlyph,
+        compact: Bool = false,
+        onLightSurface: Bool = false,
+        customInk: Color? = nil
+    ) {
+        self.glyph = glyph
+        self.compact = compact
+        self.onLightSurface = onLightSurface
+        self.customInk = customInk
+    }
+
+    private var height: CGFloat {
+        compact ? MagicKeycapOutlineSpec.compactHeight : MagicKeycapOutlineSpec.regularHeight
+    }
+
+    private var cornerRadius: CGFloat {
+        compact ? MagicKeycapOutlineSpec.compactCornerRadius : MagicKeycapOutlineSpec.regularCornerRadius
+    }
+
+    private var borderWidth: CGFloat {
+        compact ? MagicKeycapOutlineSpec.compactBorderWidth : MagicKeycapOutlineSpec.regularBorderWidth
+    }
+
+    private var inkColor: Color {
+        if let customInk { return customInk }
+        if onLightSurface { return Color(hex: 0x080B10) }
+        return compact ? Color(hex: 0xF5F7FB, opacity: 0.82) : Color(hex: 0xF5F7FB)
+    }
+
+    private var borderColor: Color {
+        if let customInk { return customInk.opacity(compact ? 0.64 : 0.82) }
+        if onLightSurface { return Color(hex: 0x080B10, opacity: 0.78) }
+        return compact ? Color(hex: 0xF5F7FB, opacity: 0.54) : Color(hex: 0xF5F7FB, opacity: 0.84)
+    }
+
+    public var body: some View {
+        Group {
+            switch glyph {
+            case .browseHorizontal:
+                HStack(spacing: MagicKeycapOutlineSpec.pairSpacing) {
+                    singleKeycap {
+                        KeycapArrowShape(direction: .left)
+                            .stroke(inkColor, style: StrokeStyle(lineWidth: compact ? 1.35 : 1.5, lineCap: .round, lineJoin: .round))
+                            .frame(width: compact ? 8.5 : 9.5, height: compact ? 8.5 : 9.5)
+                    }
+                    singleKeycap {
+                        KeycapArrowShape(direction: .right)
+                            .stroke(inkColor, style: StrokeStyle(lineWidth: compact ? 1.35 : 1.5, lineCap: .round, lineJoin: .round))
+                            .frame(width: compact ? 8.5 : 9.5, height: compact ? 8.5 : 9.5)
+                    }
+                }
+
+            case .navigateVertical:
+                HStack(spacing: MagicKeycapOutlineSpec.pairSpacing) {
+                    singleKeycap {
+                        KeycapArrowShape(direction: .up)
+                            .stroke(inkColor, style: StrokeStyle(lineWidth: compact ? 1.35 : 1.5, lineCap: .round, lineJoin: .round))
+                            .frame(width: compact ? 8.5 : 9.5, height: compact ? 8.5 : 9.5)
+                    }
+                    singleKeycap {
+                        KeycapArrowShape(direction: .down)
+                            .stroke(inkColor, style: StrokeStyle(lineWidth: compact ? 1.35 : 1.5, lineCap: .round, lineJoin: .round))
+                            .frame(width: compact ? 8.5 : 9.5, height: compact ? 8.5 : 9.5)
+                    }
+                }
+
+            case .confirm:
+                singleKeycap {
+                    KeycapReturnShape()
+                        .stroke(inkColor, style: StrokeStyle(lineWidth: compact ? 1.35 : 1.55, lineCap: .round, lineJoin: .round))
+                        .frame(width: compact ? 9.5 : 11.0, height: compact ? 8.5 : 9.5)
+                }
+
+            default:
+                singleKeycap(isWide: glyph.isWideKeycap) {
+                    Text(glyph.keyLabel)
+                        .font(.system(size: compact ? 10.0 : 11.0, weight: .semibold, design: .rounded))
+                        .tracking(-0.1)
+                        .foregroundStyle(inkColor)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func singleKeycap<Content: View>(isWide: Bool = false, @ViewBuilder content: () -> Content) -> some View {
+        let minW: CGFloat = {
+            if isWide {
+                return compact ? MagicKeycapOutlineSpec.compactWideMinWidth : MagicKeycapOutlineSpec.regularWideMinWidth
+            }
+            return compact ? MagicKeycapOutlineSpec.compactMinWidth : MagicKeycapOutlineSpec.regularMinWidth
+        }()
+        let hPad: CGFloat = isWide ? (compact ? 5.0 : 6.0) : (compact ? 4.0 : 5.0)
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+
+        return content()
+            .padding(.horizontal, hPad)
+            .frame(minWidth: minW, minHeight: height, maxHeight: height)
+            .overlay(shape.strokeBorder(borderColor, lineWidth: borderWidth))
+    }
+}
+
+/// Unified Console Mode prompt renderer switching seamlessly between native controller SVGs and locked `01 · Magic Keycap Outline`.
+public struct ConsoleInputPromptView: View {
+    public let glyph: GamepadPromptGlyph
+    public let inputMode: ConsolePromptInputMode
+    public let size: CGFloat
+    public let onLightSurface: Bool
+    public let compactKeyboard: Bool
+    public let verticalArrows: Bool
+    public let useDesktopShortcut: Bool
+    public let lightSurfaceTint: Color
+    public let darkSurfaceTint: Color
+
+    public init(
+        glyph: GamepadPromptGlyph,
+        inputMode: ConsolePromptInputMode,
+        size: CGFloat = 20,
+        onLightSurface: Bool = false,
+        compactKeyboard: Bool = false,
+        verticalArrows: Bool = false,
+        useDesktopShortcut: Bool = false,
+        lightSurfaceTint: Color = Color(hex: 0x08090C),
+        darkSurfaceTint: Color = Color(hex: 0xF5F7FB)
+    ) {
+        self.glyph = glyph
+        self.inputMode = inputMode
+        self.size = size
+        self.onLightSurface = onLightSurface
+        self.compactKeyboard = compactKeyboard
+        self.verticalArrows = verticalArrows
+        self.useDesktopShortcut = useDesktopShortcut
+        self.lightSurfaceTint = lightSurfaceTint
+        self.darkSurfaceTint = darkSurfaceTint
+    }
+
+    public var body: some View {
+        switch inputMode {
+        case .gamepad(let style):
+            GamepadGlyphView(
+                glyph: glyph,
+                style: style,
+                size: size,
+                onLightSurface: onLightSurface,
+                lightSurfaceTint: lightSurfaceTint,
+                darkSurfaceTint: darkSurfaceTint
+            )
+        case .keyboard:
+            KeyboardKeycapPromptView(
+                glyph: ConsoleKeyboardPromptGlyph.from(
+                    gamepadGlyph: glyph,
+                    verticalArrows: verticalArrows,
+                    useDesktopShortcut: useDesktopShortcut
+                ),
+                compact: compactKeyboard,
+                onLightSurface: onLightSurface,
+                customInk: onLightSurface
+                    ? (lightSurfaceTint == Color(hex: 0x08090C) ? nil : lightSurfaceTint)
+                    : (darkSurfaceTint == Color(hex: 0xF5F7FB) ? nil : darkSurfaceTint)
+            )
+        }
+    }
+}
+
+/// Crisp Mac keyboard vector icon for Console Mode HUD & `[M]enu` when no game controller is connected.
+public struct ConsoleKeyboardIconView: View {
+    public let size: CGFloat
+
+    public init(size: CGFloat = 16) {
+        self.size = size
+    }
+
+    public var body: some View {
+        Canvas { context, canvasSize in
+            let s = min(canvasSize.width, canvasSize.height)
+            let sx = s / 24.0
+            let sy = s / 24.0
+            let ox = (canvasSize.width - s) * 0.5
+            let oy = (canvasSize.height - s) * 0.5
+            let strokeW = 1.75 * min(sx, sy)
+
+            func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+                CGPoint(x: ox + x * sx, y: oy + y * sy)
+            }
+
+            let frame = Path(
+                roundedRect: CGRect(x: ox + 2.5 * sx, y: oy + 5.5 * sy, width: 19.0 * sx, height: 13.0 * sy),
+                cornerRadius: 3.0 * min(sx, sy)
+            )
+            context.stroke(frame, with: .foreground, style: StrokeStyle(lineWidth: strokeW, lineCap: .round, lineJoin: .round))
+
+            // Top key dots
+            let dotR = 0.9 * min(sx, sy)
+            for kx in [6.5, 10.1, 13.9, 17.5] as [CGFloat] {
+                let c = pt(kx, 10.0)
+                context.fill(
+                    Path(ellipseIn: CGRect(x: c.x - dotR, y: c.y - dotR, width: dotR * 2, height: dotR * 2)),
+                    with: .foreground
+                )
+            }
+
+            // Spacebar stroke
+            var bar = Path()
+            bar.move(to: pt(8.0, 14.5))
+            bar.addLine(to: pt(16.0, 14.5))
+            context.stroke(bar, with: .foreground, style: StrokeStyle(lineWidth: strokeW, lineCap: .round))
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct KeycapReturnShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let sx = rect.width / 12.0
+        let sy = rect.height / 10.0
+        var path = Path()
+        // Stem down from top-right, turning left into arrow shaft
+        path.move(to: CGPoint(x: 10.2 * sx, y: 1.5 * sy))
+        path.addLine(to: CGPoint(x: 10.2 * sx, y: 5.5 * sy))
+        path.addQuadCurve(to: CGPoint(x: 8.6 * sx, y: 7.0 * sy), control: CGPoint(x: 10.2 * sx, y: 7.0 * sy))
+        path.addLine(to: CGPoint(x: 2.0 * sx, y: 7.0 * sy))
+        // Left-pointing arrowhead
+        path.move(to: CGPoint(x: 4.4 * sx, y: 4.5 * sy))
+        path.addLine(to: CGPoint(x: 1.8 * sx, y: 7.0 * sy))
+        path.addLine(to: CGPoint(x: 4.4 * sx, y: 9.4 * sy))
+        return path
+    }
+}
+
+private enum KeycapArrowDirection {
+    case left, right, up, down
+}
+
+private struct KeycapArrowShape: Shape {
+    let direction: KeycapArrowDirection
+
+    func path(in rect: CGRect) -> Path {
+        let sx = rect.width / 10.0
+        let sy = rect.height / 10.0
+        var path = Path()
+        switch direction {
+        case .left:
+            path.move(to: CGPoint(x: 8.2 * sx, y: 5.0 * sy))
+            path.addLine(to: CGPoint(x: 1.8 * sx, y: 5.0 * sy))
+            path.move(to: CGPoint(x: 4.6 * sx, y: 2.2 * sy))
+            path.addLine(to: CGPoint(x: 1.8 * sx, y: 5.0 * sy))
+            path.addLine(to: CGPoint(x: 4.6 * sx, y: 7.8 * sy))
+        case .right:
+            path.move(to: CGPoint(x: 1.8 * sx, y: 5.0 * sy))
+            path.addLine(to: CGPoint(x: 8.2 * sx, y: 5.0 * sy))
+            path.move(to: CGPoint(x: 5.4 * sx, y: 2.2 * sy))
+            path.addLine(to: CGPoint(x: 8.2 * sx, y: 5.0 * sy))
+            path.addLine(to: CGPoint(x: 5.4 * sx, y: 7.8 * sy))
+        case .up:
+            path.move(to: CGPoint(x: 5.0 * sx, y: 8.2 * sy))
+            path.addLine(to: CGPoint(x: 5.0 * sx, y: 1.8 * sy))
+            path.move(to: CGPoint(x: 2.2 * sx, y: 4.6 * sy))
+            path.addLine(to: CGPoint(x: 5.0 * sx, y: 1.8 * sy))
+            path.addLine(to: CGPoint(x: 7.8 * sx, y: 4.6 * sy))
+        case .down:
+            path.move(to: CGPoint(x: 5.0 * sx, y: 1.8 * sy))
+            path.addLine(to: CGPoint(x: 5.0 * sx, y: 8.2 * sy))
+            path.move(to: CGPoint(x: 2.2 * sx, y: 5.4 * sy))
+            path.addLine(to: CGPoint(x: 5.0 * sx, y: 8.2 * sy))
+            path.addLine(to: CGPoint(x: 7.8 * sx, y: 5.4 * sy))
+        }
+        return path
+    }
+}
