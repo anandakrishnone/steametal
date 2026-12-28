@@ -249,6 +249,23 @@ public struct SystemStageView: View {
     }
 
     private func updatesRow(stage: ConsoleSystemUpdateStage) -> some View {
+        let resolvedLabel: String = {
+            switch updateChecker.status {
+            case .downloading(_, let progress):
+                let pct = Int((max(0.0, min(1.0, progress)) * 100.0).rounded())
+                return "Downloading \(pct)%"
+            case .verifying:
+                return "Verifying..."
+            case .staged(let info, _):
+                return "Restart for v\(info.version)"
+            default:
+                if case .installed(let ver) = stage {
+                    return "Restart for v\(ver)"
+                }
+                return stage.valueLabel
+            }
+        }()
+
         let statusColor: Color = {
             switch stage.valueTone {
             case .ok: return emeraldColor
@@ -268,7 +285,7 @@ public struct SystemStageView: View {
 
             HStack(spacing: 8) {
                 Button(action: onCheckUpdatesNow) {
-                    Text(stage.valueLabel)
+                    Text(resolvedLabel)
                         .font(.system(size: 13.5, weight: .semibold).monospacedDigit())
                         .foregroundStyle(statusColor)
                 }
@@ -279,7 +296,7 @@ public struct SystemStageView: View {
                     .foregroundStyle(mutedInk.opacity(0.55))
 
                 Button(action: onToggleAutoUpdate) {
-                    Text(updateChecker.isAutoCheckEnabled ? "Auto-Check On" : "Auto-Check Off")
+                    Text(updateChecker.isAutoCheckEnabled ? "Auto-Update On" : "Auto-Update Off")
                         .font(.system(size: 12.5, weight: .medium))
                         .foregroundStyle(mutedInk)
                 }
