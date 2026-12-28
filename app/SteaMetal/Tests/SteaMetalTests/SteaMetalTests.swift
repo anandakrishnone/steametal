@@ -2005,19 +2005,19 @@ final class SteaMetalTests: XCTestCase {
                     XCTAssertGreaterThan(image.size.width, 0)
                     XCTAssertGreaterThan(image.size.height, 0)
 
-                    let expectedColor = (style == .playstation && glyph.isFaceButton)
-                    XCTAssertEqual(GamepadGlyphPack.preservesOriginalColor(glyph: glyph, style: style), expectedColor)
-                    XCTAssertEqual(image.isTemplate, !expectedColor)
+                    // All 24 bundled glyphs (Tabler PS5 Outline, Kenney Outline, Simple Icons) are monochrome templates
+                    XCTAssertFalse(GamepadGlyphPack.preservesOriginalColor(glyph: glyph, style: style))
+                    XCTAssertTrue(image.isTemplate)
                     loadedCount += 1
                 }
             }
         }
         XCTAssertEqual(loadedCount, 24)
 
-        // Optical frame proportions match the locked Console Mode specification
+        // Optical frame proportions match the locked Console Mode specification (1.12x Tabler PS5 Outline)
         let psCross = GamepadGlyphPack.opticalSize(glyph: .a, style: .playstation, baseSize: 20)
-        XCTAssertEqual(psCross.width, 21, accuracy: 0.5)
-        XCTAssertEqual(psCross.height, 21, accuracy: 0.5)
+        XCTAssertEqual(psCross.width, 22, accuracy: 0.5)
+        XCTAssertEqual(psCross.height, 22, accuracy: 0.5)
 
         let psHome = GamepadGlyphPack.opticalSize(glyph: .home, style: .playstation, baseSize: 20)
         XCTAssertEqual(psHome.width, 21, accuracy: 0.5)
@@ -2845,6 +2845,63 @@ final class SteaMetalTests: XCTestCase {
         for rel in milestoneFiles {
             let text = try String(contentsOf: packageRoot.appendingPathComponent(rel), encoding: .utf8)
             XCTAssertFalse(text.contains("\u{2014}"), "\(rel) must not contain em dashes")
+        }
+    }
+
+    // MARK: - 31. Locked Tabler PS5 Outline & Flush Action Column Steam Navy Console Popups
+
+    func testConsoleFlushSteamNavyPopupGeometryPlacementAndInlineFeedbackSynthesis() throws {
+        // Exact Flush Action Column geometry tokens
+        XCTAssertEqual(SteamNavyPopupSpec.consoleFlushWidth, 326.0, accuracy: 1e-6)
+        XCTAssertEqual(SteamNavyPopupSpec.consoleFlushCornerRadius, 20.0, accuracy: 1e-6)
+        XCTAssertEqual(SteamNavyPopupSpec.consoleFlushPadding.top, 11.0, accuracy: 1e-6)
+        XCTAssertEqual(SteamNavyPopupSpec.consoleFlushPadding.leading, 12.0, accuracy: 1e-6)
+        XCTAssertEqual(SteamNavyPopupSpec.consoleFlushPadding.bottom, 11.0, accuracy: 1e-6)
+        XCTAssertEqual(SteamNavyPopupSpec.consoleFlushPadding.trailing, 13.0, accuracy: 1e-6)
+        XCTAssertEqual(SteamNavyPopupSpec.consoleActionGlyphSize, 14.0, accuracy: 1e-6)
+
+        // Zero-occlusion placement across all 3 Console tabs
+        XCTAssertEqual(
+            ConsoleModeSpec.popupPlacement(for: .library),
+            .libraryFlushAboveActions(gapAboveActions: 10.0, trailingInset: 36.0)
+        )
+        XCTAssertEqual(
+            ConsoleModeSpec.popupPlacement(for: .performance),
+            .performanceTopRight(topInset: 66.0, trailingInset: 36.0)
+        )
+        XCTAssertEqual(
+            ConsoleModeSpec.popupPlacement(for: .system),
+            .systemBottomRight(bottomInset: 64.0, trailingInset: 36.0)
+        )
+
+        // Inline setting feedback synthesizes a passive Steam Navy ring card (zero mouse close X)
+        let feedback = ConsoleModeSpec.inlineFeedbackPopupItem(message: "GPU Guard · On")
+        XCTAssertEqual(feedback.kind, .sync)
+        XCTAssertEqual(feedback.title, "GPU Guard")
+        XCTAssertEqual(feedback.subtitle, "On")
+        XCTAssertNil(feedback.actionLabel)
+
+        // Verify Tabler Icons credit in THIRD_PARTY_LICENSES.md and zero em dashes across touched files
+        let packageRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let repoRoot = packageRoot
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let licenses = try String(contentsOf: repoRoot.appendingPathComponent("THIRD_PARTY_LICENSES.md"), encoding: .utf8)
+        XCTAssertTrue(licenses.contains("Tabler Icons"))
+        XCTAssertFalse(licenses.contains("\u{2014}"))
+
+        for rel in [
+            "Sources/SteaMetalCore/GamepadGlyphView.swift",
+            "Sources/SteaMetalCore/PopupToastSystem.swift",
+            "Sources/SteaMetalCore/ConsoleModeView.swift",
+            "Sources/SteaMetalCore/HomeStageView.swift",
+            "Sources/SteaMetalCore/RootFlowView.swift"
+        ] {
+            let contents = try String(contentsOf: packageRoot.appendingPathComponent(rel), encoding: .utf8)
+            XCTAssertFalse(contents.contains("\u{2014}"), "\(rel) must not contain em dashes")
         }
     }
 }
