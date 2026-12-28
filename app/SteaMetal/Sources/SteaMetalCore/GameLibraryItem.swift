@@ -304,7 +304,14 @@ public enum GameLibraryCatalog {
             home.appendingPathComponent("Library/Application Support/Steam/appcache/librarycache/\(appId)/library_hero.jpg"),
             home.appendingPathComponent("Library/Application Support/Steam/appcache/librarycache/\(appId)/header.jpg")
         ]
-        return candidates.first { fm.fileExists(atPath: $0.path) }
+        if let direct = candidates.first(where: { fm.fileExists(atPath: $0.path) }) {
+            return direct
+        }
+        return discoverHashedLibraryCacheAsset(
+            appId: appId,
+            filenames: ["library_hero.jpg", "header.jpg"],
+            homeDirectory: home
+        )
     }
 
     /// Discovers cached local transparent Steam game title logo (`logo.png`) for Console Mode Cinema Shelf.
@@ -319,7 +326,14 @@ public enum GameLibraryCatalog {
             home.appendingPathComponent("Library/Application Support/Steam/appcache/librarycache/\(appId)_logo.png"),
             home.appendingPathComponent("Library/Application Support/Steam/appcache/librarycache/\(appId)/logo.png")
         ]
-        return candidates.first { fm.fileExists(atPath: $0.path) }
+        if let direct = candidates.first(where: { fm.fileExists(atPath: $0.path) }) {
+            return direct
+        }
+        return discoverHashedLibraryCacheAsset(
+            appId: appId,
+            filenames: ["logo.png"],
+            homeDirectory: home
+        )
     }
 
     /// Discovers cached local Steam poster (`header.jpg`) for Console Mode bottom poster shelf.
@@ -334,7 +348,43 @@ public enum GameLibraryCatalog {
             home.appendingPathComponent("Library/Application Support/Steam/appcache/librarycache/\(appId)_header.jpg"),
             home.appendingPathComponent("Library/Application Support/Steam/appcache/librarycache/\(appId)/header.jpg")
         ]
-        return candidates.first { fm.fileExists(atPath: $0.path) }
+        if let direct = candidates.first(where: { fm.fileExists(atPath: $0.path) }) {
+            return direct
+        }
+        return discoverHashedLibraryCacheAsset(
+            appId: appId,
+            filenames: ["header.jpg", "library_600x900.jpg"],
+            homeDirectory: home
+        )
+    }
+
+    /// Inspects 1-level SHA-1 hash subdirectories under Steam's modern `appcache/librarycache/<appId>/<hash>/` layout.
+    private static func discoverHashedLibraryCacheAsset(
+        appId: String,
+        filenames: [String],
+        homeDirectory: URL
+    ) -> URL? {
+        let fm = FileManager.default
+        let appDir = homeDirectory.appendingPathComponent("Library/Application Support/Steam/appcache/librarycache/\(appId)")
+        guard let children = try? fm.contentsOfDirectory(
+            at: appDir,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return nil
+        }
+        let subdirs = children.filter { url in
+            (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+        }
+        for name in filenames {
+            for sub in subdirs {
+                let candidate = sub.appendingPathComponent(name)
+                if fm.fileExists(atPath: candidate.path) {
+                    return candidate
+                }
+            }
+        }
+        return nil
     }
 
     /// Resolves a game's procedural cover spec by Steam AppID for miniature ring artwork.
