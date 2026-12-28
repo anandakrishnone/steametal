@@ -1734,7 +1734,44 @@ private struct SnapshotRunner {
             filename: "live_16_console_keyboard_menu.png"
         )
 
-        print("Live audit rendered 16 screens (\(liveGames.count) real local games) -> \(outputDir.path)")
+        // 17: Desktop Home Dead-Center Install CTA + Long Title Fit (Zero (i) Button)
+        let longTitleOwnedGame = GameLibraryItem(
+            id: "20920",
+            title: "The Witcher 2: Assassins of Kings Enhanced Edition",
+            installed: false,
+            tag: "Owned",
+            fpsLabel: "84 FPS",
+            engineLabel: "DXMT + MSync",
+            resolutionLabel: "1440p",
+            sizeLabel: "25.0 GB",
+            playedDetail: "Not installed",
+            metaSummary: "Owned · 25.0 GB",
+            cover: GameCoverSpec(
+                bgTopHex: 0x1A1315,
+                bgBottomHex: 0x0B0C10,
+                accentPrimaryHex: 0xD94B4B,
+                accentSecondaryHex: 0xE5B869,
+                motif: .ring
+            ),
+            installPlatform: .cloudOnly
+        )
+        let longTitleDeck = [longTitleOwnedGame] + liveGames
+        try renderLiveWindow(
+            HomeStageView(
+                games: longTitleDeck,
+                activeGameIndex: .constant(0),
+                connectedDevices: [dualSense],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                signedInAccountName: "anandakrishnone"
+            ),
+            theme: .dark,
+            size: CGSize(width: 1200, height: 780),
+            filename: "live_17_home_install_long_title.png"
+        )
+
+        print("Live audit rendered 17 screens (\(liveGames.count) real local games) -> \(outputDir.path)")
     }
 
     private func renderLiveWindow<V: View>(_ view: V, theme: SteaMetalTheme, size: CGSize, filename: String) throws {
