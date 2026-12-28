@@ -44,8 +44,22 @@ public struct SteaMetalRuntimePaths: Sendable, Equatable {
     public let shaderCacheDir: URL
     public let benchmarksDir: URL
 
-    public static func discover(homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser) -> SteaMetalRuntimePaths {
+    public static func discover(
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        bundleResourceURL: URL? = Bundle.main.resourceURL
+    ) -> SteaMetalRuntimePaths {
         let root = homeDirectory.appendingPathComponent(".m4run")
+        let userBench = root.appendingPathComponent("lib/libm4bench.dylib")
+        let resolvedBench: URL = {
+            if FileManager.default.fileExists(atPath: userBench.path) {
+                return userBench
+            }
+            if let bundled = bundleResourceURL?.appendingPathComponent("lib/libm4bench.dylib"),
+               FileManager.default.fileExists(atPath: bundled.path) {
+                return bundled
+            }
+            return userBench
+        }()
         return SteaMetalRuntimePaths(
             rootDir: root,
             wineRawRoot: root.appendingPathComponent("engines/wine-raw/Wine Staging.app/Contents/Resources/wine"),
@@ -54,7 +68,7 @@ public struct SteaMetalRuntimePaths: Sendable, Equatable {
             gptk3Root: root.appendingPathComponent("engines/gptk3/Game Porting Toolkit.app/Contents/Resources/wine"),
             gptk4Root: root.appendingPathComponent("engines/gptk4/Game Porting Toolkit.app/Contents/Resources/wine"),
             dxmtRoot: root.appendingPathComponent("backends/dxmt-0.81/v0.81"),
-            benchDylib: root.appendingPathComponent("lib/libm4bench.dylib"),
+            benchDylib: resolvedBench,
             steamClientDir: root.appendingPathComponent("steam-client"),
             sharedSteamapps: root.appendingPathComponent("steamapps"),
             prefixesDir: root.appendingPathComponent("prefixes"),
