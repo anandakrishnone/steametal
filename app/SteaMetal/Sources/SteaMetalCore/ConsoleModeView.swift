@@ -80,6 +80,10 @@ public enum ConsoleSystemUpdateStage: Sendable, Equatable {
             return .checking
         case .updateAvailable(let info):
             return .available(version: info.version.description)
+        case .downloading(let info, _), .verifying(let info):
+            return .installing(version: info.version.description)
+        case .staged(let info, _):
+            return .installed(version: info.version.description)
         case .idle, .upToDate, .offlineSilent, .failed:
             return .current
         }
