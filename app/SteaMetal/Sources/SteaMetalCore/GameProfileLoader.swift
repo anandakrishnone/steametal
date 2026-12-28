@@ -69,6 +69,9 @@ public enum GameProfileLoader {
             candidates.append(profilesDirectory.appendingPathComponent(filename))
         }
         candidates.append(homeDirectory.appendingPathComponent(".m4run/profiles/\(filename)"))
+        if let bundledProfiles = Bundle.main.resourceURL?.appendingPathComponent("profiles/\(filename)") {
+            candidates.append(bundledProfiles)
+        }
 
         // Walk up from current working directory to locate repo `profiles/` when running locally
         var dir = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
