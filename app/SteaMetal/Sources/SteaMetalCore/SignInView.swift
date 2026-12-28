@@ -7,6 +7,7 @@ import SwiftUI
 public struct SignInView: View {
     @Environment(\.steametalTheme) private var theme
     @Environment(\.steametalSnapshotMode) private var isSnapshot
+    @Environment(\.steametalViewport) private var viewport
 
     @Binding public var accountName: String
     @Binding public var password: String
@@ -86,23 +87,26 @@ public struct SignInView: View {
     }
 
     public var body: some View {
+        let s = SteaMetalViewport.clamp(viewport.scale, 0.84, 1.18)
+        let formWidth = (344.0 * SteaMetalViewport.clamp(viewport.scale, 0.92, 1.14)).rounded()
+
         ZStack {
             theme.canvasBackground
                 .ignoresSafeArea()
 
             VStack(spacing: 0) {
-                Spacer(minLength: 24)
+                Spacer(minLength: (18.0 * s).rounded())
 
                 VStack(spacing: 0) {
                     Text("Sign in with Steam.")
-                        .font(.system(size: 34, weight: .semibold))
-                        .tracking(-1.29)
+                        .font(.system(size: 34.0 * s, weight: .semibold))
+                        .tracking(-1.29 * s)
                         .foregroundStyle(theme.primaryInk)
                         .multilineTextAlignment(.center)
-                        .padding(.bottom, 24)
+                        .padding(.bottom, (24.0 * s).rounded())
 
                     LiquidCeramicQRView(
-                        size: 176,
+                        size: (176.0 * s).rounded(),
                         challengeURL: isSnapshot ? nil : qrChallengeURL,
                         showCaption: true,
                         onTap: onQRScan
@@ -121,7 +125,7 @@ public struct SignInView: View {
                             .fill(theme.shortRule)
                             .frame(width: 44, height: 1)
                     }
-                    .frame(height: 36)
+                    .frame(height: (36.0 * s).rounded())
                     .padding(.vertical, 4)
 
                     // Apple Grouped unified credentials container + damped Spring Shake
@@ -171,15 +175,15 @@ public struct SignInView: View {
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(theme.ctaForeground)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
+                            .padding(.vertical, (14.0 * SteaMetalViewport.clamp(s, 0.88, 1.08)).rounded())
                             .background(Capsule().fill(theme.ctaBackground))
                     }
                     .buttonStyle(FlatTactileButtonStyle())
-                    .padding(.top, 16)
+                    .padding(.top, (16.0 * s).rounded())
                 }
-                .frame(maxWidth: 344)
+                .frame(maxWidth: formWidth)
 
-                Spacer(minLength: 24)
+                Spacer(minLength: (18.0 * s).rounded())
 
                 // Persistent Bottom Spatial Rail
                 HStack(alignment: .bottom, spacing: 16) {
@@ -195,10 +199,10 @@ public struct SignInView: View {
                 }
                 .frame(minHeight: 44)
             }
-            .frame(maxWidth: 1024)
-            .padding(.horizontal, 56)
-            .padding(.top, 36)
-            .padding(.bottom, 36)
+            .frame(maxWidth: min(viewport.contentMaxWidth, 1280))
+            .padding(.horizontal, max(36, viewport.horizontalPadding))
+            .padding(.top, (36.0 * s).rounded())
+            .padding(.bottom, (36.0 * s).rounded())
         }
         .animation(SteaMetalTheme.Motion.glide, value: hasError)
         .onChange(of: railPhase) { _, next in
