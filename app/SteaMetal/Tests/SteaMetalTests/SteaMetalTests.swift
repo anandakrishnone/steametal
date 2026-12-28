@@ -1985,4 +1985,226 @@ final class SteaMetalTests: XCTestCase {
             XCTAssertFalse(contents.contains("\u{2014}"), "\(rel) must not contain em dashes")
         }
     }
+
+    // MARK: - 28. Locked Console Mode (`Cinema Shelf` + `[M]enu` 03 Split Header + Real Open-Source SVGs)
+
+    @MainActor
+    func testBundledOpenSourceGamepadSVGsLoadForAll24AssetsAndColorRules() {
+        XCTAssertEqual(GamepadPromptGlyph.allCases.count, 8)
+        let styles: [ControllerPromptStyle] = [.xbox, .playstation, .nintendo]
+
+        var loadedCount = 0
+        for style in styles {
+            for glyph in GamepadPromptGlyph.allCases {
+                let url = GamepadGlyphPack.resourceURL(glyph: glyph, style: style)
+                XCTAssertNotNil(url, "Missing bundled SVG resource for \(style.rawValue) \(glyph.rawValue)")
+
+                let image = GamepadGlyphCache.shared.image(glyph: glyph, style: style)
+                XCTAssertNotNil(image, "NSImage failed to decode bundled SVG for \(style.rawValue) \(glyph.rawValue)")
+                if let image {
+                    XCTAssertGreaterThan(image.size.width, 0)
+                    XCTAssertGreaterThan(image.size.height, 0)
+
+                    let expectedColor = (style == .playstation && glyph.isFaceButton)
+                    XCTAssertEqual(GamepadGlyphPack.preservesOriginalColor(glyph: glyph, style: style), expectedColor)
+                    XCTAssertEqual(image.isTemplate, !expectedColor)
+                    loadedCount += 1
+                }
+            }
+        }
+        XCTAssertEqual(loadedCount, 24)
+
+        // Optical frame proportions match the locked Console Mode specification
+        let psCross = GamepadGlyphPack.opticalSize(glyph: .a, style: .playstation, baseSize: 20)
+        XCTAssertEqual(psCross.width, 21, accuracy: 0.5)
+        XCTAssertEqual(psCross.height, 21, accuracy: 0.5)
+
+        let psHome = GamepadGlyphPack.opticalSize(glyph: .home, style: .playstation, baseSize: 20)
+        XCTAssertEqual(psHome.width, 21, accuracy: 0.5)
+        XCTAssertEqual(psHome.height, 18, accuracy: 0.5)
+
+        let xboxBumper = GamepadGlyphPack.opticalSize(glyph: .lb, style: .xbox, baseSize: 20)
+        XCTAssertEqual(xboxBumper.width, 30, accuracy: 0.5)
+        XCTAssertEqual(xboxBumper.height, 30, accuracy: 0.5)
+
+        let xboxFace = GamepadGlyphPack.opticalSize(glyph: .a, style: .xbox, baseSize: 20)
+        XCTAssertEqual(xboxFace.width, 26, accuracy: 0.5)
+        XCTAssertEqual(xboxFace.height, 26, accuracy: 0.5)
+    }
+
+    @MainActor
+    func testConsoleModeEntryExitMenuWrappingLastPlayedCopyAndZeroEmDashHygiene() throws {
+        // 1. Standalone M-piston glyph geometry for `[M]enu` fits cleanly inside viewBox (16, 20, 88, 80)
+        let leftRect = BrandIconGeometry.glyphLeftPillarPath().boundingRect
+        let rightRect = BrandIconGeometry.glyphRightPillarPath().boundingRect
+        XCTAssertGreaterThan(leftRect.width, 20)
+        XCTAssertGreaterThan(rightRect.width, 20)
+        XCTAssertGreaterThanOrEqual(leftRect.minX, 16)
+        XCTAssertLessThanOrEqual(rightRect.maxX, 104)
+
+        // 2. Cinema Shelf last-played subtitle is strictly clean recency with zero telemetry/FPS/preset clutter
+        let games = GameLibraryCatalog.defaultGames(resolveLocalArt: false)
+        let forbiddenClutter = ["OPTIMAL", "FPS", "DXMT", "MSync", "1080p", "1440p", "·"]
+        for game in games {
+            let label = game.consoleLastPlayedLabel
+            XCTAssertFalse(label.isEmpty)
+            for token in forbiddenClutter {
+                XCTAssertFalse(label.localizedCaseInsensitiveContains(token), "\(label) must not contain \(token)")
+            }
+        }
+        XCTAssertEqual(games[0].consoleLastPlayedLabel, "Last played 2h ago")
+        XCTAssertEqual(games[8].consoleLastPlayedLabel, "Not played yet")
+
+        // 3. Pure ConsoleModeState state machine: 4-row focus wrap, Performance HUD, Frame Limit, Volume clamping
+        var state = ConsoleModeState()
+        XCTAssertFalse(state.isActive)
+        state.toggleConsoleMode()
+        XCTAssertTrue(state.isActive)
+
+        state.switchTab(delta: 1)
+        XCTAssertEqual(state.activeTab, .performance)
+        state.switchTab(delta: 1)
+        XCTAssertEqual(state.activeTab, .system)
+        state.switchTab(delta: 1)
+        XCTAssertEqual(state.activeTab, .library)
+        state.switchTab(delta: -1)
+        XCTAssertEqual(state.activeTab, .system)
+        state.switchTab(delta: 1)
+        XCTAssertEqual(state.activeTab, .library)
+
+        state.isMenuOpen = true
+        XCTAssertEqual(state.focusedRow, .controller)
+        state.moveMenuFocus(delta: 1)
+        XCTAssertEqual(state.focusedRow, .performanceHUD)
+        state.moveMenuFocus(delta: 1)
+        XCTAssertEqual(state.focusedRow, .frameLimit)
+        state.moveMenuFocus(delta: 1)
+        XCTAssertEqual(state.focusedRow, .volume)
+        state.moveMenuFocus(delta: 1)
+        XCTAssertEqual(state.focusedRow, .controller)
+        state.moveMenuFocus(delta: -1)
+        XCTAssertEqual(state.focusedRow, .volume)
+
+        // Volume stepping & 0...100 clamping
+        state.volumePercent = 95
+        state.stepFocusedMenuSetting(delta: 1)
+        XCTAssertEqual(state.volumePercent, 100)
+        state.volumePercent = 5
+        state.stepFocusedMenuSetting(delta: -1)
+        XCTAssertEqual(state.volumePercent, 0)
+
+        // Frame Limit cycling (60 FPS -> 120 FPS -> Uncapped -> 60 FPS)
+        state.menuFocusIndex = ConsoleMenuRow.frameLimit.rawValue
+        XCTAssertEqual(state.frameLimit, .fps60)
+        state.stepFocusedMenuSetting(delta: 1)
+        XCTAssertEqual(state.frameLimit, .fps120)
+        state.stepFocusedMenuSetting(delta: 1)
+        XCTAssertEqual(state.frameLimit, .uncapped)
+        state.stepFocusedMenuSetting(delta: 1)
+        XCTAssertEqual(state.frameLimit, .fps60)
+
+        // Performance HUD toggle
+        state.menuFocusIndex = ConsoleMenuRow.performanceHUD.rawValue
+        XCTAssertTrue(state.isPerformanceHUDEnabled)
+        XCTAssertEqual(state.activateFocusedMenuRow(), .updatedSetting)
+        XCTAssertFalse(state.isPerformanceHUDEnabled)
+
+        // Row 0 activates Controller Tester & Tune and closes [M]enu
+        state.menuFocusIndex = ConsoleMenuRow.controller.rawValue
+        XCTAssertEqual(state.activateFocusedMenuRow(), .openControllerTune)
+        XCTAssertFalse(state.isMenuOpen)
+
+        // 4. End-to-end AppFlowModel + physical Guide/PS/Home frame ingestion + Console navigation
+        let dualSense = ConnectedControllerDevice(
+            id: "test-ds5",
+            kind: .dualsense,
+            name: "DualSense",
+            connection: .bluetooth,
+            batteryPercent: 84
+        )
+        let hub = ControllerHubModel(initialDevices: [dualSense])
+        let model = AppFlowModel(games: games, initialBeat: .home, controllerHub: hub)
+        XCTAssertFalse(model.consoleMode.isActive)
+
+        // Physical Guide/PS/Home press enters Console Mode
+        hub.ingestLiveFrame(
+            deviceID: dualSense.id,
+            timestampNs: 1_000_000,
+            pressed: [.home],
+            leftStick: StickAxisVector(x: 0, y: 0),
+            rightStick: StickAxisVector(x: 0, y: 0),
+            leftTrigger: 0,
+            rightTrigger: 0
+        )
+        XCTAssertTrue(model.consoleMode.isActive)
+
+        // Release Home button before next press
+        hub.ingestLiveFrame(
+            deviceID: dualSense.id,
+            timestampNs: 16_000_000,
+            pressed: [],
+            leftStick: StickAxisVector(x: 0, y: 0),
+            rightStick: StickAxisVector(x: 0, y: 0),
+            leftTrigger: 0,
+            rightTrigger: 0
+        )
+
+        // Browse Cinema Shelf right, switch tab to Performance and back, open [M]enu via Y (.controllers)
+        hub.dispatchNav(.moveRight)
+        XCTAssertEqual(model.activeGameIndex, 1)
+        hub.dispatchNav(.nextTab)
+        XCTAssertEqual(model.consoleMode.activeTab, .performance)
+        hub.dispatchNav(.previousTab)
+        XCTAssertEqual(model.consoleMode.activeTab, .library)
+
+        hub.dispatchNav(.controllers)
+        XCTAssertTrue(model.consoleMode.isMenuOpen)
+        XCTAssertEqual(model.consoleMode.focusedRow, .controller)
+
+        // Move down to Row 1 (Performance HUD), toggle Off via A (.confirm), return to Row 0, open Controller Tune
+        hub.dispatchNav(.moveDown)
+        XCTAssertEqual(model.consoleMode.focusedRow, .performanceHUD)
+        hub.dispatchNav(.confirm)
+        XCTAssertFalse(model.consoleMode.isPerformanceHUDEnabled)
+
+        hub.dispatchNav(.moveUp)
+        XCTAssertEqual(model.consoleMode.focusedRow, .controller)
+        hub.dispatchNav(.confirm)
+        XCTAssertFalse(model.consoleMode.isMenuOpen)
+        XCTAssertTrue(hub.isTesterWindowOpen)
+        hub.closeConfigureTester()
+
+        // Press Guide/PS/Home again to exit Console Mode cleanly
+        hub.dispatchNav(.toggleConsoleMode)
+        XCTAssertFalse(model.consoleMode.isActive)
+        XCTAssertFalse(model.consoleMode.isMenuOpen)
+
+        // 5. Verify zero em dashes across all Console Mode files and THIRD_PARTY_LICENSES.md
+        let packageRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let repoRoot = packageRoot
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+
+        let packageFiles = [
+            "Package.swift",
+            "Sources/SteaMetalCore/GamepadGlyphView.swift",
+            "Sources/SteaMetalCore/ConsoleModeView.swift",
+            "Sources/SteaMetalCore/BrandIconView.swift",
+            "Sources/SteaMetalCore/GameLibraryItem.swift",
+            "Sources/SteaMetalCore/HomeHeaderView.swift",
+            "Sources/SteaMetalCore/HomeStageView.swift",
+            "Sources/SteaMetalCore/RootFlowView.swift",
+            "Sources/SteaMetalCore/ControllerNavigationEngine.swift",
+            "Sources/SteaMetalApp/SteaMetalApp.swift"
+        ]
+        for rel in packageFiles {
+            let contents = try String(contentsOf: packageRoot.appendingPathComponent(rel), encoding: .utf8)
+            XCTAssertFalse(contents.contains("\u{2014}"), "\(rel) must not contain em dashes")
+        }
+        let licenses = try String(contentsOf: repoRoot.appendingPathComponent("THIRD_PARTY_LICENSES.md"), encoding: .utf8)
+        XCTAssertFalse(licenses.contains("\u{2014}"), "THIRD_PARTY_LICENSES.md must not contain em dashes")
+    }
 }
