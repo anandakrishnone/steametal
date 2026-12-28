@@ -1791,6 +1791,11 @@
     }
     .pop-act-solid:hover { opacity: 0.92; }
     .pop-act-solid:active { transform: scale(0.94); }
+    .pop-act-coral {
+      background: rgba(242, 109, 120, 0.18);
+      color: #ff9ba3;
+    }
+    .pop-act-coral:hover { background: rgba(242, 109, 120, 0.28); }
 
     .pop-slot-swap {
       border-radius: 9999px;
@@ -2364,19 +2369,32 @@
     .ov-con-sheet-wrap.is-open .ov-con-sheet-card {
       transform: scale(1) translateY(0);
     }
-    .ov-con-toast {
+    .ov-con-pop-host {
       position: absolute;
-      top: 64px;
-      left: 50%;
-      z-index: 25;
-      transform: translate(-50%, -10px) scale(0.96);
-      opacity: 0;
+      z-index: 28;
       pointer-events: none;
-      transition: opacity 240ms ease, transform 340ms cubic-bezier(.22,1,.36,1);
+      right: 36px;
+      bottom: 232px;
+      transition: bottom 320ms cubic-bezier(.22,1,.36,1), top 320ms cubic-bezier(.22,1,.36,1);
     }
-    .ov-con-toast.is-on {
-      opacity: 1;
-      transform: translate(-50%, 0) scale(1);
+    .ov-con-pop-host.is-perf-safe {
+      bottom: auto;
+      top: 66px;
+    }
+    .ov-con-pop-host.is-sys-safe {
+      bottom: 64px;
+    }
+    .ov-con-pop-host.is-flush-width .pop-item {
+      width: 326px;
+      padding: 11px 13px 11px 12px;
+      border-radius: 20px;
+    }
+    .ov-con-pop-host .pop-act-pad {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding-left: 9px;
+      padding-right: 12px;
     }
     .ov-cap-svg {
       display: inline-block;
@@ -7157,7 +7175,7 @@
     // SCENE 6: OVERNIGHT MORNING SELECTION STUDIOS (5 AREAS x 6 ITERATIONS)
     // =========================================================================
     let ovActiveTab = 4; // 0: Splash (Locked 02), 1: Tester (Locked 02), 2: Playability (Locked 01), 3: Performance (Locked 03), 4: Gamepad Nav (Active)
-    let ovVarIdx = [1, 1, 0, 2, 2];
+    let ovVarIdx = [1, 1, 0, 2, 0];
 
     // Splash animation state
     let ovSplashProgress = 0;
@@ -7222,7 +7240,7 @@
     // Console Mode & Gamepad Navigation Studio state
     let ovNavPrompt = "PS"; // Xbox (Locked Kenney Outline) | PS (Locked AL2009man Matte) | Switch (Locked Kenney Outline)
     let ovNavConsoleMode = true; // true: Full-Screen Console Mode | false: Desktop Mode with Entry Trigger
-    let ovNavTabIdx = 2; // 0: Library (Locked Cinema Shelf), 1: Performance (Locked Pure Floating), 2: System (Active)
+    let ovNavTabIdx = 0; // 0: Library (Locked Cinema Shelf), 1: Performance (Locked Pure Floating), 2: System (Locked Editorial About)
     let ovNavCardIdx = 0; // 0..5
     let ovNavDrawerOpen = false; // Console Menu (Locked 03 · Split Header)
     let ovNavSheetOpen = false;
@@ -7230,8 +7248,11 @@
     let ovNavHeroBuf = 0;
     let ovNavPreloaded = false;
     let ovNavToastTimer = null;
-    let ovNavLastAction = "Console System";
+    let ovNavLastAction = "Console Popups";
     let ovConPerfSub = 0; // 0: Live | 1: Background | 2: Logs
+    let ovConPopupCardIdx = 0; // 0..7 matching LOCKED_POPUP_MASTER
+    let ovConPopupPinned = true; // true during visual studio inspection; false on live auto-dismiss replay
+    let ovConPopupSeq = 0;
     let ovConMenuHud = true;
     let ovConMenuCapIdx = 0; // 0: 60 FPS | 1: 120 FPS | 2: Uncapped
     let ovConMenuMfxIdx = 0; // 0: Quality | 1: Balanced | 2: Off
@@ -7268,9 +7289,9 @@
     ];
 
     const OV_NAV_VARS = [
-      { id: "con-sys-split", idx: "01", name: "About Split", short: "About Split", desc: "Real MacBook Pro hardware portrait & macOS identity anchored left of one vertical hairline, with 4 gliding Silk-White system & silent update controls on the right." },
-      { id: "con-sys-portrait", idx: "02", name: "Center Portrait", short: "Center Portrait", desc: "Centered About-This-Mac hardware portrait & macOS title above one clean hairline and a floating 2x2 spatial grid of controller-navigable system settings." },
-      { id: "con-sys-editorial", idx: "03", name: "Editorial About", short: "Editorial About", desc: "Classic centered vertical About-This-Mac column: hardware portrait, macOS version, and compact gliding Silk-White rows surrounded by calm dark cinema canvas." }
+      { id: "ps5-tabler-outline", idx: "01", name: "PS5 Outline", short: "PS5 Outline", desc: "Tabler Outline (MIT): crisp monochrome white/black geometric circles matching Xbox and Switch Kenney Outline 1:1 with zero muddy dark blobs." },
+      { id: "ps5-dualsense-light", idx: "02", name: "PS5 DualSense", short: "PS5 DualSense", desc: "mr-breakfast PS5 Light (CC0): authentic Sony DualSense frosted white keycaps with crisp dark cross, circle, square, and triangle glyphs." },
+      { id: "ps5-color-ring", idx: "03", name: "PS5 Color Ring", short: "PS5 Color Ring", desc: "mr-breakfast PS5 Color Light (CC0): crisp white DualSense keycaps with clean PlayStation blue, red, pink, and green rings." }
     ];
 
     const OV_MAC_TIERS = [
@@ -7582,15 +7603,258 @@
       }
     }
 
+    const OV_CON_POPUP_LABELS = [
+      "Controller",
+      "Shaders",
+      "Launch",
+      "Synced",
+      "Battery Low",
+      "Offline",
+      "Failed",
+      "Sign in"
+    ];
+
+    function buildOvConSteamNavyCardHTML(cardIdx, vIdx, customMeta = null) {
+      const ctrlIdx = ovNavPrompt === "PS" ? 1 : (ovNavPrompt === "Switch" ? 3 : 0);
+      const padPrompts = true; // Locked Flush Action Column with controller button prompts
+      const activeG = OV_NAV_GAMES[ovNavCardIdx % OV_NAV_GAMES.length] || OV_NAV_GAMES[0];
+      const capBtn = (btn, inverted) => renderOvGamepadCapSVG(btn, ovNavPrompt, inverted, 14, true);
+
+      const wrapPadCta = (label, btn, styleClass, inverted) => {
+        if (!padPrompts) return `<button type="button" class="pop-act ${styleClass}">${label}</button>`;
+        return `<button type="button" class="pop-act pop-act-pad ${styleClass}">${capBtn(btn, inverted)}<span>${label}</span></button>`;
+      };
+      const passiveClose = padPrompts
+        ? ""
+        : `<button type="button" class="pop-close" aria-label="Dismiss"><svg width="11" height="11" viewBox="0 0 24 24" fill="none"><path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg></button>`;
+
+      // Custom live action toast inside Console Mode (still 100% locked Steam Navy #162A45 + 38x38 ring!)
+      if (customMeta) {
+        const icon = customMeta.art
+          ? `<span class="w-[26px] h-[26px] rounded-full overflow-hidden flex items-center justify-center bg-[#0d1a2d]"><img src="${customMeta.art}" alt="" class="w-full h-full object-cover"/></span>`
+          : `<span class="pop-ring-glyph flex items-center justify-center">${renderMonoSteamSVG(20)}</span>`;
+        const fgClass = customMeta.orbit ? "is-orbit-arc" : "";
+        const svgClass = customMeta.orbit ? "is-orbiting" : "";
+        const strokeColor = customMeta.warn ? "stroke:#f26d78;" : "";
+        const cta = customMeta.ctaLabel ? wrapPadCta(customMeta.ctaLabel, customMeta.ctaBtn || "b", customMeta.ctaClass || "pop-act-coral", !!customMeta.ctaInverted) : passiveClose;
+        return {
+          warn: !!customMeta.warn,
+          inner: `
+            <span class="pop-ring-wrap">
+              <svg class="pop-ring-svg ${svgClass}" width="38" height="38" viewBox="0 0 38 38" fill="none">
+                <circle class="pop-ring-bg" cx="19" cy="19" r="16.5" stroke-width="1.75"/>
+                <circle class="pop-ring-fg ${fgClass}" cx="19" cy="19" r="16.5" stroke-width="1.75" stroke-linecap="round" style="${strokeColor}animation-duration:4400ms"/>
+              </svg>
+              ${icon}
+            </span>
+            <div class="min-w-0 flex-1">
+              <p class="js-pop-title text-[13.5px] font-semibold tracking-[-0.018em] leading-snug truncate">${customMeta.title}</p>
+              <p class="js-pop-sub pop-sub text-[12px] font-medium leading-snug truncate mt-0.5">${customMeta.sub}</p>
+            </div>
+            ${cta}`
+        };
+      }
+
+      if (cardIdx === 0) {
+        const ctrl = HW_CONTROLLERS[ctrlIdx] || HW_CONTROLLERS[0];
+        return {
+          warn: false,
+          inner: `
+            <span class="pop-ring-wrap">
+              <svg class="pop-ring-svg" width="38" height="38" viewBox="0 0 38 38" fill="none">
+                <circle class="pop-ring-bg" cx="19" cy="19" r="16.5" stroke-width="1.75"/>
+                <circle class="pop-ring-fg" cx="19" cy="19" r="16.5" stroke-width="1.75" stroke-linecap="round" style="animation-duration:4400ms"/>
+              </svg>
+              <span class="pop-ring-glyph flex items-center justify-center">${renderHwControllerSVG(ctrl, 23)}</span>
+            </span>
+            <div class="min-w-0 flex-1">${renderCtrlMetaBlock(ctrl.name, ctrl.batt, false, 4)}</div>
+            ${wrapPadCta("Setup", "a", "pop-act-solid", true)}`
+        };
+      }
+      if (cardIdx === 1) {
+        return {
+          warn: false,
+          inner: `
+            <span class="pop-ring-wrap">
+              <svg class="pop-ring-svg" width="38" height="38" viewBox="0 0 38 38" fill="none">
+                <circle class="pop-ring-bg" cx="19" cy="19" r="16.5" stroke-width="1.75"/>
+                <circle class="pop-ring-fg is-progress" cx="19" cy="19" r="16.5" stroke-width="1.75" stroke-linecap="round" style="stroke-dashoffset:0"/>
+              </svg>
+              <span class="relative w-[26px] h-[26px] rounded-full overflow-hidden flex items-center justify-center bg-[#0d1a2d]">
+                <img src="${activeG.art}" alt="" class="w-full h-full object-cover opacity-35"/>
+                <span class="absolute inset-0 flex items-center justify-center">${renderProgCheckSVG()}</span>
+              </span>
+            </span>
+            <div class="min-w-0 flex-1">
+              <p class="js-pop-title text-[13.5px] font-semibold tracking-[-0.018em] leading-snug truncate">Shaders ready</p>
+              <p class="js-pop-sub pop-sub text-[12px] font-medium leading-snug truncate mt-0.5">${activeG.title}</p>
+            </div>
+            ${wrapPadCta("Play", "a", "pop-act-solid", true)}`
+        };
+      }
+      if (cardIdx === 2) {
+        return {
+          warn: false,
+          inner: `
+            <span class="pop-ring-wrap">
+              <svg class="pop-ring-svg is-orbiting" width="38" height="38" viewBox="0 0 38 38" fill="none">
+                <circle class="pop-ring-bg" cx="19" cy="19" r="16.5" stroke-width="1.75"/>
+                <circle class="pop-ring-fg is-orbit-arc" cx="19" cy="19" r="16.5" stroke-width="1.75" stroke-linecap="round"/>
+              </svg>
+              <span class="w-[26px] h-[26px] rounded-full overflow-hidden flex items-center justify-center bg-[#0d1a2d]"><img src="${activeG.art}" alt="" class="w-full h-full object-cover"/></span>
+            </span>
+            <div class="min-w-0 flex-1">
+              <p class="js-pop-title text-[13.5px] font-semibold tracking-[-0.018em] leading-snug truncate">${activeG.title}</p>
+              <p class="js-pop-sub pop-sub text-[12px] font-medium leading-snug truncate mt-0.5">Starting game</p>
+            </div>
+            ${wrapPadCta("Stop", "b", "pop-act-coral", false)}`
+        };
+      }
+      if (cardIdx === 3) {
+        return {
+          warn: false,
+          inner: `
+            <span class="pop-ring-wrap">
+              <svg class="pop-ring-svg" width="38" height="38" viewBox="0 0 38 38" fill="none">
+                <circle class="pop-ring-bg" cx="19" cy="19" r="16.5" stroke-width="1.75"/>
+                <circle class="pop-ring-fg" cx="19" cy="19" r="16.5" stroke-width="1.75" stroke-linecap="round" style="animation-duration:4200ms"/>
+              </svg>
+              <span class="pop-ring-glyph flex items-center justify-center">${renderMonoSteamSVG(20)}</span>
+            </span>
+            <div class="min-w-0 flex-1">
+              <p class="js-pop-title text-[13.5px] font-semibold tracking-[-0.018em] leading-snug truncate">Library synced</p>
+              <p class="js-pop-sub pop-sub text-[12px] font-medium leading-snug truncate mt-0.5">12 Steam games up to date</p>
+            </div>
+            ${passiveClose}`
+        };
+      }
+      if (cardIdx === 4) {
+        const ctrl = HW_CONTROLLERS[ctrlIdx] || HW_CONTROLLERS[0];
+        return {
+          warn: true,
+          inner: `
+            <span class="pop-ring-wrap">
+              <svg class="pop-ring-svg" width="38" height="38" viewBox="0 0 38 38" fill="none">
+                <circle class="pop-ring-bg" cx="19" cy="19" r="16.5" stroke-width="1.75"/>
+                <circle class="pop-ring-fg" cx="19" cy="19" r="16.5" stroke-width="1.75" stroke-linecap="round" style="stroke:#f26d78;animation-duration:4800ms"/>
+              </svg>
+              <span class="flex items-center justify-center">${renderHwControllerSVG(ctrl, 23)}</span>
+            </span>
+            <div class="min-w-0 flex-1">
+              <p class="js-pop-title text-[13.5px] font-semibold tracking-[-0.018em] leading-snug truncate">${ctrl.name}</p>
+              <p class="js-pop-sub pop-sub text-[12px] font-medium tabular-nums leading-snug mt-0.5 inline-flex items-center gap-[5px]">
+                ${renderPolishedBatterySVG(15, false)}
+                <span class="text-[#ff9ba3]">15% remaining</span>
+              </p>
+            </div>
+            ${passiveClose}`
+        };
+      }
+      if (cardIdx === 5) {
+        return {
+          warn: true,
+          inner: `
+            <span class="pop-ring-wrap">
+              <svg class="pop-ring-svg" width="38" height="38" viewBox="0 0 38 38" fill="none">
+                <circle class="pop-ring-bg" cx="19" cy="19" r="16.5" stroke-width="1.75"/>
+                <circle class="pop-ring-fg" cx="19" cy="19" r="16.5" stroke-width="1.75" stroke-linecap="round" style="stroke:#f26d78;animation-duration:5200ms"/>
+              </svg>
+              <span class="flex items-center justify-center">${renderLockedSolidCutCloudSVG(21.5)}</span>
+            </span>
+            <div class="min-w-0 flex-1">
+              <p class="js-pop-title text-[13.5px] font-semibold tracking-[-0.018em] leading-snug truncate">Steam offline</p>
+              <p class="js-pop-sub pop-sub text-[12px] font-medium leading-snug truncate mt-0.5">Check your connection</p>
+            </div>
+            ${wrapPadCta("Retry", "a", "", false)}`
+        };
+      }
+      if (cardIdx === 6) {
+        return {
+          warn: true,
+          inner: `
+            <span class="pop-ring-wrap">
+              <svg class="pop-ring-svg" width="38" height="38" viewBox="0 0 38 38" fill="none">
+                <circle class="pop-ring-bg" cx="19" cy="19" r="16.5" stroke-width="1.75"/>
+                <circle class="pop-ring-fg" cx="19" cy="19" r="16.5" stroke-width="1.75" stroke-linecap="round" style="stroke:#f26d78;animation-duration:5200ms"/>
+              </svg>
+              <span class="w-[26px] h-[26px] rounded-full overflow-hidden flex items-center justify-center bg-[#0d1a2d]"><img src="${OV_NAV_GAMES[4].art}" alt="" class="w-full h-full object-cover"/></span>
+            </span>
+            <div class="min-w-0 flex-1">
+              <p class="js-pop-title text-[13.5px] font-semibold tracking-[-0.018em] leading-snug truncate">Hades II</p>
+              <p class="js-pop-sub pop-sub text-[12px] font-medium leading-snug truncate mt-0.5">Closed unexpectedly</p>
+            </div>
+            ${wrapPadCta("Retry", "a", "", false)}`
+        };
+      }
+      return {
+        warn: true,
+        inner: `
+          <span class="pop-ring-wrap">
+            <svg class="pop-ring-svg" width="38" height="38" viewBox="0 0 38 38" fill="none">
+              <circle class="pop-ring-bg" cx="19" cy="19" r="16.5" stroke-width="1.75"/>
+              <circle class="pop-ring-fg" cx="19" cy="19" r="16.5" stroke-width="1.75" stroke-linecap="round" style="stroke:#f26d78;animation-duration:5600ms"/>
+            </svg>
+            <span class="flex items-center justify-center">${renderMonoSteamSVG(20)}</span>
+          </span>
+          <div class="min-w-0 flex-1">
+            <p class="js-pop-title text-[13.5px] font-semibold tracking-[-0.018em] leading-snug truncate">Sign in again</p>
+            <p class="js-pop-sub pop-sub text-[12px] font-medium leading-snug truncate mt-0.5">Your Steam session expired</p>
+          </div>
+          ${wrapPadCta("Sign in", "a", "", false)}`
+      };
+    }
+
+    function selectOvConPopupCard(idx, replay = false) {
+      ovConPopupCardIdx = ((idx % 8) + 8) % 8;
+      ovConPopupPinned = !replay;
+      const host = document.getElementById("ovConToast");
+      const vIdx = ovVarIdx[4] || 0;
+      if (host) {
+        const spec = buildOvConSteamNavyCardHTML(ovConPopupCardIdx, vIdx, null);
+        mountOvConPopup(host, spec, ovConPopupPinned);
+      }
+      for (let i = 0; i < 8; i++) {
+        const b = document.getElementById("ovConPopBtn_" + i);
+        if (b) { b.classList.toggle("is-on", i === ovConPopupCardIdx); b.classList.toggle("muted", i !== ovConPopupCardIdx); }
+      }
+    }
+
+    function mountOvConPopup(host, spec, pinned) {
+      if (ovNavToastTimer) { clearTimeout(ovNavToastTimer); ovNavToastTimer = null; }
+      const seq = ++ovConPopupSeq;
+      host.innerHTML = `<div class="pop-item${spec.warn ? " is-warn" : ""}${pinned ? " is-pinned" : ""}" onclick="this.classList.remove('is-in');this.classList.add('is-out')">${spec.inner}</div>`;
+      const card = host.querySelector(".pop-item");
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (seq === ovConPopupSeq && card) card.classList.add("is-in");
+        });
+      });
+      if (!pinned) {
+        ovNavToastTimer = setTimeout(() => {
+          if (seq !== ovConPopupSeq || !card) return;
+          card.classList.remove("is-in");
+          card.classList.add("is-out");
+        }, 4200);
+      }
+    }
+
     function showOvConToast(msg) {
-      const el = document.getElementById("ovConToast");
-      if (!el) return;
-      el.textContent = msg;
-      el.classList.add("is-on");
-      if (ovNavToastTimer) clearTimeout(ovNavToastTimer);
-      ovNavToastTimer = setTimeout(() => {
-        el.classList.remove("is-on");
-      }, 1650);
+      const host = document.getElementById("ovConToast");
+      if (!host) return;
+      const vIdx = ovVarIdx[4] || 0;
+      const activeG = OV_NAV_GAMES[ovNavCardIdx % OV_NAV_GAMES.length] || OV_NAV_GAMES[0];
+      let spec;
+      if (msg.startsWith("Launching")) {
+        spec = buildOvConSteamNavyCardHTML(2, vIdx, null);
+      } else if (msg.startsWith("Installing")) {
+        spec = buildOvConSteamNavyCardHTML(1, vIdx, { title: "Installing with Preset", sub: activeG.title, art: activeG.art, orbit: true });
+      } else {
+        const parts = msg.split(" · ");
+        const title = parts[0] || msg;
+        const sub = parts.length > 1 ? parts.slice(1).join(" · ") : "Updated in Console Mode";
+        spec = buildOvConSteamNavyCardHTML(3, vIdx, { title, sub });
+      }
+      mountOvConPopup(host, spec, false);
     }
 
     const OV_CON_CAP_OPTS = ["60 FPS", "120 FPS", "Uncapped"];
@@ -7886,8 +8150,7 @@
       } else if (cmd === "up" || cmd === "down") {
         if (ovNavDrawerOpen || ovNavSheetOpen) return;
         if (ovNavTabIdx === 2) {
-          const isGrid = (ovVarIdx[4] || 0) === 1;
-          const step = cmd === "up" ? (isGrid ? -2 : -1) : (isGrid ? 2 : 1);
+          const step = cmd === "up" ? -1 : 1;
           ovSysFocusIdx = (ovSysFocusIdx + step + 4) % 4;
           syncOvSysInPlace();
           return;
@@ -7897,11 +8160,7 @@
         if (ovNavDrawerOpen || ovNavSheetOpen) return;
         if (ovNavTabIdx === 1) { setOvConPerfSub(ovConPerfSub - 1); return; }
         if (ovNavTabIdx === 2) {
-          const isGrid = (ovVarIdx[4] || 0) === 1;
-          if (isGrid) {
-            ovSysFocusIdx = (ovSysFocusIdx + 3) % 4;
-            syncOvSysInPlace();
-          } else if (ovSysFocusIdx === 1) {
+          if (ovSysFocusIdx === 1) {
             actOvSysItem(1, true);
           } else if (ovSysFocusIdx === 2) {
             ovSysEngineIdx = (ovSysEngineIdx + OV_SYS_ENGINE_OPTS.length - 1) % OV_SYS_ENGINE_OPTS.length;
@@ -7919,11 +8178,7 @@
         if (ovNavDrawerOpen || ovNavSheetOpen) return;
         if (ovNavTabIdx === 1) { setOvConPerfSub(ovConPerfSub + 1); return; }
         if (ovNavTabIdx === 2) {
-          const isGrid = (ovVarIdx[4] || 0) === 1;
-          if (isGrid) {
-            ovSysFocusIdx = (ovSysFocusIdx + 1) % 4;
-            syncOvSysInPlace();
-          } else if (ovSysFocusIdx === 1 || ovSysFocusIdx === 2) {
+          if (ovSysFocusIdx === 1 || ovSysFocusIdx === 2) {
             actOvSysItem(ovSysFocusIdx, true);
           }
           return;
@@ -7993,10 +8248,18 @@
       const key = btn === "dpad_lr" ? "dpad" : btn;
       const isFace = key === "a" || key === "b" || key === "x" || key === "y";
 
-      // Locked button packs: PlayStation face buttons = AL2009man Matte (MIT); Xbox, Switch, bumpers, Guide/PS/Home = Kenney Outline (CC0) + Simple Icons PS (CC0)
+      // PlayStation face button candidates (01: Tabler Outline MIT | 02: mr-breakfast PS5 Light CC0 | 03: mr-breakfast PS5 Color Light CC0)
       if (brandPrefix === "ps" && isFace) {
-        const src = `scratch/gamepad_svgs/ps_candidates/al2009_color/ps_${key}.svg`;
-        const wPx = Math.round(size * 1.04);
+        const psPackIdx = ovVarIdx[4] || 0;
+        if (psPackIdx === 0) {
+          const src = `scratch/gamepad_svgs/ps_candidates/tabler_outline/ps_${key}.svg`;
+          const wPx = Math.round(size * 1.12);
+          const filterStyle = onLightBg ? "filter:invert(1);" : "";
+          return `<img src="${src}" alt="PS ${btn}" draggable="false" class="ov-cap-svg shrink-0 select-none" style="width:${wPx}px;height:${wPx}px;object-fit:contain;${filterStyle}"/>`;
+        }
+        const folder = psPackIdx === 1 ? "mb_ps5_light" : "mb_ps5_color_light";
+        const src = `scratch/gamepad_svgs/ps_candidates/${folder}/ps_${key}.svg`;
+        const wPx = Math.round(size * 1.08);
         return `<img src="${src}" alt="PS ${btn}" draggable="false" class="ov-cap-svg shrink-0 select-none" style="width:${wPx}px;height:${wPx}px;object-fit:contain;"/>`;
       }
 
@@ -8017,43 +8280,13 @@
     }
 
     function renderOvNavMiniThumb(idx) {
+      const keys = ["a", "b", "x", "y"];
       if (idx === 0) {
-        // 01 About Split: Mac portrait left | vertical hairline | 4 gliding rows right
-        return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="46" height="30" viewBox="0 0 46 30" fill="none">
-          <rect x="4" y="3" width="38" height="24" rx="5" stroke="currentColor" stroke-opacity="0.30" stroke-width="1.2"/>
-          <rect x="8.5" y="8" width="9.5" height="6.8" rx="1.2" stroke="currentColor" stroke-opacity="0.72" stroke-width="1.15"/>
-          <line x1="7.2" y1="16" x2="19.3" y2="16" stroke="currentColor" stroke-opacity="0.72" stroke-width="1.3" stroke-linecap="round"/>
-          <line x1="9.5" y1="19.8" x2="17" y2="19.8" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.1" stroke-linecap="round"/>
-          <line x1="22" y1="6.5" x2="22" y2="23.5" stroke="currentColor" stroke-opacity="0.22" stroke-width="1"/>
-          <rect x="24.5" y="7.5" width="14" height="3.6" rx="1.6" fill="currentColor" fill-opacity="0.82"/>
-          <line x1="25.5" y1="14.5" x2="37.5" y2="14.5" stroke="currentColor" stroke-opacity="0.36" stroke-width="1.3" stroke-linecap="round"/>
-          <line x1="25.5" y1="18.5" x2="37.5" y2="18.5" stroke="currentColor" stroke-opacity="0.36" stroke-width="1.3" stroke-linecap="round"/>
-          <line x1="25.5" y1="22.5" x2="37.5" y2="22.5" stroke="currentColor" stroke-opacity="0.36" stroke-width="1.3" stroke-linecap="round"/>
-        </svg></div>`;
+        const filt = isDark ? "" : "filter:invert(1);";
+        return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center gap-1.5">${keys.map(k => `<img src="scratch/gamepad_svgs/ps_candidates/tabler_outline/ps_${k}.svg" alt="" class="w-5 h-5 object-contain" style="${filt}"/>`).join("")}</div>`;
       }
-      if (idx === 1) {
-        // 02 Center Portrait: Centered Mac hero over hairline + 2x2 spatial grid
-        return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="46" height="30" viewBox="0 0 46 30" fill="none">
-          <rect x="4" y="3" width="38" height="24" rx="5" stroke="currentColor" stroke-opacity="0.30" stroke-width="1.2"/>
-          <rect x="18.2" y="6" width="9.6" height="6.2" rx="1.2" stroke="currentColor" stroke-opacity="0.78" stroke-width="1.15"/>
-          <line x1="16.8" y1="13.2" x2="29.2" y2="13.2" stroke="currentColor" stroke-opacity="0.78" stroke-width="1.3" stroke-linecap="round"/>
-          <line x1="8" y1="16.2" x2="38" y2="16.2" stroke="currentColor" stroke-opacity="0.20" stroke-width="1"/>
-          <rect x="8.5" y="18.2" width="13" height="3.2" rx="1.4" fill="currentColor" fill-opacity="0.82"/>
-          <rect x="24.5" y="18.2" width="13" height="3.2" rx="1.4" fill="currentColor" fill-opacity="0.22"/>
-          <rect x="8.5" y="22.4" width="13" height="3.2" rx="1.4" fill="currentColor" fill-opacity="0.22"/>
-          <rect x="24.5" y="22.4" width="13" height="3.2" rx="1.4" fill="currentColor" fill-opacity="0.22"/>
-        </svg></div>`;
-      }
-      // 03 Editorial About: Centered About-This-Mac narrow vertical stack
-      return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="46" height="30" viewBox="0 0 46 30" fill="none">
-        <rect x="4" y="3" width="38" height="24" rx="5" stroke="currentColor" stroke-opacity="0.30" stroke-width="1.2"/>
-        <rect x="19" y="5.8" width="8" height="5.2" rx="1" stroke="currentColor" stroke-opacity="0.78" stroke-width="1.1"/>
-        <line x1="17.8" y1="12" x2="28.2" y2="12" stroke="currentColor" stroke-opacity="0.78" stroke-width="1.2" stroke-linecap="round"/>
-        <line x1="14" y1="14.8" x2="32" y2="14.8" stroke="currentColor" stroke-opacity="0.20" stroke-width="1"/>
-        <rect x="14" y="16.8" width="18" height="2.8" rx="1.2" fill="currentColor" fill-opacity="0.82"/>
-        <line x1="15" y1="21.4" x2="31" y2="21.4" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.2" stroke-linecap="round"/>
-        <line x1="15" y1="24.2" x2="31" y2="24.2" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.2" stroke-linecap="round"/>
-      </svg></div>`;
+      const folder = idx === 1 ? "mb_ps5_light" : "mb_ps5_color_light";
+      return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center gap-1.5">${keys.map(k => `<img src="scratch/gamepad_svgs/ps_candidates/${folder}/ps_${k}.svg" alt="" class="w-5 h-5 object-contain"/>`).join("")}</div>`;
     }
 
     function renderOvConsoleDialSVG(g, compact = false) {
@@ -8258,6 +8491,11 @@
       });
       const tabDim = document.getElementById("ovConTabDim");
       if (tabDim) tabDim.style.opacity = ovNavTabIdx === 0 ? "0" : "1";
+      const popHost = document.getElementById("ovConToast");
+      if (popHost) {
+        popHost.classList.toggle("is-perf-safe", ovNavTabIdx === 1);
+        popHost.classList.toggle("is-sys-safe", ovNavTabIdx === 2);
+      }
       const perfScBar = document.getElementById("ovConPerfScBar");
       if (perfScBar) perfScBar.style.display = ovNavTabIdx === 1 ? "flex" : "none";
       const sysScBar = document.getElementById("ovConSysScBar");
@@ -8289,6 +8527,7 @@
           el.textContent = homeBtnName;
         });
         syncOvConMenuInPlace();
+        selectOvConPopupCard(ovConPopupCardIdx, false);
       }
     }
 
@@ -12723,69 +12962,28 @@
             <span ${it.valId ? `id="${it.valId}"` : ""} data-sys-val="${it.valKind}" class="${compact ? "text-[13.5px]" : "text-[14px]"} font-semibold tabular-nums shrink-0" style="color:${sysValCol(it.tone, it.idx)}">${it.val}</span>
           </button>`;
 
-        let conSysBodyHTML = "";
-        if (vIdx === 0) {
-          // 01 · ABOUT SPLIT (Authentic Mac Portrait Left | Vertical Hairline | Gliding Silk-White System Rows Right)
-          conSysBodyHTML = `
-            <div class="flex-1 grid grid-cols-12 gap-0 items-center min-h-0 py-1">
-              <div class="col-span-5 pr-9 h-full flex flex-col items-center justify-center text-center" style="border-right:1px solid ${conLine}">
-                <img src="${macPortraitSrc}" alt="MacBook Pro 14 (M4)" draggable="false" class="w-[236px] h-auto select-none" style="filter:drop-shadow(0 18px 34px rgba(0,0,0,0.62))"/>
-                <h3 class="text-[22px] font-semibold tracking-[-0.025em] mt-5 leading-tight" style="font-family:${f.title}">MacBook Pro 14" (M4)</h3>
-                <p class="text-[13.5px] mt-1 font-medium" style="color:rgba(245,247,251,0.72)">macOS Golden Gate (27.0.1)</p>
-                <div class="mt-4 pt-3.5 px-3 inline-flex items-center justify-center gap-2 text-[11.5px] tabular-nums whitespace-nowrap" style="border-top:1px solid ${conLine};color:${conMuted}">
-                  <span>10-Core GPU</span>
-                  <span style="opacity:0.45">·</span>
-                  <span>16 GB Unified</span>
-                  <span style="opacity:0.45">·</span>
-                  <span>148 GB Free</span>
-                </div>
+        // Locked Console Mode System Tab (03 · Editorial About)
+        const conSysBodyHTML = `
+          <div class="flex-1 flex flex-col items-center justify-center min-h-0">
+            <div class="w-full max-w-[520px] flex flex-col items-center">
+              <img src="${macPortraitSrc}" alt="MacBook Pro 14 (M4)" draggable="false" class="w-[152px] h-auto select-none" style="filter:drop-shadow(0 14px 26px rgba(0,0,0,0.60))"/>
+              <h3 class="text-[21px] font-semibold tracking-[-0.025em] mt-3 leading-tight" style="font-family:${f.title}">MacBook Pro 14" (M4)</h3>
+              <p class="text-[12.5px] mt-0.5 font-medium" style="color:rgba(245,247,251,0.72)">macOS Golden Gate (27.0.1)</p>
+              <p class="text-[11px] mt-1 tabular-nums" style="color:${conMuted}">10-Core GPU · 16 GB Unified · 148 GB Free</p>
+              <div class="h-px w-full my-3.5" style="background:${conLine}"></div>
+              <div id="ovSysList" class="relative w-full space-y-0.5">
+                <div id="ovSysFocusBar" class="ov-sys-focus-bar"></div>
+                ${sysItems.map(it => renderSysRow(it, true)).join("")}
               </div>
-              <div class="col-span-7 pl-9 flex flex-col justify-center min-h-0">
-                <div class="flex items-center justify-between px-5 pb-2.5 text-[11px] font-semibold uppercase tracking-[0.14em]" style="font-family:${f.kicker};color:${conMuted}">
-                  <span>System & Updates</span>
-                  <span>v0.4.0</span>
-                </div>
-                <div id="ovSysList" class="relative space-y-1">
-                  <div id="ovSysFocusBar" class="ov-sys-focus-bar"></div>
-                  ${sysItems.map(it => renderSysRow(it, false)).join("")}
-                </div>
-              </div>
-            </div>`;
-        } else if (vIdx === 1) {
-          // 02 · CENTER PORTRAIT (Direct Tribute to Attached Mac Portrait Above Hairline + 2x2 Spatial Grid)
-          conSysBodyHTML = `
-            <div class="flex-1 flex flex-col justify-between min-h-0">
-              <div class="flex flex-col items-center justify-center text-center pt-1 pb-3 shrink-0">
-                <img src="${macPortraitSrc}" alt="MacBook Pro 14 (M4)" draggable="false" class="w-[184px] h-auto select-none" style="filter:drop-shadow(0 14px 28px rgba(0,0,0,0.62))"/>
-                <h3 class="text-[22px] font-semibold tracking-[-0.025em] mt-3.5 leading-tight" style="font-family:${f.title}">MacBook Pro 14" (M4)</h3>
-                <p class="text-[13px] mt-0.5 font-medium" style="color:rgba(245,247,251,0.72)">macOS Golden Gate (27.0.1)</p>
-                <p class="text-[11.5px] mt-1.5 tabular-nums" style="color:${conMuted}">Apple M4 · 10-Core GPU · 16 GB Unified · 148 GB Free</p>
-              </div>
-              <div class="h-px w-full shrink-0" style="background:${conLine}"></div>
-              <div class="pt-4 pb-1 shrink-0">
-                <div id="ovSysList" class="relative grid grid-cols-2 gap-x-6 gap-y-2">
-                  <div id="ovSysFocusBar" class="ov-sys-focus-bar"></div>
-                  ${sysItems.map(it => renderSysRow(it, false)).join("")}
-                </div>
-              </div>
-            </div>`;
-        } else {
-          // 03 · EDITORIAL ABOUT (Centered Narrow Apple About-This-Mac Vertical Stack)
-          conSysBodyHTML = `
-            <div class="flex-1 flex flex-col items-center justify-center min-h-0">
-              <div class="w-full max-w-[520px] flex flex-col items-center">
-                <img src="${macPortraitSrc}" alt="MacBook Pro 14 (M4)" draggable="false" class="w-[152px] h-auto select-none" style="filter:drop-shadow(0 14px 26px rgba(0,0,0,0.60))"/>
-                <h3 class="text-[21px] font-semibold tracking-[-0.025em] mt-3 leading-tight" style="font-family:${f.title}">MacBook Pro 14" (M4)</h3>
-                <p class="text-[12.5px] mt-0.5 font-medium" style="color:rgba(245,247,251,0.72)">macOS Golden Gate (27.0.1)</p>
-                <p class="text-[11px] mt-1 tabular-nums" style="color:${conMuted}">10-Core GPU · 16 GB Unified · 148 GB Free</p>
-                <div class="h-px w-full my-3.5" style="background:${conLine}"></div>
-                <div id="ovSysList" class="relative w-full space-y-0.5">
-                  <div id="ovSysFocusBar" class="ov-sys-focus-bar"></div>
-                  ${sysItems.map(it => renderSysRow(it, true)).join("")}
-                </div>
-              </div>
-            </div>`;
-        }
+            </div>
+          </div>`;
+
+        // Locked Flush Action Column Steam Navy Popup (326px right above Play / Check / Menu on Library; tab-safe on Performance & System)
+        const conPopPosClass = [
+          "is-flush-width",
+          ovNavTabIdx === 1 ? "is-perf-safe" : (ovNavTabIdx === 2 ? "is-sys-safe" : "")
+        ].filter(Boolean).join(" ");
+        const initialConPopSpec = buildOvConSteamNavyCardHTML(ovConPopupCardIdx, vIdx, null);
 
         const conPerfBgHTML = `
           <div class="flex-1 flex flex-col justify-center min-h-0">
@@ -12918,8 +13116,10 @@
                   </div>
                 </div>
 
-                <!-- Subtle Interactive Action Toast -->
-                <div id="ovConToast" class="ov-con-toast px-4 h-8 rounded-full flex items-center text-[12px] font-medium" style="background:rgba(16,19,26,0.86);border:1px solid rgba(255,255,255,0.16);color:#f5f7fb;backdrop-filter:blur(16px)"></div>
+                <!-- Locked Steam Navy (#162A45) Console Mode Popup Host -->
+                <div id="ovConToast" class="ov-con-pop-host ${conPopPosClass}">
+                  <div class="pop-item is-in${initialConPopSpec.warn ? " is-warn" : ""}${ovConPopupPinned ? " is-pinned" : ""}" onclick="selectOvConPopupCard(ovConPopupCardIdx, true)">${initialConPopSpec.inner}</div>
+                </div>
 
                 <!-- Persistent Crossfading Console Sub-Panes (Library | Performance | System) -->
                 <div class="flex-1 relative min-h-0 z-10">
@@ -13026,6 +13226,13 @@
                 <button id="ovSysScBtn_available" onclick="setOvSysUpdateScenario('available')" class="pill-toggle ${(ovSysUpdateState === "available" || ovSysUpdateState === "installing" || ovSysUpdateState === "installed") ? "is-on" : "muted"} px-2.5 py-1 rounded-full cursor-pointer">Update Ready</button>
               </div>
               <button onclick="toggleTheme()" class="tactile glass px-3 py-1.5 rounded-full cursor-pointer">Dark / Light</button>
+            </div>
+            <!-- 8-Card Locked Steam Navy Popup Switcher for Console Mode -->
+            <div class="flex flex-wrap items-center justify-center gap-1.5 text-[11px]">
+              <div class="glass p-1 rounded-full flex flex-wrap items-center gap-0.5 font-medium">
+                ${OV_CON_POPUP_LABELS.map((lbl, i) => `<button id="ovConPopBtn_${i}" type="button" onclick="selectOvConPopupCard(${i}, false)" class="pill-toggle ${i === ovConPopupCardIdx ? "is-on" : "muted"} px-2.5 py-1 rounded-full cursor-pointer">${lbl}</button>`).join("")}
+              </div>
+              <button type="button" onclick="selectOvConPopupCard(ovConPopupCardIdx, true)" class="tactile glass px-3 py-1 rounded-full font-medium cursor-pointer">Replay Ring</button>
             </div>
           </div>`;
 
