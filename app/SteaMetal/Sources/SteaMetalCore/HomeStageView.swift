@@ -246,12 +246,22 @@ public struct HomeStageView: View {
 
     public var body: some View {
         GeometryReader { windowProxy in
+            let viewport = SteaMetalViewport(size: windowProxy.size)
+            let hasDesktopOverlay = isControllersPanelOpen
+                || isNotificationsPanelOpen
+                || testerDevice != nil
+                || playabilitySheetGame != nil
+            let hasModalOverlay = testerDevice != nil || playabilitySheetGame != nil
+
             ZStack {
                 theme.canvasBackground
                     .ignoresSafeArea()
 
                 if !isConsoleModeActive {
-                    desktopModeLayer(windowWidth: windowProxy.size.width)
+                    desktopModeLayer(viewport: viewport)
+                        .blur(radius: hasDesktopOverlay ? 18 : 0)
+                        .allowsHitTesting(!hasDesktopOverlay)
+                        .animation(isSnapshot ? nil : SteaMetalTheme.Motion.glide, value: hasDesktopOverlay)
                         .transition(Self.desktopModeTransition)
                 } else {
                     ConsoleModeView(
@@ -291,28 +301,24 @@ public struct HomeStageView: View {
                             setConsoleModeActive(false)
                         }
                     )
+                    .blur(radius: hasModalOverlay ? 18 : 0)
+                    .allowsHitTesting(!hasModalOverlay)
+                    .animation(isSnapshot ? nil : SteaMetalTheme.Motion.glide, value: hasModalOverlay)
                     .transition(Self.consoleModeTransition)
                     .zIndex(40)
                 }
 
                 if isNotificationsPanelOpen && !isConsoleModeActive {
-                    // Dismissible soft scrim behind the floating right Notifications Side Drawer
-                    ControllersDrawerSpec.scrimFill(isDark: theme.isDark)
-                        .ignoresSafeArea()
-                        .contentShape(Rectangle())
+                    // Dismissible frosted scrim behind the floating right Notifications Side Drawer
+                    overlayBackdropScrim(isModal: false)
                         .onTapGesture {
                             setNotificationsPanelOpen(false)
                         }
                         .transition(.opacity)
                         .zIndex(50)
 
-                    let resolvedDrawerWidth = min(
-                        NotificationsDrawerSpec.width,
-                        max(280, windowProxy.size.width - NotificationsDrawerSpec.minHorizontalMargin)
-                    )
-
                     NotificationsSideDrawerView(
-                        drawerWidth: resolvedDrawerWidth,
+                        drawerWidth: viewport.drawerWidth,
                         updateChecker: updateChecker ?? AutoUpdateChecker(),
                         activities: notificationActivities,
                         onClose: {
@@ -332,7 +338,7 @@ public struct HomeStageView: View {
                         }
                     )
                     .padding(.top, NotificationsDrawerSpec.topInset)
-                    .padding(.trailing, NotificationsDrawerSpec.trailingInset)
+                    .padding(.trailing, 20)
                     .padding(.bottom, NotificationsDrawerSpec.bottomInset)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     .transition(Self.drawerTransition)
@@ -340,23 +346,16 @@ public struct HomeStageView: View {
                 }
 
                 if isControllersPanelOpen && !isConsoleModeActive {
-                    // Dismissible soft scrim behind the floating right Controllers Side Drawer
-                    ControllersDrawerSpec.scrimFill(isDark: theme.isDark)
-                        .ignoresSafeArea()
-                        .contentShape(Rectangle())
+                    // Dismissible frosted scrim behind the floating right Controllers Side Drawer
+                    overlayBackdropScrim(isModal: false)
                         .onTapGesture {
                             setControllersPanelOpen(false)
                         }
                         .transition(.opacity)
                         .zIndex(50)
 
-                    let resolvedDrawerWidth = min(
-                        ControllersDrawerSpec.width,
-                        max(280, windowProxy.size.width - ControllersDrawerSpec.minHorizontalMargin)
-                    )
-
                     ControllersSideDrawerView(
-                        drawerWidth: resolvedDrawerWidth,
+                        drawerWidth: viewport.drawerWidth,
                         devices: connectedDevices,
                         onClose: {
                             setControllersPanelOpen(false)
@@ -373,7 +372,7 @@ public struct HomeStageView: View {
                         }
                     )
                     .padding(.top, ControllersDrawerSpec.topInset)
-                    .padding(.trailing, ControllersDrawerSpec.trailingInset)
+                    .padding(.trailing, 20)
                     .padding(.bottom, ControllersDrawerSpec.bottomInset)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     .transition(Self.drawerTransition)
@@ -381,9 +380,10 @@ public struct HomeStageView: View {
                 }
 
                 if let testerDevice {
-                    Color.black.opacity(theme.isDark ? 0.64 : 0.28)
-                        .ignoresSafeArea()
-                        .contentShape(Rectangle())
+                    let testerBaseSize = CGSize(width: 960, height: 560)
+                    let testerFit = viewport.modalFitScale(baseSize: testerBaseSize)
+
+                    overlayBackdropScrim(isModal: true)
                         .onTapGesture { onCloseControllerTester?() }
                         .transition(.opacity)
                         .zIndex(65)
@@ -402,14 +402,23 @@ public struct HomeStageView: View {
                         onToggleVibration: { onToggleVibration?() },
                         onResetTuneDefaults: { onResetTuneDefaults?() }
                     )
+                    .scaleEffect(testerFit)
+                    .frame(
+                        width: testerBaseSize.width * testerFit,
+                        height: testerBaseSize.height * testerFit
+                    )
                     .transition(.opacity.combined(with: .scale(scale: 0.97)))
                     .zIndex(70)
                 }
 
                 if let playabilitySheetGame, let playabilitySheetReport {
-                    Color.black.opacity(theme.isDark ? 0.64 : 0.28)
-                        .ignoresSafeArea()
-                        .contentShape(Rectangle())
+                    let sheetBaseSize = CGSize(
+                        width: PlayabilityReportSheetView.windowWidth,
+                        height: PlayabilityReportSheetView.windowHeight
+                    )
+                    let sheetFit = viewport.modalFitScale(baseSize: sheetBaseSize)
+
+                    overlayBackdropScrim(isModal: true)
                         .onTapGesture { onClosePlayabilitySheet?() }
                         .transition(.opacity)
                         .zIndex(65)
@@ -426,6 +435,11 @@ public struct HomeStageView: View {
                             onPlayGame?(playabilitySheetGame)
                         }
                     )
+                    .scaleEffect(sheetFit)
+                    .frame(
+                        width: sheetBaseSize.width * sheetFit,
+                        height: sheetBaseSize.height * sheetFit
+                    )
                     .transition(.opacity.combined(with: .scale(scale: 0.97)))
                     .zIndex(70)
                 }
@@ -436,11 +450,11 @@ public struct HomeStageView: View {
                         HStack {
                             ControllerNavHintBar(
                                 style: controllerPromptStyle,
-                                isDrawerOrModalOpen: isControllersPanelOpen || isNotificationsPanelOpen || testerDevice != nil || playabilitySheetGame != nil
+                                isDrawerOrModalOpen: hasDesktopOverlay
                             )
                             Spacer()
                         }
-                        .padding(.leading, 44)
+                        .padding(.leading, max(28, min(44, viewport.horizontalPadding)))
                         .padding(.bottom, 22)
                     }
                     .allowsHitTesting(false)
@@ -453,6 +467,7 @@ public struct HomeStageView: View {
                         .zIndex(80)
                 }
             }
+            .environment(\.steametalViewport, viewport)
             .animation(isSnapshot ? nil : SteaMetalTheme.Motion.glide, value: isControllersPanelOpen)
             .animation(isSnapshot ? nil : SteaMetalTheme.Motion.glide, value: isNotificationsPanelOpen)
             .animation(isSnapshot ? nil : .spring(response: 0.42, dampingFraction: 0.86), value: isConsoleModeActive)
@@ -530,11 +545,26 @@ public struct HomeStageView: View {
         }
     }
 
+    // MARK: - Full-Viewport Dismissible Scrim (Pairs with .blur(radius: 18) on Underlying Stage)
+
+    private func overlayBackdropScrim(isModal: Bool) -> some View {
+        let tintFill: Color = isModal
+            ? Color.black.opacity(theme.isDark ? 0.56 : 0.24)
+            : ControllersDrawerSpec.scrimFill(isDark: theme.isDark)
+
+        return tintFill
+            .ignoresSafeArea()
+            .contentShape(Rectangle())
+    }
+
     // MARK: - Desktop Mode Shell & Console Mode Key Routing
 
-    private func desktopModeLayer(windowWidth: CGFloat) -> some View {
-        VStack(spacing: 0) {
-            // Element 03 (LOCKED): Open Editorial Top Header Bar + Console Entry Pill + Bootstrap Sculpt Circle
+    private func desktopModeLayer(viewport: SteaMetalViewport) -> some View {
+        let headerEdgePadding = max(28, min(44, viewport.horizontalPadding))
+        let topScale = min(viewport.scale, 1.08)
+
+        return VStack(spacing: 0) {
+            // Element 03 (LOCKED): Open Editorial Top Header Bar pinned cleanly to full window edges
             HomeHeaderView(
                 activeTab: activeTabBinding,
                 isAllGamesOpen: effectiveAllGamesOpen,
@@ -551,16 +581,16 @@ public struct HomeStageView: View {
                 onToggleControllers: { toggleControllersPanel() },
                 onOpenAllGames: { setAllGamesOpen(true) }
             )
-            .frame(maxWidth: 1152)
-            .padding(.horizontal, 44)
-            .padding(.top, 30)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, headerEdgePadding)
+            .padding(.top, (30.0 * topScale).rounded())
 
             // Main Viewport Stage: Library Carousel / All Games / Performance & Logs / System
             ZStack {
                 switch currentTab {
                 case .library:
                     if !effectiveAllGamesOpen {
-                        carouselStage(windowWidth: windowWidth)
+                        carouselStage(viewport: viewport)
                             .transition(.opacity)
                     } else {
                         AllGamesLibraryView(
@@ -573,9 +603,9 @@ public struct HomeStageView: View {
                                 pickGameFromLibrary(pickedIndex)
                             }
                         )
-                        .frame(maxWidth: 1152)
-                        .padding(.horizontal, 44)
-                        .padding(.top, 20)
+                        .frame(maxWidth: viewport.contentMaxWidth)
+                        .padding(.horizontal, viewport.horizontalPadding)
+                        .padding(.top, (20.0 * topScale).rounded())
                         .transition(.opacity)
                     }
 
@@ -590,9 +620,9 @@ public struct HomeStageView: View {
                         activeGame: games.indices.contains(clampedActiveIndex) ? games[clampedActiveIndex] : nil,
                         initialSubTab: initialPerformanceSubTab
                     )
-                    .frame(maxWidth: 1080)
-                    .padding(.horizontal, 44)
-                    .padding(.top, 16)
+                    .frame(maxWidth: viewport.contentMaxWidth)
+                    .padding(.horizontal, viewport.horizontalPadding)
+                    .padding(.top, (16.0 * topScale).rounded())
                     .transition(.opacity)
 
                 case .system:
@@ -633,9 +663,9 @@ public struct HomeStageView: View {
                         },
                         onToggleAppearance: { onToggleAppearance?() }
                     )
-                    .frame(maxWidth: 760)
-                    .padding(.horizontal, 44)
-                    .padding(.top, 14)
+                    .frame(maxWidth: viewport.contentMaxWidth)
+                    .padding(.horizontal, viewport.horizontalPadding)
+                    .padding(.top, (14.0 * topScale).rounded())
                     .transition(.opacity)
                 }
             }
@@ -836,7 +866,7 @@ public struct HomeStageView: View {
 
     // MARK: - View A: Locked Center Stage Carousel + Symmetric Hero Bar + Adaptive Bottom Hairline
 
-    private func carouselStage(windowWidth: CGFloat) -> some View {
+    private func carouselStage(viewport: SteaMetalViewport) -> some View {
         let stepState = CarouselLayoutEngine.stepButtonState(
             activeIndex: clampedActiveIndex,
             count: games.count
@@ -851,15 +881,16 @@ public struct HomeStageView: View {
                     CenterStageCarouselView(
                         games: games,
                         activeIndex: $activeGameIndex,
-                        referenceWindowWidth: windowWidth,
+                        referenceWindowWidth: viewport.size.width,
+                        referenceViewportSize: viewport.size,
                         boundaryBounceOffset: stageBounceOffset,
                         onSelectActiveCard: { selected in
                             onPlayGame?(selected)
                         }
                     )
-                    .padding(.horizontal, 44)
+                    .padding(.horizontal, viewport.horizontalPadding)
 
-                    // Element 02 (LOCKED): Minimal Symmetric Hero Bar + On-Demand Info Whisper Pill
+                    // Element 02 (LOCKED): Dead-Center Primary CTA Hero Bar
                     MinimalSymmetricHeroBarView(
                         game: game,
                         activeIndex: clampedActiveIndex,
@@ -885,7 +916,7 @@ public struct HomeStageView: View {
 
             // Locked Bottom Bar: ONLY centered hairline progress segments (hidden cleanly for 0 and 1 games)
             bottomHairlineIndex(visible: stepState.showProgressSegments)
-                .padding(.bottom, 26)
+                .padding(.bottom, (26.0 * SteaMetalViewport.clamp(viewport.scale, 0.85, 1.12)).rounded())
         }
     }
 
