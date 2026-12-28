@@ -142,6 +142,47 @@ public struct GameLibraryItem: Sendable, Identifiable, Equatable {
         )
     }
 
+    public func withPlayabilityEnrichment(
+        fpsLabel newFPS: String,
+        engineLabel newEngine: String,
+        resolutionLabel newRes: String,
+        sizeLabel newSize: String? = nil
+    ) -> GameLibraryItem {
+        let resolvedSize = newSize ?? sizeLabel
+        let hasSize = Self.isConcreteSizeLabel(resolvedSize)
+        let updatedMeta = installed
+            ? "\(newEngine) · \(newFPS)"
+            : (hasSize ? "Owned · \(resolvedSize)" : "Owned")
+        return GameLibraryItem(
+            id: id,
+            title: title,
+            installed: installed,
+            tag: tag,
+            fpsLabel: newFPS,
+            engineLabel: newEngine,
+            resolutionLabel: newRes,
+            sizeLabel: resolvedSize,
+            playedDetail: playedDetail,
+            metaSummary: updatedMeta,
+            cover: cover,
+            localArtworkURL: localArtworkURL,
+            localLogoURL: localLogoURL,
+            localHeaderURL: localHeaderURL,
+            installPlatform: installPlatform,
+            installDirName: installDirName,
+            installLibraryPath: installLibraryPath,
+            lastPlayedEpoch: lastPlayedEpoch,
+            playtimeMinutes: playtimeMinutes
+        )
+    }
+
+    public static func isConcreteSizeLabel(_ label: String) -> Bool {
+        let trimmed = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        let lower = trimmed.lowercased()
+        return lower != "owned" && lower != "steam library" && lower != "steam cloud"
+    }
+
     public var primaryActionLabel: String {
         installed ? "Play" : "Install"
     }
@@ -162,7 +203,10 @@ public struct GameLibraryItem: Sendable, Identifiable, Equatable {
         if installed {
             return "\(fpsLabel) · \(engineLabel) · \(resolutionLabel) · \(sizeLabel) · \(playedShortLabel)"
         }
-        return "Steam Cloud · \(sizeLabel) · \(engineLabel) · \(fpsLabel)"
+        if Self.isConcreteSizeLabel(sizeLabel) {
+            return "Owned · \(sizeLabel) · \(engineLabel) · \(fpsLabel)"
+        }
+        return "Owned · \(engineLabel) · \(fpsLabel)"
     }
 
     /// Compact eyebrow shown inside All Games grid cards.
@@ -170,7 +214,10 @@ public struct GameLibraryItem: Sendable, Identifiable, Equatable {
         if installed {
             return "\(fpsLabel) · \(resolutionLabel)"
         }
-        return "Cloud · \(sizeLabel)"
+        if Self.isConcreteSizeLabel(sizeLabel) {
+            return "Owned · \(sizeLabel)"
+        }
+        return "Owned"
     }
 
     /// Clean Console Mode Cinema Shelf subtitle: strictly last-played recency with zero telemetry clutter.
@@ -184,7 +231,7 @@ public struct GameLibraryItem: Sendable, Identifiable, Equatable {
         if lower.hasPrefix("last played") {
             return short
         }
-        if lower.hasPrefix("steam cloud") || short.isEmpty {
+        if lower.hasPrefix("steam cloud") || lower.hasPrefix("owned") || lower == "not installed" || short.isEmpty {
             return "Not played yet"
         }
         return "Last played \(lower)"
@@ -196,7 +243,7 @@ public struct GameLibraryItem: Sendable, Identifiable, Equatable {
 public enum GameLibraryFilter: String, CaseIterable, Sendable, Identifiable {
     case all = "All"
     case installed = "Installed"
-    case cloud = "Cloud"
+    case cloud = "Owned"
 
     public var id: String { rawValue }
 }
@@ -268,7 +315,7 @@ public enum GameLibrarySearchEngine {
         switch filter {
         case .cloud:
             return EmptyStateCopy(
-                message: "No cloud-only games in your library.",
+                message: "No uninstalled owned games in your library.",
                 resetButtonTitle: "Show all"
             )
         case .installed:
@@ -441,22 +488,22 @@ public enum GameLibraryCatalog {
             ),
             (
                 "1091500", "Cyberpunk 2077", false, "Open World", "60 FPS", "D3DMetal 4", "1080p", "70.1 GB",
-                "Steam Cloud · 70.1 GB", "Ready to install · D3DMetal 4 · 60 FPS",
+                "Owned · 70.1 GB", "Ready to install · D3DMetal 4 · 60 FPS",
                 GameCoverSpec(bgTopHex: 0x120F1E, bgBottomHex: 0x1D1420, accentPrimaryHex: 0xFCEE09, accentSecondaryHex: 0x00F0FF, motif: .cyber)
             ),
             (
                 "1057090", "Ori and the Will of the Wisps", false, "Platformer", "120 FPS", "DXMT + MSync", "1440p", "15.4 GB",
-                "Steam Cloud · 15.4 GB", "Ready to install · DXMT + MSync · 120 FPS",
+                "Owned · 15.4 GB", "Ready to install · DXMT + MSync · 120 FPS",
                 GameCoverSpec(bgTopHex: 0x0C1824, bgBottomHex: 0x152B3B, accentPrimaryHex: 0x7CE2FF, accentSecondaryHex: 0xB8F2FF, motif: .wisp)
             ),
             (
                 "413150", "Stardew Valley", false, "Co-op", "120 FPS", "Native Metal", "1440p", "0.7 GB",
-                "Steam Cloud · 0.7 GB", "Ready to install · Native Metal · 120 FPS",
+                "Owned · 0.7 GB", "Ready to install · Native Metal · 120 FPS",
                 GameCoverSpec(bgTopHex: 0x142228, bgBottomHex: 0x1F3528, accentPrimaryHex: 0xF6C967, accentSecondaryHex: 0x69C786, motif: .valley)
             ),
             (
                 "870780", "Control", false, "Action", "60 FPS", "D3DMetal 4", "1080p", "42.0 GB",
-                "Steam Cloud · 42.0 GB", "Ready to install · D3DMetal 4 · 60 FPS",
+                "Owned · 42.0 GB", "Ready to install · D3DMetal 4 · 60 FPS",
                 GameCoverSpec(bgTopHex: 0x151518, bgBottomHex: 0x261216, accentPrimaryHex: 0xFF4A57, accentSecondaryHex: 0xD9DCE2, motif: .prism)
             )
         ]
