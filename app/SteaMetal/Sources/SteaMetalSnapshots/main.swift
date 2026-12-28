@@ -1075,6 +1075,156 @@ private struct SnapshotRunner {
             theme: .dark,
             filename: "desktop_console_entry_dark.png"
         )
+
+        // 5. Console Mode -> Performance Tab (`01 Pure Floating` Live Sub-Pane, Zero Card Boxes, Zero Copy Logs)
+        let consolePerfLogs = SteaMetalLogStore()
+        consolePerfLogs.append(level: .notice, category: .metal, message: "Pre-warmed 142 graphics shaders before launch with zero hitches.")
+        consolePerfLogs.append(level: .notice, category: .controller, message: "DualSense connected over Bluetooth (84% battery).")
+        consolePerfLogs.append(level: .info, category: .playability, message: "Checked It Takes Two for Apple M4: Optimal at 1080p High.")
+        consolePerfLogs.append(level: .info, category: .updater, message: "Background update check completed quietly (v0.4.0 current).")
+        consolePerfLogs.append(level: .info, category: .metal, message: "DXMT MetalFX spatial swapchain active at 1920x1080.")
+        consolePerfLogs.append(level: .info, category: .engine, message: "GPU Guard monitoring idle background browser processes.")
+
+        let mbpIdentity = MacDeviceIdentity.resolve(
+            modelIdentifier: "Mac16,1",
+            hardware: m4Spec,
+            osVersion: OperatingSystemVersion(majorVersion: 27, minorVersion: 0, patchVersion: 1)
+        )
+
+        try render(
+            HomeStageView(
+                games: snapshotGames,
+                activeGameIndex: .constant(0),
+                consoleMode: .constant(
+                    ConsoleModeState(
+                        isActive: true,
+                        activeTab: .performance,
+                        performanceSubTab: .live,
+                        isMenuOpen: false
+                    )
+                ),
+                connectedDevices: [psDualSense],
+                hardwareSpec: m4Spec,
+                deviceIdentity: mbpIdentity,
+                telemetrySnapshot: sampleTelemetry,
+                frametimesMs: perfProfiler.recentFrametimesMs(maxPoints: 90),
+                frametimeMetrics: perfProfiler.computeMetrics(),
+                backgroundTasks: sampleBgTasks,
+                logStore: consolePerfLogs,
+                updateChecker: sysUpdater,
+                isGpuGuardEnabled: true,
+                showControllerNavHint: false,
+                controllerPromptStyle: .playstation
+            ),
+            theme: .dark,
+            filename: "console_perf_floating_live_dark.png"
+        )
+
+        // 6. Console Mode -> Performance Tab (`01 Pure Floating` Logs Sub-Pane, Box-Free 6 Rows, Zero Copy Logs)
+        try render(
+            HomeStageView(
+                games: snapshotGames,
+                activeGameIndex: .constant(0),
+                consoleMode: .constant(
+                    ConsoleModeState(
+                        isActive: true,
+                        activeTab: .performance,
+                        performanceSubTab: .logs,
+                        isMenuOpen: false
+                    )
+                ),
+                connectedDevices: [psDualSense],
+                hardwareSpec: m4Spec,
+                deviceIdentity: mbpIdentity,
+                telemetrySnapshot: sampleTelemetry,
+                frametimesMs: perfProfiler.recentFrametimesMs(maxPoints: 90),
+                frametimeMetrics: perfProfiler.computeMetrics(),
+                backgroundTasks: sampleBgTasks,
+                logStore: consolePerfLogs,
+                updateChecker: sysUpdater,
+                isGpuGuardEnabled: true,
+                showControllerNavHint: false,
+                controllerPromptStyle: .playstation
+            ),
+            theme: .dark,
+            filename: "console_perf_logs_dark.png"
+        )
+
+        // 7. Console Mode -> System Tab (`03 Editorial About` with Real Mac Portrait, Up to Date)
+        try render(
+            HomeStageView(
+                games: snapshotGames,
+                activeGameIndex: .constant(0),
+                consoleMode: .constant(
+                    ConsoleModeState(
+                        isActive: true,
+                        activeTab: .system,
+                        systemFocusIndex: 0,
+                        graphicsEngine: .autoMetal,
+                        shaderCacheCleared: false,
+                        systemUpdateStage: .current,
+                        isMenuOpen: false
+                    )
+                ),
+                connectedDevices: [psDualSense],
+                hardwareSpec: m4Spec,
+                deviceIdentity: mbpIdentity,
+                telemetrySnapshot: sampleTelemetry,
+                frametimesMs: perfProfiler.recentFrametimesMs(maxPoints: 90),
+                frametimeMetrics: perfProfiler.computeMetrics(),
+                backgroundTasks: sampleBgTasks,
+                logStore: consolePerfLogs,
+                updateChecker: sysUpdater,
+                isGpuGuardEnabled: true,
+                showControllerNavHint: false,
+                controllerPromptStyle: .playstation
+            ),
+            theme: .dark,
+            filename: "console_system_editorial_dark.png"
+        )
+
+        // 8. Console Mode -> System Tab (`03 Editorial About`, Silent Background Update Ready)
+        let updateReadyChecker = AutoUpdateChecker(currentVersion: SteaMetalVersion(major: 0, minor: 4, patch: 0))
+        updateReadyChecker.status = .updateAvailable(
+            ReleaseUpdateInfo(
+                version: SteaMetalVersion(major: 0, minor: 4, patch: 1),
+                tagName: "v0.4.1",
+                title: "SteaMetal 0.4.1",
+                releaseNotes: "Background Metal improvements.",
+                downloadURL: URL(string: "https://github.com/anandakrishnone/steametal/releases/tag/v0.4.1")!
+            )
+        )
+        try render(
+            HomeStageView(
+                games: snapshotGames,
+                activeGameIndex: .constant(0),
+                consoleMode: .constant(
+                    ConsoleModeState(
+                        isActive: true,
+                        activeTab: .system,
+                        systemFocusIndex: 0,
+                        graphicsEngine: .autoMetal,
+                        shaderCacheCleared: false,
+                        systemUpdateStage: .available(version: "0.4.1"),
+                        isMenuOpen: false
+                    )
+                ),
+                connectedDevices: [psDualSense],
+                hardwareSpec: m4Spec,
+                deviceIdentity: mbpIdentity,
+                telemetrySnapshot: sampleTelemetry,
+                frametimesMs: perfProfiler.recentFrametimesMs(maxPoints: 90),
+                frametimeMetrics: perfProfiler.computeMetrics(),
+                backgroundTasks: sampleBgTasks,
+                logStore: consolePerfLogs,
+                updateChecker: updateReadyChecker,
+                isGpuGuardEnabled: true,
+                showControllerNavHint: false,
+                controllerPromptStyle: .playstation
+            ),
+            theme: .dark,
+            filename: "console_system_update_ready_dark.png"
+        )
     }
 
     private func render<V: View>(_ view: V, theme: SteaMetalTheme, filename: String) throws {
