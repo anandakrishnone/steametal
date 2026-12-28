@@ -1,6 +1,8 @@
 import AppKit
 import Foundation
 import ImageIO
+import Metal
+import QuartzCore
 import SwiftUI
 import UniformTypeIdentifiers
 import SteaMetalCore
@@ -1774,6 +1776,217 @@ private struct SnapshotRunner {
         print("Live audit rendered 17 screens (\(liveGames.count) real local games) -> \(outputDir.path)")
     }
 
+    /// Renders multi-monitor responsive scaling audit screens (compact split, 13" Air, 27"/Ultrawide,
+    /// full-edge header + background overlay blur, and compact modal fit) using real local Steam artwork.
+    func renderScaleAudit() throws {
+        try FileManager.default.createDirectory(at: outputDir, withIntermediateDirectories: true)
+
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let hw = MacHardwareSpec.detectCurrent()
+        let identity = MacDeviceIdentity.detectCurrent(hardware: hw)
+        let paths = SteaMetalRuntimePaths.discover(homeDirectory: home)
+        let macSteamapps = home.appendingPathComponent("Library/Application Support/Steam/steamapps")
+
+        let winManifests = SteamVDFParser.scanManifests(in: paths.sharedSteamapps)
+        let macManifests = SteamVDFParser.scanManifests(in: macSteamapps)
+        var liveGames = LiveSteamLibrarySyncService.mergeAndSort(
+            windowsManifests: winManifests,
+            macManifests: macManifests,
+            cloudGames: [],
+            hardware: hw,
+            homeDirectory: home
+        )
+        if liveGames.isEmpty {
+            liveGames = GameLibraryCatalog.defaultGames(resolveLocalArt: true)
+        }
+
+        let dualSense = ConnectedControllerDevice(
+            id: "scale-audit-ds",
+            kind: .dualsense,
+            name: "DualSense",
+            connection: .bluetooth,
+            batteryPercent: 86
+        )
+        let logs = SteaMetalLogStore()
+        logs.seedInitialRuntimeEntries(chipName: hw.chipName, memoryGB: hw.unifiedMemoryGB)
+        let sampleTelemetry = AppleSiliconTelemetrySampler().sample(includeWineProcessScan: false)
+        let sampleFrames: [Double] = (0..<60).map { i in 14.0 + sin(Double(i) * 0.25) * 1.1 }
+        let profiler = FrametimeRingProfiler()
+        for f in sampleFrames { profiler.record(frametimeMs: f, width: 1920, height: 1080) }
+        let metrics = profiler.computeMetrics()
+        let sampleTasks: [BackgroundTaskUsage] = [
+            BackgroundTaskUsage(
+                id: "steam-client",
+                name: "Steam Runtime Bridge",
+                detail: "Library sync, achievements & cloud state",
+                stateLabel: "Running",
+                cpuPercent: 1.4,
+                memoryMB: 312,
+                isActive: true
+            ),
+            BackgroundTaskUsage(
+                id: "metal-shader",
+                name: "Metal Shader Cache",
+                detail: "Pre-compiled DXMT pipeline store (2.4 GB)",
+                stateLabel: "Ready",
+                cpuPercent: 0.2,
+                memoryMB: 184,
+                isActive: true
+            ),
+            BackgroundTaskUsage(
+                id: "controller-hid",
+                name: "Controller HID Service",
+                detail: "DualSense Bluetooth polling at 250 Hz",
+                stateLabel: "Active",
+                cpuPercent: 0.3,
+                memoryMB: 48,
+                isActive: true
+            ),
+            BackgroundTaskUsage(
+                id: "wine-prefix",
+                name: "Windows Translation Prefix",
+                detail: "Standby until next Windows title launch",
+                stateLabel: "Idle",
+                cpuPercent: 0.0,
+                memoryMB: 96,
+                isActive: false
+            )
+        ]
+
+        // 01: Compact Window Home Carousel (1024x660)
+        try renderLiveWindow(
+            HomeStageView(
+                games: liveGames,
+                activeGameIndex: .constant(0),
+                hasNotificationBadge: true,
+                connectedDevices: [dualSense],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                signedInAccountName: "player"
+            ),
+            theme: .dark,
+            size: CGSize(width: 1024, height: 660),
+            filename: "scale_compact_home_1024x660.png"
+        )
+
+        // 02: Compact Window Controller Tester Modal (920x640, verify zero clipping via modalFitScale)
+        try renderLiveWindow(
+            HomeStageView(
+                games: liveGames,
+                activeGameIndex: .constant(0),
+                connectedDevices: [dualSense],
+                testerDevice: dualSense,
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                signedInAccountName: "player",
+                initialTesterTab: .test
+            ),
+            theme: .dark,
+            size: CGSize(width: 920, height: 640),
+            filename: "scale_compact_tester_920x640.png"
+        )
+
+        // 03: Wide External Monitor Performance Background (2200x960)
+        try renderLiveWindow(
+            HomeStageView(
+                games: liveGames,
+                activeGameIndex: .constant(0),
+                activeTab: .constant(.performance),
+                connectedDevices: [dualSense],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                telemetrySnapshot: sampleTelemetry,
+                frametimesMs: sampleFrames,
+                frametimeMetrics: metrics,
+                backgroundTasks: sampleTasks,
+                logStore: logs,
+                initialPerformanceSubTab: .background,
+                signedInAccountName: "player"
+            ),
+            theme: .dark,
+            size: CGSize(width: 2200, height: 960),
+            filename: "scale_wide_perf_bg_2200x960.png"
+        )
+
+        // 04: Wide External Monitor Performance Background + Controllers Drawer Open (verify edge header + full bg blur)
+        try renderLiveWindow(
+            HomeStageView(
+                games: liveGames,
+                activeGameIndex: .constant(0),
+                isControllersPanelOpen: .constant(true),
+                activeTab: .constant(.performance),
+                connectedDevices: [dualSense],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                telemetrySnapshot: sampleTelemetry,
+                frametimesMs: sampleFrames,
+                frametimeMetrics: metrics,
+                backgroundTasks: sampleTasks,
+                logStore: logs,
+                initialPerformanceSubTab: .background,
+                signedInAccountName: "player"
+            ),
+            theme: .dark,
+            size: CGSize(width: 2200, height: 960),
+            filename: "scale_wide_drawer_blur_2200x960.png"
+        )
+
+        // 05: 27" / Ultrawide Home Carousel (2560x1200)
+        try renderLiveWindow(
+            HomeStageView(
+                games: liveGames,
+                activeGameIndex: .constant(0),
+                hasNotificationBadge: true,
+                connectedDevices: [dualSense],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                signedInAccountName: "player"
+            ),
+            theme: .dark,
+            size: CGSize(width: 2560, height: 1200),
+            filename: "scale_wide_home_2560x1200.png"
+        )
+
+        // 06: 34" Ultrawide Console Mode Cinema Shelf (2560x1080)
+        try renderLiveWindow(
+            HomeStageView(
+                games: liveGames,
+                activeGameIndex: .constant(0),
+                consoleMode: .constant(ConsoleModeState(isActive: true, activeTab: .library, isMenuOpen: false)),
+                connectedDevices: [dualSense],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                controllerPromptStyle: .playstation
+            ),
+            theme: .dark,
+            size: CGSize(width: 2560, height: 1080),
+            filename: "scale_wide_console_2560x1080.png"
+        )
+
+        // 07: 13" MacBook Air Console Mode Cinema Shelf (1280x800)
+        try renderLiveWindow(
+            HomeStageView(
+                games: liveGames,
+                activeGameIndex: .constant(0),
+                consoleMode: .constant(ConsoleModeState(isActive: true, activeTab: .library, isMenuOpen: false)),
+                connectedDevices: [dualSense],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                controllerPromptStyle: .playstation
+            ),
+            theme: .dark,
+            size: CGSize(width: 1280, height: 800),
+            filename: "scale_compact_console_1280x800.png"
+        )
+
+        print("Scale audit rendered 7 multi-monitor screens (\(liveGames.count) real local games) -> \(outputDir.path)")
+    }
+
     private func renderLiveWindow<V: View>(_ view: V, theme: SteaMetalTheme, size: CGSize, filename: String) throws {
         let root = view
             .frame(width: size.width, height: size.height)
@@ -1782,29 +1995,134 @@ private struct SnapshotRunner {
             .environment(\.colorScheme, theme.isDark ? .dark : .light)
 
         let hosting = NSHostingView(rootView: root)
+        hosting.wantsLayer = true
         hosting.frame = NSRect(origin: .zero, size: size)
         hosting.appearance = NSAppearance(named: theme.isDark ? .darkAqua : .aqua)
 
         let window = NSWindow(
-            contentRect: NSRect(origin: .zero, size: size),
+            contentRect: NSRect(origin: NSPoint(x: -20000, y: -20000), size: size),
             styleMask: [.borderless],
             backing: .buffered,
             defer: false
         )
         window.appearance = hosting.appearance
         window.contentView = hosting
+        window.orderBack(nil)
         hosting.layoutSubtreeIfNeeded()
-        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.08))
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.10))
         hosting.layoutSubtreeIfNeeded()
+        hosting.displayIfNeeded()
+
+        if let cgImage = renderLayerWithMetal(hosting: hosting, size: size, scale: 1.0) {
+            let targetURL = outputDir.appendingPathComponent(filename)
+            guard let dest = CGImageDestinationCreateWithURL(
+                targetURL as CFURL,
+                UTType.png.identifier as CFString,
+                1,
+                nil
+            ) else {
+                throw NSError(domain: "SteaMetalSnapshots", code: 5, userInfo: [NSLocalizedDescriptionKey: "Failed PNG destination for \(filename)"])
+            }
+            CGImageDestinationAddImage(dest, cgImage, nil)
+            guard CGImageDestinationFinalize(dest) else {
+                throw NSError(domain: "SteaMetalSnapshots", code: 5, userInfo: [NSLocalizedDescriptionKey: "Failed PNG finalize for \(filename)"])
+            }
+            window.orderOut(nil)
+            return
+        }
 
         guard let rep = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else {
+            window.orderOut(nil)
             throw NSError(domain: "SteaMetalSnapshots", code: 4, userInfo: [NSLocalizedDescriptionKey: "Failed bitmap cache for \(filename)"])
         }
         hosting.cacheDisplay(in: hosting.bounds, to: rep)
         guard let pngData = rep.representation(using: .png, properties: [:]) else {
+            window.orderOut(nil)
             throw NSError(domain: "SteaMetalSnapshots", code: 5, userInfo: [NSLocalizedDescriptionKey: "Failed PNG encode for \(filename)"])
         }
         try pngData.write(to: outputDir.appendingPathComponent(filename))
+        window.orderOut(nil)
+    }
+
+    /// Renders a live `NSHostingView`'s CoreAnimation layer tree on Apple Silicon Metal via `CARenderer`
+    /// so GPU filters (`.blur(radius: 18)`, Soft Focus flanks, Deep Cast shadows) match the live window 1:1.
+    private func renderLayerWithMetal(hosting: NSView, size: CGSize, scale: CGFloat) -> CGImage? {
+        guard let rootLayer = hosting.layer,
+              let device = MTLCreateSystemDefaultDevice(),
+              let commandQueue = device.makeCommandQueue() else {
+            return nil
+        }
+
+        let pixelW = max(1, Int((size.width * scale).rounded()))
+        let pixelH = max(1, Int((size.height * scale).rounded()))
+
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .bgra8Unorm,
+            width: pixelW,
+            height: pixelH,
+            mipmapped: false
+        )
+        descriptor.usage = [.renderTarget, .shaderRead]
+        descriptor.storageMode = .shared
+        guard let texture = device.makeTexture(descriptor: descriptor) else {
+            return nil
+        }
+
+        let renderer = CARenderer(mtlTexture: texture, options: [
+            kCARendererColorSpace: CGColorSpaceCreateDeviceRGB(),
+            kCARendererMetalCommandQueue: commandQueue
+        ])
+        renderer.layer = rootLayer
+        renderer.bounds = CGRect(origin: .zero, size: size)
+
+        CATransaction.flush()
+        renderer.beginFrame(atTime: CACurrentMediaTime(), timeStamp: nil)
+        renderer.addUpdate(renderer.bounds)
+        renderer.render()
+        renderer.endFrame()
+
+        // Deterministic GPU fence on the exact commandQueue used by CARenderer
+        if let fence = commandQueue.makeCommandBuffer() {
+            fence.commit()
+            fence.waitUntilCompleted()
+        }
+
+        let bytesPerRow = pixelW * 4
+        let raw = UnsafeMutableRawPointer.allocate(byteCount: bytesPerRow * pixelH, alignment: 16)
+        defer { raw.deallocate() }
+        texture.getBytes(
+            raw,
+            bytesPerRow: bytesPerRow,
+            from: MTLRegionMake2D(0, 0, pixelW, pixelH),
+            mipmapLevel: 0
+        )
+
+        // Flip vertically from CoreAnimation Metal origin (bottom-left) to standard top-left CGImage
+        var flipped = Data(count: bytesPerRow * pixelH)
+        flipped.withUnsafeMutableBytes { dstBuf in
+            guard let dst = dstBuf.baseAddress else { return }
+            for y in 0..<pixelH {
+                let srcRow = raw.advanced(by: (pixelH - 1 - y) * bytesPerRow)
+                let dstRow = dst.advanced(by: y * bytesPerRow)
+                memcpy(dstRow, srcRow, bytesPerRow)
+            }
+        }
+
+        guard let provider = CGDataProvider(data: flipped as CFData) else { return nil }
+        let bitmapInfo = CGBitmapInfo(rawValue: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue)
+        return CGImage(
+            width: pixelW,
+            height: pixelH,
+            bitsPerComponent: 8,
+            bitsPerPixel: 32,
+            bytesPerRow: bytesPerRow,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: bitmapInfo,
+            provider: provider,
+            decode: nil,
+            shouldInterpolate: true,
+            intent: .defaultIntent
+        )
     }
 }
 
@@ -2286,7 +2604,9 @@ struct SteaMetalSnapshotsMain {
             let outDir = parseOutputDirectory(from: CommandLine.arguments)
             let runner = SnapshotRunner(outputDir: outDir)
             do {
-                if CommandLine.arguments.contains("--live-audit") {
+                if CommandLine.arguments.contains("--scale-audit") {
+                    try runner.renderScaleAudit()
+                } else if CommandLine.arguments.contains("--live-audit") {
                     try runner.renderLiveAudit()
                 } else {
                     try runner.renderAll()
