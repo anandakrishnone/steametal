@@ -6,7 +6,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_PKG_DIR="$ROOT_DIR/app/SteaMetal"
-VERSION="${STEAMETAL_VERSION:-0.2.0-beta}"
+VERSION="${STEAMETAL_VERSION:-0.3.0-beta}"
 BUILD_VERSION="${VERSION%%-*}"
 BUNDLE_ID="in.airaai.steametal"
 SIGN_IDENTITY="${SIGN_IDENTITY:--}"
