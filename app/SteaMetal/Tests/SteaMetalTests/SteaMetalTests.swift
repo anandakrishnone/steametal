@@ -335,14 +335,37 @@ final class SteaMetalTests: XCTestCase {
             "120 FPS · Native Metal · 1440p · 9.2 GB · 5 days ago"
         )
 
-        // Cloud games show Steam Cloud, size, engine, and fps
+        // Uninstalled owned games show Owned, size, engine, and fps
         XCTAssertEqual(
             games[8].infoSummary,
-            "Steam Cloud · 70.1 GB · D3DMetal 4 · 60 FPS"
+            "Owned · 70.1 GB · D3DMetal 4 · 60 FPS"
         )
         XCTAssertEqual(
             games[9].infoSummary,
-            "Steam Cloud · 15.4 GB · DXMT + MSync · 120 FPS"
+            "Owned · 15.4 GB · DXMT + MSync · 120 FPS"
+        )
+        XCTAssertEqual(games[8].gridEyebrowLine, "Owned · 70.1 GB")
+        XCTAssertEqual(GameLibraryFilter.cloud.rawValue, "Owned")
+
+        // Uninstalled owned game without concrete size omits duplicate placeholder in infoSummary & eyebrow
+        let uncachedOwned = GameLibraryItem(
+            id: "999100",
+            title: "Unfetched Owned",
+            installed: false,
+            tag: "Owned",
+            fpsLabel: "60 FPS",
+            engineLabel: "DXMT + MSync",
+            resolutionLabel: "1080p",
+            sizeLabel: "Steam Library",
+            playedDetail: "Not installed",
+            metaSummary: "Owned",
+            cover: games[8].cover
+        )
+        XCTAssertEqual(uncachedOwned.infoSummary, "Owned · DXMT + MSync · 60 FPS")
+        XCTAssertEqual(uncachedOwned.gridEyebrowLine, "Owned")
+        XCTAssertEqual(
+            LiveSteamLibrarySyncService.formatRecency(lastPlayedEpoch: 0, installed: false, playtimeMinutes: 0),
+            "Not installed"
         )
     }
 
@@ -610,7 +633,7 @@ final class SteaMetalTests: XCTestCase {
         XCTAssertEqual(queryEmpty.resetButtonTitle, "Clear search")
 
         let cloudEmpty = GameLibrarySearchEngine.emptyStateCopy(filter: .cloud, query: "")
-        XCTAssertEqual(cloudEmpty.message, "No cloud-only games in your library.")
+        XCTAssertEqual(cloudEmpty.message, "No uninstalled owned games in your library.")
         XCTAssertEqual(cloudEmpty.resetButtonTitle, "Show all")
 
         let installedEmpty = GameLibrarySearchEngine.emptyStateCopy(filter: .installed, query: "")
@@ -3381,6 +3404,266 @@ final class SteaMetalTests: XCTestCase {
             "Sources/SteaMetalCore/ConsoleModeView.swift",
             "Sources/SteaMetalCore/HomeStageView.swift",
             "Sources/SteaMetalSnapshots/main.swift"
+        ] {
+            let contents = try String(contentsOf: packageRoot.appendingPathComponent(rel), encoding: .utf8)
+            XCTAssertFalse(contents.contains("\u{2014}"), "\(rel) must not contain em dashes")
+        }
+    }
+
+    // MARK: - 40. Steam Store Spec Parser, Expanded 70+ Profiles & Per-Game Playability Calibration
+
+    func testSteamStoreSpecParserHeavyAAABattlEyeNativeMacAndMidWeightGames() throws {
+        let m4Base16 = MacHardwareSpec.presetM4Base16GB(availableStorageGB: 250)
+
+        // 1. Heavy UE5 DX12 AAA (Black Myth: Wukong: RTX 2060 + 16 GB RAM + 130 GB + DLSS note)
+        let wukongJSON = """
+        {
+          "2358720": {
+            "success": true,
+            "data": {
+              "name": "Black Myth: Wukong",
+              "platforms": { "windows": true, "mac": false, "linux": false },
+              "release_date": { "coming_soon": false, "date": "20 Aug, 2024" },
+              "pc_requirements": {
+                "minimum": "<strong>Minimum:</strong><br><ul><li><strong>Memory:</strong> 16 GB RAM</li><li><strong>Graphics:</strong> NVIDIA GeForce GTX 1060 6GB / AMD Radeon RX 580 8GB</li><li><strong>DirectX:</strong> Version 11</li><li><strong>Storage:</strong> 130 GB available space</li></ul>",
+                "recommended": "<strong>Recommended:</strong><br><ul><li><strong>Memory:</strong> 16 GB RAM</li><li><strong>Graphics:</strong> NVIDIA GeForce RTX 2060 / AMD Radeon RX 5700 XT / INTEL Arc A750</li><li><strong>DirectX:</strong> Version 12</li><li><strong>Storage:</strong> 130 GB available space</li><li><strong>Additional Notes:</strong> Tested with DLSS / FSR upscaling enabled.</li></ul>"
+              }
+            }
+          }
+        }
+        """.data(using: .utf8)!
+
+        let wukongProfile = try XCTUnwrap(
+            SteamStoreSpecParser.parseProfile(appID: "2358720", fallbackTitle: "Wukong", data: wukongJSON)
+        )
+        XCTAssertEqual(wukongProfile.title, "Black Myth: Wukong")
+        XCTAssertEqual(wukongProfile.graphicsAPI, .dx12)
+        XCTAssertEqual(wukongProfile.antiCheat, .none)
+        XCTAssertEqual(wukongProfile.installSizeGB, 130.0, accuracy: 0.1)
+        XCTAssertGreaterThanOrEqual(wukongProfile.gpuComputeDemand1080p60, 1.12)
+        let wukongReport = PlayabilityEngine.evaluate(profile: wukongProfile, hardware: m4Base16)
+        XCTAssertGreaterThanOrEqual(wukongReport.predictedAvgFPS, 32)
+        XCTAssertLessThanOrEqual(wukongReport.predictedAvgFPS, 58)
+        XCTAssertNotEqual(wukongReport.predictedAvgFPS, 79)
+        XCTAssertNotEqual(wukongReport.recommendedMetalFX, "Off")
+
+        // 2. BattlEye Kernel Anti-Cheat Game (Rainbow Six Siege -> Unsupported, 0 FPS, .antiCheat)
+        let siegeJSON = """
+        {
+          "359550": {
+            "success": true,
+            "data": {
+              "name": "Tom Clancy's Rainbow Six Siege",
+              "platforms": { "windows": true, "mac": false, "linux": false },
+              "drm_notice": "Uses BattlEye anti-cheat protection.",
+              "pc_requirements": {
+                "recommended": "<ul><li>Memory: 8 GB RAM</li><li>Graphics: NVIDIA GeForce GTX 670</li><li>DirectX: Version 11</li><li>Storage: 61 GB available space</li></ul>"
+              }
+            }
+          }
+        }
+        """.data(using: .utf8)!
+
+        let siegeProfile = try XCTUnwrap(
+            SteamStoreSpecParser.parseProfile(appID: "359550", fallbackTitle: "Siege", data: siegeJSON)
+        )
+        XCTAssertEqual(siegeProfile.antiCheat, .kernelBattlEye)
+        XCTAssertTrue(siegeProfile.antiCheat.blocksMacOSPlay)
+        let siegeReport = PlayabilityEngine.evaluate(profile: siegeProfile, hardware: m4Base16)
+        XCTAssertEqual(siegeReport.verdict, .unsupported)
+        XCTAssertEqual(siegeReport.predictedAvgFPS, 0)
+        XCTAssertEqual(siegeReport.primaryBottleneck, .antiCheat)
+
+        // 3. Native Apple Silicon Indie (Dressmaker: mac: true, Apple M1, 8 GB RAM, Intel UHD 630)
+        let dressmakerJSON = """
+        {
+          "4019220": {
+            "success": true,
+            "data": {
+              "name": "Dressmaker",
+              "platforms": { "windows": true, "mac": true, "linux": false },
+              "release_date": { "coming_soon": false, "date": "12 Mar, 2026" },
+              "pc_requirements": {
+                "minimum": "<ul><li>Memory: 8 GB RAM</li><li>Graphics: Intel UHD 630</li><li>Storage: 1500 MB available space</li></ul>"
+              },
+              "mac_requirements": {
+                "minimum": "<ul><li>Processor: Apple M1</li><li>Memory: 8 GB RAM</li><li>Graphics: Apple M1</li><li>Storage: 1500 MB available space</li></ul>"
+              }
+            }
+          }
+        }
+        """.data(using: .utf8)!
+
+        let dressmakerProfile = try XCTUnwrap(
+            SteamStoreSpecParser.parseProfile(appID: "4019220", fallbackTitle: "Dressmaker", data: dressmakerJSON)
+        )
+        XCTAssertEqual(dressmakerProfile.graphicsAPI, .nativeMetal)
+        XCTAssertEqual(dressmakerProfile.installSizeGB, 1.5, accuracy: 0.15)
+        let dressmakerReport = PlayabilityEngine.evaluate(profile: dressmakerProfile, hardware: m4Base16)
+        XCTAssertEqual(dressmakerReport.recommendedBackend, "Native Metal")
+        XCTAssertGreaterThanOrEqual(dressmakerReport.predictedAvgFPS, 100)
+
+        // 4. Mid-weight 3D game parsed via Store specs (Overcooked! 2 -> distinct FPS from Hollow Knight and It Takes Two)
+        let overcookedJSON = """
+        {
+          "728880": {
+            "success": true,
+            "data": {
+              "name": "Overcooked! 2",
+              "platforms": { "windows": true, "mac": true, "linux": true },
+              "release_date": { "coming_soon": false, "date": "7 Aug, 2018" },
+              "pc_requirements": {
+                "recommended": "<ul><li>Memory: 8 GB RAM</li><li>Graphics: NVIDIA GeForce GTX 650 / AMD Radeon HD 7850</li><li>DirectX: Version 11</li><li>Storage: 3 GB available space</li></ul>"
+              },
+              "mac_requirements": {
+                "minimum": "<ul><li>Processor: Intel Core i5</li><li>Memory: 4 GB RAM</li><li>Graphics: Intel HD Graphics 530</li><li>Storage: 3 GB available space</li></ul>"
+              }
+            }
+          }
+        }
+        """.data(using: .utf8)!
+
+        let overcookedParsed = try XCTUnwrap(
+            SteamStoreSpecParser.parseProfile(appID: "728880", fallbackTitle: "Overcooked! 2", data: overcookedJSON, localSizeGB: 7.9)
+        )
+        XCTAssertEqual(overcookedParsed.installSizeGB, 7.9, accuracy: 0.1, "localSizeGB takes priority when > 0")
+        XCTAssertEqual(overcookedParsed.graphicsAPI, .nativeMetal)
+
+        // 5. Release year fallback differentiates 2012 indie from 2025 AAA when GPU string is missing
+        let indie2012JSON = """
+        {
+          "990001": {
+            "success": true,
+            "data": {
+              "name": "Retro Indie 2012",
+              "platforms": { "windows": true, "mac": false, "linux": false },
+              "release_date": { "coming_soon": false, "date": "14 Feb, 2012" },
+              "pc_requirements": {
+                "minimum": "<ul><li>Memory: 2 GB RAM</li><li>Graphics: Shader Model 3.0 compatible</li><li>Storage: 800 MB available space</li></ul>"
+              }
+            }
+          }
+        }
+        """.data(using: .utf8)!
+        let aaa2025JSON = """
+        {
+          "990002": {
+            "success": true,
+            "data": {
+              "name": "Modern AAA 2025",
+              "platforms": { "windows": true, "mac": false, "linux": false },
+              "release_date": { "coming_soon": false, "date": "10 Nov, 2025" },
+              "pc_requirements": {
+                "recommended": "<ul><li>Memory: 32 GB RAM</li><li>Graphics: 12 GB VRAM DirectX 12 GPU</li><li>DirectX: Version 12</li><li>Storage: 95 GB available space</li></ul>"
+              }
+            }
+          }
+        }
+        """.data(using: .utf8)!
+
+        let p2012 = try XCTUnwrap(SteamStoreSpecParser.parseProfile(appID: "990001", fallbackTitle: "Old", data: indie2012JSON))
+        let p2025 = try XCTUnwrap(SteamStoreSpecParser.parseProfile(appID: "990002", fallbackTitle: "New", data: aaa2025JSON))
+        let r2012 = PlayabilityEngine.evaluate(profile: p2012, hardware: m4Base16)
+        let r2025 = PlayabilityEngine.evaluate(profile: p2025, hardware: m4Base16)
+        XCTAssertGreaterThan(r2012.predictedAvgFPS, r2025.predictedAvgFPS + 30)
+
+        // 6. Store cache persistence + 30-day TTL + zero-disk mode
+        let memService = SteamStoreSpecService(cacheURL: nil)
+        memService.store(dressmakerProfile)
+        XCTAssertEqual(memService.cachedProfile(for: "4019220"), dressmakerProfile)
+
+        let tmpCacheURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("steametal-spec-cache-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: tmpCacheURL) }
+
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        let writer = SteamStoreSpecService(cacheURL: tmpCacheURL, now: { t0 })
+        writer.store(wukongProfile)
+
+        let readerFresh = SteamStoreSpecService(cacheURL: tmpCacheURL, now: { t0.addingTimeInterval(10 * 86_400) })
+        XCTAssertEqual(readerFresh.cachedProfile(for: "2358720"), wukongProfile)
+
+        let readerExpired = SteamStoreSpecService(cacheURL: tmpCacheURL, now: { t0.addingTimeInterval(31 * 86_400) })
+        XCTAssertNil(readerExpired.cachedProfile(for: "2358720"))
+    }
+
+    func testPlayabilityEngineExpandedCatalogDistinctMonotonicFPSAndOfflineFallback() throws {
+        let m4Base16 = MacHardwareSpec.presetM4Base16GB(availableStorageGB: 250)
+        XCTAssertGreaterThanOrEqual(PlayabilityEngine.indexedProfileCount, 55)
+        XCTAssertTrue(PlayabilityEngine.hasKnownProfile(appID: "728880"))
+        XCTAssertTrue(PlayabilityEngine.hasKnownProfile(appID: "2358720"))
+        XCTAssertTrue(PlayabilityEngine.hasKnownProfile(appID: "359550"))
+        XCTAssertFalse(PlayabilityEngine.hasKnownProfile(appID: "99999999"))
+
+        func dummyItem(_ id: String, _ title: String, size: String = "Steam Library") -> GameLibraryItem {
+            GameLibraryItem(
+                id: id,
+                title: title,
+                installed: false,
+                tag: "Owned",
+                fpsLabel: "60 FPS",
+                engineLabel: "DXMT + MSync",
+                resolutionLabel: "1080p",
+                sizeLabel: size,
+                playedDetail: "Not installed",
+                metaSummary: "Owned",
+                cover: GameLibraryCatalog.coverSpec(forAppID: 367520)
+            )
+        }
+
+        let hollow = PlayabilityEngine.evaluate(game: dummyItem("367520", "Hollow Knight"), hardware: m4Base16)
+        let overcooked = PlayabilityEngine.evaluate(game: dummyItem("728880", "Overcooked! 2"), hardware: m4Base16)
+        let itTakesTwo = PlayabilityEngine.evaluate(game: dummyItem("1426210", "It Takes Two"), hardware: m4Base16)
+        let rdr2 = PlayabilityEngine.evaluate(game: dummyItem("1174180", "Red Dead Redemption 2"), hardware: m4Base16)
+        let wukong = PlayabilityEngine.evaluate(game: dummyItem("2358720", "Black Myth: Wukong"), hardware: m4Base16)
+        let siege = PlayabilityEngine.evaluate(game: dummyItem("359550", "Rainbow Six Siege"), hardware: m4Base16)
+
+        // Strict monotonic ordering across real workloads on Apple M4 Base 16 GB
+        XCTAssertGreaterThan(hollow.predictedAvgFPS, overcooked.predictedAvgFPS)
+        XCTAssertGreaterThan(overcooked.predictedAvgFPS, itTakesTwo.predictedAvgFPS)
+        XCTAssertGreaterThan(itTakesTwo.predictedAvgFPS, rdr2.predictedAvgFPS)
+        XCTAssertGreaterThan(rdr2.predictedAvgFPS, wukong.predictedAvgFPS)
+        XCTAssertEqual(siege.verdict, .unsupported)
+        XCTAssertEqual(siege.predictedAvgFPS, 0)
+        XCTAssertEqual(siege.primaryBottleneck, .antiCheat)
+
+        // Overcooked! 2 hits realistic ~88-96 FPS 1440p range (distinct from Hollow Knight & It Takes Two)
+        XCTAssertGreaterThanOrEqual(overcooked.predictedAvgFPS, 84)
+        XCTAssertLessThanOrEqual(overcooked.predictedAvgFPS, 102)
+        XCTAssertEqual(overcooked.recommendedResolution, "1440p")
+
+        // Improved offline fallback scales smoothly by real install size (no flat 0.25 clamp)
+        let dSmall = PlayabilityEngine.fallbackComputeDemand(forSizeGB: 0.8)
+        let d2GB = PlayabilityEngine.fallbackComputeDemand(forSizeGB: 2.0)
+        let d8GB = PlayabilityEngine.fallbackComputeDemand(forSizeGB: 8.0)
+        let d25GB = PlayabilityEngine.fallbackComputeDemand(forSizeGB: 25.0)
+        let d55GB = PlayabilityEngine.fallbackComputeDemand(forSizeGB: 55.0)
+        let d90GB = PlayabilityEngine.fallbackComputeDemand(forSizeGB: 90.0)
+        XCTAssertLessThan(dSmall, d2GB)
+        XCTAssertLessThan(d2GB, d8GB)
+        XCTAssertLessThan(d8GB, d25GB)
+        XCTAssertLessThan(d25GB, d55GB)
+        XCTAssertLessThan(d55GB, d90GB)
+
+        let unprofiledTiny = PlayabilityEngine.evaluate(game: dummyItem("998001", "Tiny Indie", size: "0.8 GB"), hardware: m4Base16)
+        let unprofiledMid = PlayabilityEngine.evaluate(game: dummyItem("998002", "Mid Action", size: "18.0 GB"), hardware: m4Base16)
+        let unprofiledHuge = PlayabilityEngine.evaluate(game: dummyItem("998003", "Huge Open World", size: "95.0 GB"), hardware: m4Base16)
+        XCTAssertGreaterThan(unprofiledTiny.predictedAvgFPS, unprofiledMid.predictedAvgFPS)
+        XCTAssertGreaterThan(unprofiledMid.predictedAvgFPS, unprofiledHuge.predictedAvgFPS)
+
+        // Zero em dashes across all touched files in this fix
+        let packageRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        for rel in [
+            "Sources/SteaMetalCore/SteamStoreSpecService.swift",
+            "Sources/SteaMetalCore/PlayabilityEngine.swift",
+            "Sources/SteaMetalCore/GameLibraryItem.swift",
+            "Sources/SteaMetalCore/AllGamesLibraryView.swift",
+            "Sources/SteaMetalCore/SteamLibrarySyncService.swift",
+            "Sources/SteaMetalCore/RootFlowView.swift",
+            "Tests/SteaMetalTests/SteaMetalTests.swift"
         ] {
             let contents = try String(contentsOf: packageRoot.appendingPathComponent(rel), encoding: .utf8)
             XCTAssertFalse(contents.contains("\u{2014}"), "\(rel) must not contain em dashes")
