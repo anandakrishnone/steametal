@@ -43,13 +43,14 @@ public struct AllGamesLibraryView: View {
     public var body: some View {
         GeometryReader { proxy in
             let colCount = Self.columnCount(for: proxy.size.width)
+            let searchWidth = SteaMetalViewport.clamp(proxy.size.width * 0.24, 210, 340)
             let columns = Array(
                 repeating: GridItem(.flexible(minimum: 150), spacing: 16),
                 count: colCount
             )
 
             VStack(spacing: 0) {
-                toolbar
+                toolbar(searchWidth: searchWidth)
                     .padding(.bottom, 20)
 
                 if filteredGames.isEmpty {
@@ -116,18 +117,16 @@ public struct AllGamesLibraryView: View {
     }
 
     public nonisolated static func columnCount(for width: CGFloat) -> Int {
-        if width >= 920 { return 4 }
-        if width >= 620 { return 3 }
-        return 2
+        SteaMetalViewport.allGamesColumns(for: width)
     }
 
     // MARK: - Top Toolbar (Left Back + Instant Search | Filter Pills + Live Count)
 
-    private var toolbar: some View {
+    private func toolbar(searchWidth: CGFloat) -> some View {
         HStack(spacing: 16) {
             HStack(spacing: 10) {
                 backPillButton
-                searchPillField
+                searchPillField(width: searchWidth)
             }
 
             Spacer(minLength: 16)
@@ -173,7 +172,7 @@ public struct AllGamesLibraryView: View {
         .help("Back to Carousel (Esc)")
     }
 
-    private var searchPillField: some View {
+    private func searchPillField(width: CGFloat) -> some View {
         HStack(spacing: 10) {
             LibrarySearchMagnifierGlyph()
                 .frame(width: 15, height: 15)
@@ -223,7 +222,7 @@ public struct AllGamesLibraryView: View {
             }
         }
         .padding(.horizontal, 16)
-        .frame(width: 320, height: 40)
+        .frame(width: width, height: 40)
         .background(
             Capsule()
                 .fill(theme.searchFieldFill(isFocused: isSearchFocused))
