@@ -2436,6 +2436,7 @@ final class SteaMetalTests: XCTestCase {
             "Sources/SteaMetalCore/MacHardwareArtwork.swift",
             "Sources/SteaMetalCore/ConsoleWindowManager.swift",
             "Sources/SteaMetalCore/ConsoleModeView.swift",
+            "Sources/SteaMetalCore/HomeHeaderView.swift",
             "Sources/SteaMetalCore/HomeStageView.swift",
             "Sources/SteaMetalCore/RootFlowView.swift",
             "Sources/SteaMetalSnapshots/main.swift"
@@ -2920,6 +2921,7 @@ final class SteaMetalTests: XCTestCase {
             "Sources/SteaMetalCore/GamepadGlyphView.swift",
             "Sources/SteaMetalCore/PopupToastSystem.swift",
             "Sources/SteaMetalCore/ConsoleModeView.swift",
+            "Sources/SteaMetalCore/HomeHeaderView.swift",
             "Sources/SteaMetalCore/HomeStageView.swift",
             "Sources/SteaMetalCore/RootFlowView.swift",
             "Sources/SteaMetalCore/UpdateCheckerService.swift",
@@ -3402,6 +3404,7 @@ final class SteaMetalTests: XCTestCase {
             "Sources/SteaMetalCore/GamepadGlyphView.swift",
             "Sources/SteaMetalCore/PopupToastSystem.swift",
             "Sources/SteaMetalCore/ConsoleModeView.swift",
+            "Sources/SteaMetalCore/HomeHeaderView.swift",
             "Sources/SteaMetalCore/HomeStageView.swift",
             "Sources/SteaMetalSnapshots/main.swift"
         ] {
@@ -3704,6 +3707,123 @@ final class SteaMetalTests: XCTestCase {
         for rel in [
             "Sources/SteaMetalCore/MinimalSymmetricHeroBarView.swift",
             "Sources/SteaMetalCore/HomeStageView.swift",
+            "Sources/SteaMetalSnapshots/main.swift",
+            "Tests/SteaMetalTests/SteaMetalTests.swift"
+        ] {
+            let contents = try String(contentsOf: packageRoot.appendingPathComponent(rel), encoding: .utf8)
+            XCTAssertFalse(contents.contains("\u{2014}"), "\(rel) must not contain em dashes")
+        }
+    }
+
+    // MARK: - 42. Universal Multi-Monitor Responsive Scaling, Edge-Pinned Header & Full Overlay Blur
+
+    func testMultiMonitorViewportScalingOverlayBlurAndZeroEmDashes() throws {
+        let compact = SteaMetalViewport(size: CGSize(width: 880, height: 620))
+        let desktopDefault = SteaMetalViewport(size: CGSize(width: 1200, height: 780))
+        let laptop14 = SteaMetalViewport(size: CGSize(width: 1440, height: 900))
+        let ultrawide34 = SteaMetalViewport(size: CGSize(width: 2560, height: 1080))
+        let studio5K = SteaMetalViewport(size: CGSize(width: 2560, height: 1440))
+
+        // Exact 1.0x reference baselines
+        XCTAssertEqual(desktopDefault.scale, 1.0, accuracy: 1e-6)
+        XCTAssertEqual(laptop14.consoleScale, 1.0, accuracy: 1e-6)
+
+        // Monotonic scale & consoleScale across display tiers
+        XCTAssertLessThan(compact.scale, desktopDefault.scale)
+        XCTAssertLessThan(desktopDefault.scale, laptop14.scale)
+        XCTAssertLessThanOrEqual(laptop14.scale, ultrawide34.scale)
+        XCTAssertLessThanOrEqual(ultrawide34.scale, studio5K.scale)
+
+        XCTAssertLessThan(compact.consoleScale, laptop14.consoleScale)
+        XCTAssertLessThan(laptop14.consoleScale, ultrawide34.consoleScale)
+        XCTAssertLessThan(ultrawide34.consoleScale, studio5K.consoleScale)
+
+        // Monotonic container & drawer widths
+        XCTAssertLessThan(compact.headerMaxWidth, desktopDefault.headerMaxWidth)
+        XCTAssertLessThan(desktopDefault.headerMaxWidth, laptop14.headerMaxWidth)
+        XCTAssertLessThan(laptop14.headerMaxWidth, studio5K.headerMaxWidth)
+        XCTAssertEqual(studio5K.headerMaxWidth, 1840.0, accuracy: 1e-6)
+
+        XCTAssertLessThan(compact.contentMaxWidth, desktopDefault.contentMaxWidth)
+        XCTAssertLessThan(desktopDefault.contentMaxWidth, laptop14.contentMaxWidth)
+        XCTAssertLessThan(laptop14.contentMaxWidth, studio5K.contentMaxWidth)
+        XCTAssertEqual(studio5K.contentMaxWidth, 1680.0, accuracy: 1e-6)
+
+        XCTAssertLessThan(compact.drawerWidth, studio5K.drawerWidth)
+        XCTAssertGreaterThanOrEqual(compact.drawerWidth, 300.0)
+
+        // Responsive All Games column breakpoints (2..6 columns)
+        XCTAssertEqual(SteaMetalViewport.allGamesColumns(for: 620), 2)
+        XCTAssertEqual(SteaMetalViewport.allGamesColumns(for: 840), 3)
+        XCTAssertEqual(SteaMetalViewport.allGamesColumns(for: 1200), 4)
+        XCTAssertEqual(SteaMetalViewport.allGamesColumns(for: 1540), 5)
+        XCTAssertEqual(SteaMetalViewport.allGamesColumns(for: 1840), 6)
+
+        // Sparse Console shelf tile width equals exact 1/6th usable monitor width across displays
+        for vp in [compact, laptop14, ultrawide34, studio5K] {
+            let expectedTileW = max(120, (vp.size.width - vp.consoleEdgePadding * 2 - 5 * vp.consoleShelfSpacing) / 6.0)
+            XCTAssertEqual(vp.consoleShelfTileWidth(forCount: 3), expectedTileW, accuracy: 1e-6)
+        }
+
+        // Height-and-width-aware Carousel card sizing preserves exact 16:9 ratio & scales monotonically
+        let expectedRatio = CarouselLayoutEngine.maxCardWidth / CarouselLayoutEngine.maxCardHeight
+        let sizes = [compact, desktopDefault, laptop14, ultrawide34, studio5K].map {
+            CarouselLayoutEngine.cardSize(forViewportSize: $0.size)
+        }
+        for card in sizes {
+            XCTAssertEqual(card.width / card.height, expectedRatio, accuracy: 0.002)
+        }
+        XCTAssertLessThan(sizes[0].width, sizes[1].width)
+        XCTAssertLessThan(sizes[1].width, sizes[2].width)
+        XCTAssertLessThan(sizes[2].width, sizes[4].width)
+
+        // Centered modals (Controller Tester 960x560 & Playability Sheet 680x446) NEVER exceed compact viewport bounds
+        let testerBase = CGSize(width: 960, height: 560)
+        let playabilityBase = CGSize(
+            width: PlayabilityReportSheetView.windowWidth,
+            height: PlayabilityReportSheetView.windowHeight
+        )
+        let compactAudit = SteaMetalViewport(size: CGSize(width: 920, height: 640))
+        for vp in [compact, compactAudit, desktopDefault, studio5K] {
+            let testerFit = vp.modalFitScale(baseSize: testerBase)
+            XCTAssertLessThanOrEqual(testerBase.width * testerFit, vp.size.width - 48 + 0.5)
+            XCTAssertLessThanOrEqual(testerBase.height * testerFit, vp.size.height - 48 + 0.5)
+
+            let sheetFit = vp.modalFitScale(baseSize: playabilityBase)
+            XCTAssertLessThanOrEqual(playabilityBase.width * sheetFit, vp.size.width - 48 + 0.5)
+            XCTAssertLessThanOrEqual(playabilityBase.height * sheetFit, vp.size.height - 48 + 0.5)
+        }
+        XCTAssertGreaterThan(studio5K.modalFitScale(baseSize: testerBase), desktopDefault.modalFitScale(baseSize: testerBase))
+
+        // Header edge pinning + full-viewport overlay blur + zero em dashes across every touched file
+        let packageRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+
+        let homeStageSrc = try String(
+            contentsOf: packageRoot.appendingPathComponent("Sources/SteaMetalCore/HomeStageView.swift"),
+            encoding: .utf8
+        )
+        XCTAssertTrue(homeStageSrc.contains(".blur(radius: hasDesktopOverlay ? 18 : 0)"))
+        XCTAssertTrue(homeStageSrc.contains(".blur(radius: hasModalOverlay ? 18 : 0)"))
+        XCTAssertTrue(homeStageSrc.contains(".frame(maxWidth: .infinity)"))
+
+        for rel in [
+            "Sources/SteaMetalCore/SteaMetalViewport.swift",
+            "Sources/SteaMetalCore/CarouselLayoutMath.swift",
+            "Sources/SteaMetalCore/CenterStageCarouselView.swift",
+            "Sources/SteaMetalCore/MinimalSymmetricHeroBarView.swift",
+            "Sources/SteaMetalCore/AllGamesLibraryView.swift",
+            "Sources/SteaMetalCore/PerformanceStageView.swift",
+            "Sources/SteaMetalCore/SystemStageView.swift",
+            "Sources/SteaMetalCore/ConsoleModeView.swift",
+            "Sources/SteaMetalCore/HomeHeaderView.swift",
+            "Sources/SteaMetalCore/HomeStageView.swift",
+            "Sources/SteaMetalCore/RootFlowView.swift",
+            "Sources/SteaMetalCore/WelcomeView.swift",
+            "Sources/SteaMetalCore/SignInView.swift",
+            "Sources/SteaMetalApp/SteaMetalApp.swift",
             "Sources/SteaMetalSnapshots/main.swift",
             "Tests/SteaMetalTests/SteaMetalTests.swift"
         ] {
