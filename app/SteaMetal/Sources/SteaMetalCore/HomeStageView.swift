@@ -33,6 +33,8 @@ public struct HomeStageView: View {
     public let updateChecker: AutoUpdateChecker?
     public let playabilitySheetGame: GameLibraryItem?
     public let playabilitySheetReport: PlayabilityReport?
+    public let playabilitySheetBenchmark: RecordedGameBenchmark?
+    public let initialPlayabilityTab: PlayabilitySheetTab
     public let isGpuGuardEnabled: Bool
     public let showControllerNavHint: Bool
     public let controllerPromptStyle: ControllerPromptStyle
@@ -86,6 +88,8 @@ public struct HomeStageView: View {
         updateChecker: AutoUpdateChecker? = nil,
         playabilitySheetGame: GameLibraryItem? = nil,
         playabilitySheetReport: PlayabilityReport? = nil,
+        playabilitySheetBenchmark: RecordedGameBenchmark? = nil,
+        initialPlayabilityTab: PlayabilitySheetTab = .expected,
         isGpuGuardEnabled: Bool = true,
         showControllerNavHint: Bool = false,
         controllerPromptStyle: ControllerPromptStyle = .xbox,
@@ -133,6 +137,8 @@ public struct HomeStageView: View {
         self.updateChecker = updateChecker
         self.playabilitySheetGame = playabilitySheetGame
         self.playabilitySheetReport = playabilitySheetReport
+        self.playabilitySheetBenchmark = playabilitySheetBenchmark
+        self.initialPlayabilityTab = initialPlayabilityTab
         self.isGpuGuardEnabled = isGpuGuardEnabled
         self.showControllerNavHint = showControllerNavHint
         self.controllerPromptStyle = controllerPromptStyle
@@ -341,6 +347,8 @@ public struct HomeStageView: View {
                         game: playabilitySheetGame,
                         hardware: hardwareSpec,
                         report: playabilitySheetReport,
+                        recordedBenchmark: playabilitySheetBenchmark,
+                        initialTab: initialPlayabilityTab,
                         onClose: { onClosePlayabilitySheet?() },
                         onProceedInstallOrPlay: {
                             onClosePlayabilitySheet?()
