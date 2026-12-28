@@ -17,6 +17,8 @@ public struct CenterStageCarouselView: View {
     @Binding public var activeIndex: Int
     /// Optional outer window width matching `window.innerWidth` for responsive flank spacing.
     public var referenceWindowWidth: CGFloat?
+    /// Optional full viewport size enabling height-and-width-aware multi-monitor scaling.
+    public var referenceViewportSize: CGSize?
     /// External 14pt damped spring rubber-band nudge applied when hitting bounded deck edges.
     public var boundaryBounceOffset: CGFloat
     public var onSelectActiveCard: ((GameLibraryItem) -> Void)?
@@ -33,35 +35,70 @@ public struct CenterStageCarouselView: View {
         games: [GameLibraryItem],
         activeIndex: Binding<Int>,
         referenceWindowWidth: CGFloat? = nil,
+        referenceViewportSize: CGSize? = nil,
         boundaryBounceOffset: CGFloat = 0,
         onSelectActiveCard: ((GameLibraryItem) -> Void)? = nil
     ) {
         self.games = games
         self._activeIndex = activeIndex
         self.referenceWindowWidth = referenceWindowWidth
+        self.referenceViewportSize = referenceViewportSize
         self.boundaryBounceOffset = boundaryBounceOffset
         self.onSelectActiveCard = onSelectActiveCard
     }
 
+    private var resolvedStageHeight: CGFloat {
+        if let referenceViewportSize {
+            return CarouselLayoutEngine.stageHeight(forViewportSize: referenceViewportSize)
+        }
+        if let referenceWindowWidth {
+            return CarouselLayoutEngine.stageHeight(for: referenceWindowWidth)
+        }
+        return 404
+    }
+
     public var body: some View {
+        let outerStageH = resolvedStageHeight
         GeometryReader { proxy in
             let stageW = max(320, proxy.size.width)
             let layoutViewportW = max(stageW, referenceWindowWidth ?? stageW)
-            let stageH = CarouselLayoutEngine.stageHeight(for: layoutViewportW)
-            let cardSize = CarouselLayoutEngine.cardSize(for: layoutViewportW)
-            let centerY = stageH * CarouselLayoutEngine.verticalAnchorRatio + Self.shadowVerticalBleed
+            let stageH: CGFloat = {
+                if let referenceViewportSize {
+                    return CarouselLayoutEngine.stageHeight(forViewportSize: referenceViewportSize)
+                }
+                return CarouselLayoutEngine.stageHeight(for: layoutViewportW)
+            }()
+            let cardSize: CGSize = {
+                if let referenceViewportSize {
+                    return CarouselLayoutEngine.cardSize(forViewportSize: referenceViewportSize)
+                }
+                return CarouselLayoutEngine.cardSize(for: layoutViewportW)
+            }()
+            let verticalBleed = (Self.shadowVerticalBleed * max(1.0, cardSize.height / CarouselLayoutEngine.maxCardHeight)).rounded()
+            let centerY = stageH * CarouselLayoutEngine.verticalAnchorRatio + verticalBleed
             let safeActiveIndex = games.isEmpty ? 0 : max(0, min(games.count - 1, activeIndex))
             let totalBounceX = isSnapshot ? 0 : (boundaryBounceOffset + internalBounceOffset)
 
             ZStack {
                 ForEach(Array(games.enumerated()), id: \.element.id) { idx, game in
-                    let layout = CarouselLayoutEngine.layout(
-                        index: idx,
-                        activeIndex: safeActiveIndex,
-                        count: games.count,
-                        viewportWidth: layoutViewportW,
-                        isDark: theme.isDark
-                    )
+                    let layout: CarouselCardLayout = {
+                        if let referenceViewportSize {
+                            return CarouselLayoutEngine.layout(
+                                index: idx,
+                                activeIndex: safeActiveIndex,
+                                count: games.count,
+                                viewportSize: referenceViewportSize,
+                                isDark: theme.isDark
+                            )
+                        }
+                        return CarouselLayoutEngine.layout(
+                            index: idx,
+                            activeIndex: safeActiveIndex,
+                            count: games.count,
+                            viewportWidth: layoutViewportW,
+                            isDark: theme.isDark
+                        )
+                    }()
 
                     if layout.absDistance <= 3 || !isSnapshot {
                         CenterStageCarouselCard(
@@ -103,7 +140,7 @@ public struct CenterStageCarouselView: View {
                     }
                 }
             }
-            .frame(width: stageW, height: stageH + Self.shadowVerticalBleed * 2.0)
+            .frame(width: stageW, height: stageH + verticalBleed * 2.0)
             // Flatten the Z-ordered cards before masking so flank 1 cleanly occludes flank 2 inside the edge fade
             .compositingGroup()
             .mask(
@@ -125,10 +162,10 @@ public struct CenterStageCarouselView: View {
                     }
                 }
             }
-            .offset(x: totalBounceX, y: -Self.shadowVerticalBleed)
+            .offset(x: totalBounceX, y: -verticalBleed)
             .animation(isSnapshot ? nil : SteaMetalTheme.Motion.carouselGlide, value: totalBounceX)
         }
-        .frame(height: 404)
+        .frame(height: outerStageH)
         .focusable()
         .focusEffectDisabled()
         .onKeyPress(.leftArrow) {
