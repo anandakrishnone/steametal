@@ -23,6 +23,9 @@ let package = Package(
     targets: [
         .target(
             name: "SteaMetalCore",
+            resources: [
+                .copy("Resources/GamepadGlyphs")
+            ],
             swiftSettings: [
                 .enableUpcomingFeature("StrictConcurrency")
             ]
