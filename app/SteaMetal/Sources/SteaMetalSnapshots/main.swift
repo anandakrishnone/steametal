@@ -1700,7 +1700,41 @@ private struct SnapshotRunner {
             filename: "live_14_notifications_empty.png"
         )
 
-        print("Live audit rendered 14 screens (\(liveGames.count) real local games) -> \(outputDir.path)")
+        // 15: Console Mode Library Cinema Shelf with No Controller (01 Magic Keycap Outline)
+        try renderLiveWindow(
+            HomeStageView(
+                games: liveGames,
+                activeGameIndex: .constant(0),
+                consoleMode: .constant(ConsoleModeState(isActive: true, activeTab: .library, isMenuOpen: false)),
+                connectedDevices: [],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                controllerPromptStyle: .playstation
+            ),
+            theme: .dark,
+            size: CGSize(width: 1440, height: 900),
+            filename: "live_15_console_keyboard_library.png"
+        )
+
+        // 16: Console Mode [M]enu Overlay with No Controller (Mac Keyboard Row 0 + Magic Keycap Outline)
+        try renderLiveWindow(
+            HomeStageView(
+                games: liveGames,
+                activeGameIndex: .constant(0),
+                consoleMode: .constant(ConsoleModeState(isActive: true, activeTab: .library, isMenuOpen: true)),
+                connectedDevices: [],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                controllerPromptStyle: .playstation
+            ),
+            theme: .dark,
+            size: CGSize(width: 1440, height: 900),
+            filename: "live_16_console_keyboard_menu.png"
+        )
+
+        print("Live audit rendered 16 screens (\(liveGames.count) real local games) -> \(outputDir.path)")
     }
 
     private func renderLiveWindow<V: View>(_ view: V, theme: SteaMetalTheme, size: CGSize, filename: String) throws {
