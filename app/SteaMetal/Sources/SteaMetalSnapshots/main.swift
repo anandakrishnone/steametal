@@ -855,16 +855,17 @@ private struct SnapshotRunner {
             filename: "playability_benchmark_unplayed_dark.png"
         )
 
-        // Performance Tab: Live FPS & Frametime Sparkline, Current Usage, Background Activity & Logs
+        // Locked Pure Floating Performance Tab (Live Dark/Light, Background, Logs)
         let perfProfiler = FrametimeRingProfiler()
         for i in 0..<120 {
-            let ms = (i == 42 || i == 96) ? 21.4 : (16.4 + Double((i * 19) % 9) * 0.08)
+            let ms = 13.5 + sin(Double(i) * 0.25) * 0.45
             perfProfiler.record(frametimeMs: ms, width: 1920, height: 1080)
         }
         let perfLogs = SteaMetalLogStore()
         perfLogs.seedInitialRuntimeEntries(chipName: m4Spec.chipName, memoryGB: m4Spec.unifiedMemoryGB)
-        perfLogs.append(level: .notice, category: .playability, message: "Verified It Takes Two: Runs Great (60 FPS, DXMT + MSync).")
-        perfLogs.append(level: .info, category: .metal, message: "DXMT shader cache warmed (142 pipelines, 0 compilation hitches).")
+        perfLogs.append(level: .notice, category: .controller, message: "Xbox Wireless connected over Bluetooth (84% battery).")
+        perfLogs.append(level: .notice, category: .playability, message: "Checked It Takes Two for Apple M4: Optimal at 1080p High.")
+        perfLogs.append(level: .info, category: .metal, message: "Pre-warmed 142 graphics shaders before launch with zero hitches.")
 
         let sampleTelemetry = SystemTelemetrySnapshot(
             timestamp: Date(),
@@ -875,9 +876,9 @@ private struct SnapshotRunner {
             gpuInUseMemoryMB: 2140.0,
             metalAllocatedMB: 410.0,
             metalWorkingSetMaxGB: 10.7,
-            memoryUsedGB: 9.4,
+            memoryUsedGB: 7.8,
             memoryTotalGB: 16.0,
-            memoryCompressedGB: 1.2,
+            memoryCompressedGB: 1.1,
             appMemoryMB: 62.0,
             wineProcessCount: 2,
             wineMemoryMB: 1840.0,
@@ -885,10 +886,10 @@ private struct SnapshotRunner {
             isLowPowerMode: false
         )
         let sampleBgTasks = [
-            BackgroundTaskUsage(id: "core", name: "SteaMetal Native Core", detail: "Metal UI, telemetry & launcher", stateLabel: "Active", cpuPercent: 1.4, memoryMB: 62, isActive: true),
-            BackgroundTaskUsage(id: "pad", name: "GameController Hub", detail: "2 controllers active (250 Hz)", stateLabel: "Connected", cpuPercent: 0.2, memoryMB: 6.4, isActive: true),
-            BackgroundTaskUsage(id: "upd", name: "Background Update Check", detail: "Up to date (v0.4.0)", stateLabel: "Standby", cpuPercent: 0.0, memoryMB: 2.1, isActive: false),
-            BackgroundTaskUsage(id: "dxmt", name: "DXMT Shader Cache", detail: "Persistent Metal archive ready", stateLabel: "Ready", cpuPercent: 0.0, memoryMB: 18, isActive: false)
+            BackgroundTaskUsage(id: "game", name: "It Takes Two", detail: "Active session · 1080p High", stateLabel: "Running", cpuPercent: 21.4, memoryMB: 7577, isActive: true),
+            BackgroundTaskUsage(id: "core", name: "SteaMetal Core", detail: "Display, audio & overlay", stateLabel: "Active", cpuPercent: 1.2, memoryMB: 62, isActive: true),
+            BackgroundTaskUsage(id: "pad", name: "Controllers", detail: "Xbox Wireless · Bluetooth", stateLabel: "Connected", cpuPercent: 0.2, memoryMB: 6, isActive: true),
+            BackgroundTaskUsage(id: "upd", name: "Auto-Update", detail: "v0.4.0 · Up to date", stateLabel: "Idle", cpuPercent: 0.0, memoryMB: 2, isActive: false)
         ]
 
         try render(
@@ -901,7 +902,8 @@ private struct SnapshotRunner {
                 frametimesMs: perfProfiler.recentFrametimesMs(maxPoints: 90),
                 frametimeMetrics: perfProfiler.computeMetrics(),
                 backgroundTasks: sampleBgTasks,
-                logStore: perfLogs
+                logStore: perfLogs,
+                initialPerformanceSubTab: .live
             ),
             theme: .dark,
             filename: "performance_logs_dark.png"
@@ -916,10 +918,43 @@ private struct SnapshotRunner {
                 frametimesMs: perfProfiler.recentFrametimesMs(maxPoints: 90),
                 frametimeMetrics: perfProfiler.computeMetrics(),
                 backgroundTasks: sampleBgTasks,
-                logStore: perfLogs
+                logStore: perfLogs,
+                initialPerformanceSubTab: .live
             ),
             theme: .light,
             filename: "performance_logs_light.png"
+        )
+        try render(
+            HomeStageView(
+                games: snapshotGames,
+                activeGameIndex: .constant(0),
+                activeTab: .constant(.performance),
+                hardwareSpec: m4Spec,
+                telemetrySnapshot: sampleTelemetry,
+                frametimesMs: perfProfiler.recentFrametimesMs(maxPoints: 90),
+                frametimeMetrics: perfProfiler.computeMetrics(),
+                backgroundTasks: sampleBgTasks,
+                logStore: perfLogs,
+                initialPerformanceSubTab: .background
+            ),
+            theme: .dark,
+            filename: "performance_background_dark.png"
+        )
+        try render(
+            HomeStageView(
+                games: snapshotGames,
+                activeGameIndex: .constant(0),
+                activeTab: .constant(.performance),
+                hardwareSpec: m4Spec,
+                telemetrySnapshot: sampleTelemetry,
+                frametimesMs: perfProfiler.recentFrametimesMs(maxPoints: 90),
+                frametimeMetrics: perfProfiler.computeMetrics(),
+                backgroundTasks: sampleBgTasks,
+                logStore: perfLogs,
+                initialPerformanceSubTab: .logs
+            ),
+            theme: .dark,
+            filename: "performance_logs_tab_dark.png"
         )
 
         // System Tab: Hardware Spec + Background Auto-Updater + GPU Guard
