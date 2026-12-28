@@ -169,6 +169,7 @@ public enum CarouselLayoutEngine {
     public static let maxScaleFactor: CGFloat = 1.0
     public static let maxCardWidth: CGFloat = 532.0
     public static let maxCardHeight: CGFloat = 298.0
+    public static let cardAspectRatio: CGFloat = maxCardWidth / maxCardHeight
     public static let cardWidthRatio: CGFloat = 0.76
     public static let cardHeightRatio: CGFloat = 0.42
     public static let verticalAnchorRatio: CGFloat = 0.44
@@ -267,6 +268,44 @@ public enum CarouselLayoutEngine {
         viewportWidth >= 640.0 ? 404.0 : 364.0
     }
 
+    /// Height-and-width-aware 16:9 hero card sizing across compact split screens, laptops, 5K Studio Displays, and ultrawides.
+    public static func cardSize(forViewportSize size: CGSize) -> CGSize {
+        let safeW = max(200.0, size.width)
+        let safeH = max(200.0, size.height)
+        let preferredHeight = SteaMetalViewport.clamp(safeH * 0.39, 210.0, 440.0)
+        let widthFromHeight = preferredHeight * cardAspectRatio
+        let widthCap = safeW * 0.56
+        if widthFromHeight > widthCap {
+            let finalW = widthCap
+            let finalH = finalW / cardAspectRatio
+            return CGSize(width: finalW, height: finalH)
+        }
+        return CGSize(width: widthFromHeight, height: preferredHeight)
+    }
+
+    /// Proportional carousel stage height derived from the live height-and-width-aware card height.
+    public static func stageHeight(forViewportSize size: CGSize) -> CGFloat {
+        (cardSize(forViewportSize: size).height * 1.355).rounded()
+    }
+
+    public static func layout(
+        index: Int,
+        activeIndex: Int,
+        count: Int,
+        viewportSize: CGSize,
+        isDark: Bool
+    ) -> CarouselCardLayout {
+        let card = cardSize(forViewportSize: viewportSize)
+        let k = card.width / maxCardWidth
+        return layout(
+            index: index,
+            activeIndex: activeIndex,
+            count: count,
+            flankScale: k,
+            isDark: isDark
+        )
+    }
+
     public static func layout(
         index: Int,
         activeIndex: Int,
@@ -274,11 +313,27 @@ public enum CarouselLayoutEngine {
         viewportWidth: CGFloat,
         isDark: Bool
     ) -> CarouselCardLayout {
+        let k = viewportScale(for: viewportWidth)
+        return layout(
+            index: index,
+            activeIndex: activeIndex,
+            count: count,
+            flankScale: k,
+            isDark: isDark
+        )
+    }
+
+    private static func layout(
+        index: Int,
+        activeIndex: Int,
+        count: Int,
+        flankScale k: CGFloat,
+        isDark: Bool
+    ) -> CarouselCardLayout {
         let circular = isCircular(count: count)
         let d = signedDistance(index: index, activeIndex: activeIndex, count: count)
         let absD = abs(d)
         let sign: CGFloat = d < 0 ? -1.0 : 1.0
-        let k = viewportScale(for: viewportWidth)
 
         let tx: CGFloat
         let ty: CGFloat
