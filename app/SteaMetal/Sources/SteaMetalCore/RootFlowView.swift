@@ -38,6 +38,7 @@ public final class AppFlowModel {
     public var isGpuGuardEnabled: Bool = true
     public var playabilitySheetGame: GameLibraryItem? = nil
     public var playabilitySheetReport: PlayabilityReport? = nil
+    public var playabilitySheetBenchmark: RecordedGameBenchmark? = nil
     public var telemetrySnapshot: SystemTelemetrySnapshot = .zero
     public var frametimesMs: [Double] = []
     public var frametimeMetrics: FrametimeMetrics = .empty
@@ -46,6 +47,7 @@ public final class AppFlowModel {
     public let setup: SetupCoordinator
     public let toastCenter: PopupToastCenter
     public let hardwareSpec: MacHardwareSpec
+    public let benchmarkStore: RecordedBenchmarkStore
     public let logStore: SteaMetalLogStore
     public let frametimeProfiler: FrametimeRingProfiler
     public let telemetrySampler: AppleSiliconTelemetrySampler
@@ -66,6 +68,7 @@ public final class AppFlowModel {
         initialBeat: AppFlowBeat = .welcome,
         appearance: SteaMetalAppearance = .dark,
         hardwareSpec: MacHardwareSpec? = nil,
+        benchmarkStore: RecordedBenchmarkStore? = nil,
         updateChecker: AutoUpdateChecker? = nil,
         controllerHub: ControllerHubModel? = nil,
         onOpenBluetoothSettings: (@MainActor () -> Void)? = nil
@@ -80,6 +83,7 @@ public final class AppFlowModel {
 
         let resolvedHardware = hardwareSpec ?? MacHardwareSpec.detectCurrent()
         self.hardwareSpec = resolvedHardware
+        self.benchmarkStore = benchmarkStore ?? RecordedBenchmarkStore()
         let logs = SteaMetalLogStore()
         logs.seedInitialRuntimeEntries(chipName: resolvedHardware.chipName, memoryGB: resolvedHardware.unifiedMemoryGB)
         self.logStore = logs
@@ -149,14 +153,16 @@ public final class AppFlowModel {
 
     public func openPlayabilityReport(for game: GameLibraryItem) {
         let report = PlayabilityEngine.evaluate(game: game, hardware: hardwareSpec)
+        let recorded = benchmarkStore.benchmark(for: game.id)
         logStore.append(
             level: .info,
             category: .playability,
-            message: "Checked \(game.title): \(report.verdict.rawValue) (\(report.predictedAvgFPS) FPS, \(report.recommendedBackend))."
+            message: "Checked \(game.title): \(report.verdict.displayBadgeTitle) (\(report.predictedAvgFPS) FPS, \(report.recommendedBackend))."
         )
         withAnimation(SteaMetalTheme.Motion.glide) {
             playabilitySheetGame = game
             playabilitySheetReport = report
+            playabilitySheetBenchmark = recorded
         }
     }
 
@@ -164,6 +170,7 @@ public final class AppFlowModel {
         withAnimation(SteaMetalTheme.Motion.glide) {
             playabilitySheetGame = nil
             playabilitySheetReport = nil
+            playabilitySheetBenchmark = nil
         }
     }
 
@@ -809,6 +816,7 @@ public struct RootFlowView: View {
                     updateChecker: model.updateChecker,
                     playabilitySheetGame: model.playabilitySheetGame,
                     playabilitySheetReport: model.playabilitySheetReport,
+                    playabilitySheetBenchmark: model.playabilitySheetBenchmark,
                     isGpuGuardEnabled: model.isGpuGuardEnabled,
                     showControllerNavHint: model.controllerHub.isControllerNavigating || !model.controllerHub.devices.isEmpty,
                     controllerPromptStyle: model.controllerHub.activePromptStyle,
