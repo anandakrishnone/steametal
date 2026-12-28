@@ -3312,4 +3312,78 @@ final class SteaMetalTests: XCTestCase {
             XCTAssertFalse(contents.contains("\u{2014}"), "\(rel) must not contain em dashes")
         }
     }
+
+    // MARK: - 39. Locked 01 Magic Keycap Outline (Console Mode Keyboard Fallback)
+
+    func testConsoleKeyboardMagicKeycapOutlineSpecMappingAndHygiene() throws {
+        // 1. MagicKeycapOutlineSpec exact locked geometry constants
+        XCTAssertEqual(MagicKeycapOutlineSpec.regularHeight, 21.0, accuracy: 1e-6)
+        XCTAssertEqual(MagicKeycapOutlineSpec.regularMinWidth, 21.0, accuracy: 1e-6)
+        XCTAssertEqual(MagicKeycapOutlineSpec.regularWideMinWidth, 28.0, accuracy: 1e-6)
+        XCTAssertEqual(MagicKeycapOutlineSpec.regularCornerRadius, 5.5, accuracy: 1e-6)
+        XCTAssertEqual(MagicKeycapOutlineSpec.regularBorderWidth, 1.45, accuracy: 1e-6)
+
+        XCTAssertEqual(MagicKeycapOutlineSpec.compactHeight, 18.0, accuracy: 1e-6)
+        XCTAssertEqual(MagicKeycapOutlineSpec.compactMinWidth, 18.0, accuracy: 1e-6)
+        XCTAssertEqual(MagicKeycapOutlineSpec.compactWideMinWidth, 25.0, accuracy: 1e-6)
+        XCTAssertEqual(MagicKeycapOutlineSpec.compactCornerRadius, 5.0, accuracy: 1e-6)
+        XCTAssertEqual(MagicKeycapOutlineSpec.compactBorderWidth, 1.3, accuracy: 1e-6)
+        XCTAssertEqual(MagicKeycapOutlineSpec.pairSpacing, 3.0, accuracy: 1e-6)
+
+        // 2. Exhaustive GamepadPromptGlyph -> ConsoleKeyboardPromptGlyph mapping (all 8 cases + modifiers)
+        XCTAssertEqual(GamepadPromptGlyph.allCases.count, 8)
+        XCTAssertEqual(ConsoleKeyboardPromptGlyph.from(gamepadGlyph: .lb), .previousTab)
+        XCTAssertEqual(ConsoleKeyboardPromptGlyph.from(gamepadGlyph: .rb), .nextTab)
+        XCTAssertEqual(ConsoleKeyboardPromptGlyph.from(gamepadGlyph: .a), .confirm)
+        XCTAssertEqual(ConsoleKeyboardPromptGlyph.from(gamepadGlyph: .b), .back)
+        XCTAssertEqual(ConsoleKeyboardPromptGlyph.from(gamepadGlyph: .x), .check)
+        XCTAssertEqual(ConsoleKeyboardPromptGlyph.from(gamepadGlyph: .y), .menu)
+        XCTAssertEqual(ConsoleKeyboardPromptGlyph.from(gamepadGlyph: .dpad, verticalArrows: false), .browseHorizontal)
+        XCTAssertEqual(ConsoleKeyboardPromptGlyph.from(gamepadGlyph: .dpad, verticalArrows: true), .navigateVertical)
+        XCTAssertEqual(ConsoleKeyboardPromptGlyph.from(gamepadGlyph: .home, useDesktopShortcut: false), .exitConsole)
+        XCTAssertEqual(ConsoleKeyboardPromptGlyph.from(gamepadGlyph: .home, useDesktopShortcut: true), .desktopShortcut)
+
+        // Verify keycap labels and wide keycap classification
+        XCTAssertEqual(ConsoleKeyboardPromptGlyph.previousTab.keyLabel, "[")
+        XCTAssertEqual(ConsoleKeyboardPromptGlyph.nextTab.keyLabel, "]")
+        XCTAssertEqual(ConsoleKeyboardPromptGlyph.confirm.keyLabel, "Return")
+        XCTAssertEqual(ConsoleKeyboardPromptGlyph.check.keyLabel, "I")
+        XCTAssertEqual(ConsoleKeyboardPromptGlyph.menu.keyLabel, "M")
+        XCTAssertEqual(ConsoleKeyboardPromptGlyph.back.keyLabel, "Esc")
+        XCTAssertEqual(ConsoleKeyboardPromptGlyph.exitConsole.keyLabel, "Esc")
+        XCTAssertEqual(ConsoleKeyboardPromptGlyph.desktopShortcut.keyLabel, "⇧⌘C")
+        XCTAssertEqual(ConsoleKeyboardPromptGlyph.browseHorizontal.keyLabel, "← →")
+        XCTAssertEqual(ConsoleKeyboardPromptGlyph.navigateVertical.keyLabel, "↑ ↓")
+
+        XCTAssertTrue(ConsoleKeyboardPromptGlyph.back.isWideKeycap)
+        XCTAssertTrue(ConsoleKeyboardPromptGlyph.exitConsole.isWideKeycap)
+        XCTAssertTrue(ConsoleKeyboardPromptGlyph.desktopShortcut.isWideKeycap)
+        XCTAssertFalse(ConsoleKeyboardPromptGlyph.previousTab.isWideKeycap)
+        XCTAssertFalse(ConsoleKeyboardPromptGlyph.nextTab.isWideKeycap)
+        XCTAssertFalse(ConsoleKeyboardPromptGlyph.check.isWideKeycap)
+        XCTAssertFalse(ConsoleKeyboardPromptGlyph.menu.isWideKeycap)
+
+        // 3. ConsolePromptInputMode keyboard vs gamepad discrimination
+        XCTAssertTrue(ConsolePromptInputMode.keyboard.isKeyboard)
+        XCTAssertFalse(ConsolePromptInputMode.gamepad(.playstation).isKeyboard)
+        XCTAssertFalse(ConsolePromptInputMode.gamepad(.xbox).isKeyboard)
+        XCTAssertFalse(ConsolePromptInputMode.gamepad(.nintendo).isKeyboard)
+        XCTAssertFalse(ConsolePromptInputMode.gamepad(.auto).isKeyboard)
+
+        // 4. Zero em dashes across all Console keyboard fallback files + snapshot runner
+        let packageRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        for rel in [
+            "Sources/SteaMetalCore/GamepadGlyphView.swift",
+            "Sources/SteaMetalCore/PopupToastSystem.swift",
+            "Sources/SteaMetalCore/ConsoleModeView.swift",
+            "Sources/SteaMetalCore/HomeStageView.swift",
+            "Sources/SteaMetalSnapshots/main.swift"
+        ] {
+            let contents = try String(contentsOf: packageRoot.appendingPathComponent(rel), encoding: .utf8)
+            XCTAssertFalse(contents.contains("\u{2014}"), "\(rel) must not contain em dashes")
+        }
+    }
 }
