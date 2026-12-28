@@ -55,6 +55,8 @@ public struct GameLibraryItem: Sendable, Identifiable, Equatable {
     public let metaSummary: String
     public let cover: GameCoverSpec
     public let localArtworkURL: URL?
+    public let localLogoURL: URL?
+    public let localHeaderURL: URL?
     /// Loop 09: Precomputed lowercased search string eliminating per-keystroke allocations.
     public let searchIndex: String
 
@@ -70,7 +72,9 @@ public struct GameLibraryItem: Sendable, Identifiable, Equatable {
         playedDetail: String,
         metaSummary: String,
         cover: GameCoverSpec,
-        localArtworkURL: URL? = nil
+        localArtworkURL: URL? = nil,
+        localLogoURL: URL? = nil,
+        localHeaderURL: URL? = nil
     ) {
         self.id = id
         self.title = title
@@ -84,6 +88,8 @@ public struct GameLibraryItem: Sendable, Identifiable, Equatable {
         self.metaSummary = metaSummary
         self.cover = cover
         self.localArtworkURL = localArtworkURL
+        self.localLogoURL = localLogoURL
+        self.localHeaderURL = localHeaderURL
         self.searchIndex = "\(title) \(tag) \(engineLabel) \(fpsLabel) \(resolutionLabel)".lowercased()
     }
 
@@ -116,6 +122,23 @@ public struct GameLibraryItem: Sendable, Identifiable, Equatable {
             return "\(fpsLabel) · \(resolutionLabel)"
         }
         return "Cloud · \(sizeLabel)"
+    }
+
+    /// Clean Console Mode Cinema Shelf subtitle: strictly last-played recency with zero telemetry clutter.
+    public var consoleLastPlayedLabel: String {
+        guard installed else { return "Not played yet" }
+        let short = playedShortLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = short.lowercased()
+        if lower == "played today" {
+            return "Last played 2h ago"
+        }
+        if lower.hasPrefix("last played") {
+            return short
+        }
+        if lower.hasPrefix("steam cloud") || short.isEmpty {
+            return "Not played yet"
+        }
+        return "Last played \(lower)"
     }
 }
 
@@ -221,11 +244,36 @@ public enum GameLibraryCatalog {
         let fm = FileManager.default
         let home = fm.homeDirectoryForCurrentUser
         let candidates = [
+            home.appendingPathComponent(".m4run/art/\(appId)_library_hero.jpg"),
             home.appendingPathComponent(".m4run/art/\(appId)_hero.jpg"),
             home.appendingPathComponent(".m4run/art/\(appId).jpg"),
             home.appendingPathComponent("Library/Application Support/Steam/appcache/librarycache/\(appId)_library_hero.jpg"),
             home.appendingPathComponent("Library/Application Support/Steam/appcache/librarycache/\(appId)_header.jpg"),
             home.appendingPathComponent("Library/Application Support/Steam/appcache/librarycache/\(appId)/library_hero.jpg"),
+            home.appendingPathComponent("Library/Application Support/Steam/appcache/librarycache/\(appId)/header.jpg")
+        ]
+        return candidates.first { fm.fileExists(atPath: $0.path) }
+    }
+
+    /// Discovers cached local transparent Steam game title logo (`logo.png`) for Console Mode Cinema Shelf.
+    public static func discoverLocalLogoURL(appId: String) -> URL? {
+        let fm = FileManager.default
+        let home = fm.homeDirectoryForCurrentUser
+        let candidates = [
+            home.appendingPathComponent(".m4run/art/\(appId)_logo.png"),
+            home.appendingPathComponent("Library/Application Support/Steam/appcache/librarycache/\(appId)_logo.png"),
+            home.appendingPathComponent("Library/Application Support/Steam/appcache/librarycache/\(appId)/logo.png")
+        ]
+        return candidates.first { fm.fileExists(atPath: $0.path) }
+    }
+
+    /// Discovers cached local Steam poster (`header.jpg`) for Console Mode bottom poster shelf.
+    public static func discoverLocalHeaderURL(appId: String) -> URL? {
+        let fm = FileManager.default
+        let home = fm.homeDirectoryForCurrentUser
+        let candidates = [
+            home.appendingPathComponent(".m4run/art/\(appId)_header.jpg"),
+            home.appendingPathComponent("Library/Application Support/Steam/appcache/librarycache/\(appId)_header.jpg"),
             home.appendingPathComponent("Library/Application Support/Steam/appcache/librarycache/\(appId)/header.jpg")
         ]
         return candidates.first { fm.fileExists(atPath: $0.path) }
@@ -318,7 +366,9 @@ public enum GameLibraryCatalog {
                 playedDetail: row.8,
                 metaSummary: row.9,
                 cover: row.10,
-                localArtworkURL: resolveLocalArt ? discoverLocalArtworkURL(appId: row.0) : nil
+                localArtworkURL: resolveLocalArt ? discoverLocalArtworkURL(appId: row.0) : nil,
+                localLogoURL: resolveLocalArt ? discoverLocalLogoURL(appId: row.0) : nil,
+                localHeaderURL: resolveLocalArt ? discoverLocalHeaderURL(appId: row.0) : nil
             )
         }
     }
