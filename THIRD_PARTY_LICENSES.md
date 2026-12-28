@@ -2,6 +2,13 @@
 
 SteaMetal bundles authentic open-source controller artwork and input prompt SVG assets under permissive open-source licenses.
 
+## Tabler Icons
+
+- **License:** MIT License
+- **Source:** https://tabler.io/icons / https://github.com/tabler/tabler-icons
+- **Bundled Assets (`app/SteaMetal/Sources/SteaMetalCore/Resources/GamepadGlyphs/`):**
+  - PlayStation PS5 outline face buttons: `ps_a.svg`, `ps_b.svg`, `ps_x.svg`, `ps_y.svg`
+
 ## Kenney Input Prompts
 
 - **License:** CC0 1.0 Universal (Public Domain Dedication)
@@ -11,12 +18,11 @@ SteaMetal bundles authentic open-source controller artwork and input prompt SVG 
   - Nintendo Switch outline prompts: `sw_a.svg`, `sw_b.svg`, `sw_x.svg`, `sw_y.svg`, `sw_lb.svg`, `sw_rb.svg`, `sw_home.svg`, `sw_dpad.svg`
   - PlayStation shoulder and D-pad outline prompts: `ps_lb.svg`, `ps_rb.svg`, `ps_dpad.svg`
 
-## AL2009man Gamepad Prompt Asset Pack & Gamepad Asset Pack
+## AL2009man Gamepad Asset Pack
 
 - **License:** MIT License
-- **Source:** https://github.com/AL2009man/Gamepad-Asset-Pack and https://github.com/AL2009man/Gamepad-Prompt-Asset-Pack
+- **Source:** https://github.com/AL2009man/Gamepad-Asset-Pack
 - **Bundled Assets:**
-  - PlayStation matte color face buttons (`app/SteaMetal/Sources/SteaMetalCore/Resources/GamepadGlyphs/`): `ps_a.svg`, `ps_b.svg`, `ps_x.svg`, `ps_y.svg`
   - Hardware controller silhouettes used in `HardwareControllerIcons.swift`
 
 ## Simple Icons
