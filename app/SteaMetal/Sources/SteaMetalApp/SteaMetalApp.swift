@@ -17,6 +17,11 @@ struct SteaMetalDesktopApp: App {
         .defaultSize(width: 1180, height: 760)
         .commands {
             CommandMenu("SteaMetal") {
+                Button("Toggle Console Mode") {
+                    model.toggleConsoleMode()
+                }
+                .keyboardShortcut("c", modifiers: [.command, .shift])
+
                 Button("Toggle Dark / Light") {
                     model.toggleAppearance()
                 }
