@@ -1962,4 +1962,27 @@ final class SteaMetalTests: XCTestCase {
         XCTAssertEqual(hub.devices[0].promptStyle, .auto)
         XCTAssertTrue(hub.devices[0].vibrationEnabled)
     }
+
+    // MARK: - 27. Locked Pure Floating Performance & Logs Tab
+
+    func testPerformanceSubTabsAndZeroEmDashHygiene() throws {
+        XCTAssertEqual(PerformanceSubTab.allCases, [.live, .background, .logs])
+        XCTAssertEqual(PerformanceSubTab.allCases.map(\.rawValue), ["Live", "Background", "Logs"])
+
+        // Verify zero em dashes across touched Performance & Logs Swift files using portable #filePath resolution
+        let packageRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let relativePaths = [
+            "Sources/SteaMetalCore/PerformanceStageView.swift",
+            "Sources/SteaMetalCore/HomeStageView.swift",
+            "Sources/SteaMetalSnapshots/main.swift"
+        ]
+        for rel in relativePaths {
+            let fileURL = packageRoot.appendingPathComponent(rel)
+            let contents = try String(contentsOf: fileURL, encoding: .utf8)
+            XCTAssertFalse(contents.contains("\u{2014}"), "\(rel) must not contain em dashes")
+        }
+    }
 }
