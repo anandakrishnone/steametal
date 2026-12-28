@@ -1225,6 +1225,58 @@ private struct SnapshotRunner {
             theme: .dark,
             filename: "console_system_update_ready_dark.png"
         )
+
+        // 9 & 10. Desktop System Tab aligned to locked `03 Editorial About` (Obsidian Dark & Ceramic Light)
+        try render(
+            HomeStageView(
+                games: snapshotGames,
+                activeGameIndex: .constant(0),
+                activeTab: .constant(.system),
+                consoleMode: .constant(
+                    ConsoleModeState(
+                        isActive: false,
+                        graphicsEngine: .autoMetal,
+                        shaderCacheCleared: false,
+                        systemUpdateStage: .current
+                    )
+                ),
+                connectedDevices: [psDualSense],
+                hardwareSpec: m4Spec,
+                deviceIdentity: mbpIdentity,
+                updateChecker: sysUpdater,
+                isGpuGuardEnabled: true,
+                signedInAccountName: "player.m4",
+                showControllerNavHint: false,
+                controllerPromptStyle: .playstation
+            ),
+            theme: .dark,
+            filename: "desktop_system_editorial_dark.png"
+        )
+        try render(
+            HomeStageView(
+                games: snapshotGames,
+                activeGameIndex: .constant(0),
+                activeTab: .constant(.system),
+                consoleMode: .constant(
+                    ConsoleModeState(
+                        isActive: false,
+                        graphicsEngine: .autoMetal,
+                        shaderCacheCleared: false,
+                        systemUpdateStage: .current
+                    )
+                ),
+                connectedDevices: [psDualSense],
+                hardwareSpec: m4Spec,
+                deviceIdentity: mbpIdentity,
+                updateChecker: sysUpdater,
+                isGpuGuardEnabled: true,
+                signedInAccountName: "player.m4",
+                showControllerNavHint: false,
+                controllerPromptStyle: .playstation
+            ),
+            theme: .light,
+            filename: "desktop_system_editorial_light.png"
+        )
     }
 
     private func render<V: View>(_ view: V, theme: SteaMetalTheme, filename: String) throws {
