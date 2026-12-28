@@ -6925,6 +6925,7 @@
     // Pre-Install Playability Studio state
     let ovMacTier = 0; // 0: M4 16GB, 1: M1 8GB, 2: M4 Max 64GB, 3: Low Disk 12GB
     let ovPlayGame = 0; // 0: It Takes Two, 1: Cyberpunk 2077, 2: Hollow Knight, 3: Apex Legends (EAC)
+    let ovPlaySubTab = "spec"; // "expected" (Locked SF Rounded + Tick Dial) | "spec" (Active Mac Spec Studio)
 
     // Performance & Logs Studio state
     let ovPerfLogFilter = "All";
@@ -6950,9 +6951,9 @@
     ];
 
     const OV_PLAY_VARS = [
-      { id: "apple-rounded", idx: "01", name: "Apple Rounded", short: "SF Rounded", desc: "Pure full-height artwork left with zero center divider, locked Tick Dial right, and native macOS SF Pro Rounded numerals for an Apple Watch hardware finish." },
-      { id: "swiss-geometric", idx: "02", name: "Swiss Geometric", short: "Geometric", desc: "Pure full-height artwork left with zero center divider, locked Tick Dial right, pairing Space Grotesk display numerals with Plus Jakarta Sans and SF Mono micro-labels." },
-      { id: "telemetry-condensed", idx: "03", name: "Telemetry Condensed", short: "Condensed", desc: "Pure full-height artwork left with zero center divider, locked Tick Dial right, using tall Barlow Condensed / DIN instrument numerals inside the gauge." }
+      { id: "twin-scopes", idx: "01", name: "Twin Scopes", short: "Twin Scopes", desc: "Dual 270-degree Memory and Storage gauges above a live GPU load bar on the left, paired with 4 hairline compatibility rows and a quiet Mac tip on the right." },
+      { id: "hairline-sheet", idx: "02", name: "Hairline Spec Sheet", short: "Hairline Sheet", desc: "Borderless editorial Mac Spec layout with big SF Rounded GPU, Memory, and Storage metrics across the top above a clean 2-column compatibility breakdown." },
+      { id: "hardware-gates", idx: "03", name: "Hardware Gates", short: "Hardware Gates", desc: "Machined Apple Silicon chip badge and bottleneck summary on the left, separated by a vertical hairline from 4 proportional pass/tight/blocked hardware bars on the right." }
     ];
 
     const OV_PERF_VARS = [
@@ -6993,6 +6994,12 @@
       const pool = mac.ws;
       const shaderReserve = g.heavyShader ? 4.0 : 1.2;
       const reqDisk = +(g.size + shaderReserve).toFixed(1);
+      const memPct = Math.min(100, Math.max(6, Math.round((g.mem / Math.max(0.5, pool)) * 100)));
+      const memWarn = g.mem > pool * 0.94;
+      const diskPct = Math.min(100, Math.max(6, Math.round((reqDisk / Math.max(1, mac.free)) * 100)));
+      const diskWarn = reqDisk > mac.free;
+      const engineLayer = g.api === "Native" ? "Native Metal" : (g.api === "DX12" ? "DirectX 12 via D3DMetal" : "DirectX 11 via DXMT");
+      const chipBadge = mac.name.includes("Max") ? "M4 Max" : (mac.name.includes("M1") ? "M1" : "M4");
 
       // Gate 1: Windows Kernel Anti-Cheat
       if (g.ac) {
@@ -7006,6 +7013,18 @@
           lightColor: "#d94250",
           pool,
           reqDisk,
+          memPct,
+          memWarn,
+          memStatus: memWarn ? "Tight Fit" : "Fits",
+          diskPct,
+          diskWarn,
+          diskStatus: diskWarn ? "Low Space" : "Fits",
+          gpuLoadPct: 0,
+          gpuWarn: false,
+          gpuStatus: "Blocked",
+          engineLayer,
+          chipBadge,
+          bottleneckLabel: "Windows Anti-Cheat",
           preset: "Not playable on macOS",
           graphicsLabel: "Unavailable",
           upscaleLabel: "Off",
@@ -7026,7 +7045,7 @@
       }
 
       // Gate 2: Storage Headroom
-      const lowSpace = reqDisk > mac.free;
+      const lowSpace = diskWarn;
 
       // Gate 3: Apple Silicon Roofline (Compute + Bandwidth + Unified Memory Pressure)
       const effectiveCompute = (mac.tf / 4.3) * mac.bonus * g.eff;
@@ -7034,17 +7053,24 @@
       const bwFPS = 60.0 * ((mac.bw / Math.max(10, g.bw)) * g.eff);
       let rawFPS = Math.min(computeFPS, bwFPS);
 
+      // GPU sustained load estimate for Mac Spec telemetry
+      const gpuLoadPct = Math.min(98, Math.max(14, Math.round((60.0 / Math.max(15.0, Math.min(computeFPS, bwFPS))) * 62)));
+      const gpuWarn = gpuLoadPct > 84;
+      const gpuStatus = gpuLoadPct <= 52 ? "Plentiful" : (gpuLoadPct <= 84 ? "Balanced" : "Heavy Load");
+      const bottleneckLabel = lowSpace
+        ? "Available Space"
+        : (memWarn ? "Unified Memory" : (gpuWarn ? "GPU Compute Load" : "Balanced Headroom"));
+
       // Memory pressure penalty when working set exceeds usable Metal working set
       const memRatio = g.mem / Math.max(1.0, pool);
-      const memTight = memRatio > 0.94;
       if (memRatio > 1.0) rawFPS *= Math.max(0.45, 1.0 - (memRatio - 1.0) * 0.55);
 
       // Pick clean consumer resolution & MetalFX preset
       let res = "1080p", quality = "High", mfx = "Off";
-      if (rawFPS >= 105 && !memTight) {
+      if (rawFPS >= 105 && !memWarn) {
         res = "1440p"; quality = "Ultra"; mfx = "Off";
         rawFPS = Math.min(120, Math.round(rawFPS * 0.85));
-      } else if (rawFPS >= 56 && !memTight) {
+      } else if (rawFPS >= 56 && !memWarn) {
         res = "1080p"; quality = "High"; mfx = g.demand > 0.7 ? "Quality" : "Off";
         rawFPS = Math.min(120, Math.round(rawFPS));
       } else if (rawFPS >= 38) {
@@ -7055,14 +7081,25 @@
         rawFPS = Math.max(24, Math.round(rawFPS * 1.24));
       }
       const fps = Math.min(120, Math.max(24, Math.round(rawFPS / 5) * 5));
-      const low1 = Math.max(18, Math.round(fps * (memTight ? 0.72 : 0.82)));
+      const low1 = Math.max(18, Math.round(fps * (memWarn ? 0.72 : 0.82)));
       const graphicsLabel = `${res} · ${quality}`;
       const upscaleLabel = mfx !== "Off" ? `MetalFX ${mfx}` : "Native";
       const smoothnessLabel = `1% Low ${low1} FPS`;
+      const sharedSpec = {
+        pool, reqDisk, memPct, memWarn,
+        memStatus: memWarn ? "Tight Fit" : "Fits",
+        diskPct, diskWarn,
+        diskStatus: diskWarn ? "Low Space" : "Fits",
+        gpuLoadPct, gpuWarn, gpuStatus,
+        engineLayer, chipBadge, bottleneckLabel,
+        graphicsLabel, upscaleLabel, smoothnessLabel, res, mfx,
+        antiCheatOk: true, antiCheatText: "Compatible"
+      };
 
       if (lowSpace) {
         const deficit = Math.ceil(reqDisk - mac.free);
         return {
+          ...sharedSpec,
           verdict: "Low Storage",
           verdictKey: "warn",
           score: Math.min(52, Math.round((mac.free / reqDisk) * 60)),
@@ -7070,16 +7107,7 @@
           low1,
           color: "#f5a623",
           lightColor: "#c97b0c",
-          pool,
-          reqDisk,
           preset: `${res} · ${quality}${mfx !== "Off" ? " · MetalFX " + mfx : ""}`,
-          graphicsLabel,
-          upscaleLabel,
-          smoothnessLabel,
-          res,
-          mfx,
-          antiCheatOk: true,
-          antiCheatText: "Compatible",
           installable: false,
           ctaLabel: `Free ${deficit} GB First`,
           headline: `Needs ${deficit} GB more free space`,
@@ -7091,9 +7119,10 @@
         };
       }
 
-      if (fps >= 58 && !memTight) {
+      if (fps >= 58 && !memWarn) {
         const score = Math.min(99, Math.max(86, Math.round(78 + (fps / 120) * 20)));
         return {
+          ...sharedSpec,
           verdict: "Optimal",
           verdictKey: "optimal",
           score,
@@ -7101,18 +7130,9 @@
           low1,
           color: "#34d399",
           lightColor: "#159365",
-          pool,
-          reqDisk,
           preset: `${res} · ${quality}${mfx !== "Off" ? " · MetalFX " + mfx : ""}`,
-          graphicsLabel,
-          upscaleLabel,
-          smoothnessLabel,
-          res,
-          mfx,
-          antiCheatOk: true,
-          antiCheatText: "Compatible",
           installable: true,
-          ctaLabel: "Install",
+          ctaLabel: "Install with Preset",
           headline: fps >= 100 ? `Silky ${fps} FPS at ${res}` : `Smooth ${fps} FPS out of the box`,
           summary: `Comfortable headroom on ${mac.name} with zero manual graphics tuning required.`,
           tips: [
@@ -7124,9 +7144,10 @@
         };
       }
 
-      if (fps >= 40 && !memTight) {
+      if (fps >= 40 && !memWarn) {
         const score = Math.min(84, Math.max(68, Math.round(52 + fps * 0.5)));
         return {
+          ...sharedSpec,
           verdict: "Playable",
           verdictKey: "playable",
           score,
@@ -7134,18 +7155,9 @@
           low1,
           color: "#3b8bf6",
           lightColor: "#1c72e2",
-          pool,
-          reqDisk,
           preset: `${res} · ${quality} · MetalFX ${mfx}`,
-          graphicsLabel,
-          upscaleLabel,
-          smoothnessLabel,
-          res,
-          mfx,
-          antiCheatOk: true,
-          antiCheatText: "Compatible",
           installable: true,
-          ctaLabel: "Install",
+          ctaLabel: "Install with Preset",
           headline: `Steady ${fps} FPS with MetalFX`,
           summary: `Plays cleanly on ${mac.name} once SteaMetal enables MetalFX ${mfx} scaling.`,
           tips: [
@@ -7157,6 +7169,7 @@
 
       const score = Math.min(64, Math.max(38, Math.round(30 + fps * 0.6)));
       return {
+        ...sharedSpec,
         verdict: "Needs Tweaks",
         verdictKey: "warn",
         score,
@@ -7164,25 +7177,16 @@
         low1,
         color: "#f5a623",
         lightColor: "#c97b0c",
-        pool,
-        reqDisk,
         preset: `${res} · ${quality} · MetalFX ${mfx}`,
-        graphicsLabel,
-        upscaleLabel,
-        smoothnessLabel,
-        res,
-        mfx,
-        antiCheatOk: true,
-        antiCheatText: "Compatible",
         installable: true,
-        ctaLabel: "Install",
-        headline: memTight ? "Tight unified memory fit" : `Playable around ${fps} FPS at ${res}`,
-        summary: memTight
+        ctaLabel: "Install with Preset",
+        headline: memWarn ? "Tight unified memory fit" : `Playable around ${fps} FPS at ${res}`,
+        summary: memWarn
           ? `${g.title} wants ${g.mem.toFixed(1)} GB while your ${mac.name} leaves ${pool.toFixed(1)} GB for games.`
           : `SteaMetal trims shadows and turns on MetalFX ${mfx} to keep gameplay steady.`,
         tips: [
-          memTight
-            ? "Quit background apps before launching so macOS stays out of memory swap."
+          memWarn
+            ? "Quit heavy apps before launching so macOS stays out of memory swap."
             : `SteaMetal lowers resolution to ${res} with MetalFX ${mfx} automatically.`,
           `Expect around ${fps} FPS average (${low1} FPS 1% lows) in busy scenes.`
         ]
@@ -7319,27 +7323,97 @@
         </div>`;
     }
 
-    function renderOvPlayMiniThumb(idx) {
-      const f = OV_PLAY_FONTS[idx] || OV_PLAY_FONTS[0];
-      const sz = idx === 2 ? "22px" : "18px";
-      return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center gap-2">
-        <span class="font-semibold leading-none tabular-nums" style="font-family:${f.num};font-size:${sz};letter-spacing:${f.numTrack}">70</span>
-        <span class="text-[9.5px] font-semibold uppercase" style="font-family:${f.kicker};letter-spacing:${f.kickerTrack};color:#34d399">FPS</span>
-      </div>`;
+    function renderOvPlayMiniScopeSVG(idPrefix, pct, valText, title, subText, warn, barTrack, isDarkMode) {
+      const f = OV_PLAY_FONTS[0];
+      const fillFrac = Math.min(1.0, Math.max(0.08, pct / 100));
+      const cx = 50, cy = 47, rad = 37;
+      const circ = +(2 * Math.PI * rad).toFixed(2); // 232.48
+      const arcLen = +(circ * 0.75).toFixed(2);     // 174.36
+      const arcOff = +(arcLen * (1 - fillFrac)).toFixed(2);
+      const col = warn ? (isDarkMode ? "#f26d78" : "#d94250") : "#1c72e2";
+      return `
+        <div class="flex flex-col items-center text-center">
+          <div class="relative w-[104px] h-[88px] flex items-center justify-center">
+            <svg width="104" height="90" viewBox="0 0 100 88" fill="none">
+              <circle cx="${cx}" cy="${cy}" r="${rad}" stroke="${barTrack}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${arcLen} ${circ}" transform="rotate(135 ${cx} ${cy})"/>
+              <circle id="${idPrefix}Arc" cx="${cx}" cy="${cy}" r="${rad}" stroke="${col}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${arcLen} ${circ}" stroke-dashoffset="${arcOff}" data-arclen="${arcLen}" transform="rotate(135 ${cx} ${cy})" style="transition:stroke-dashoffset 440ms cubic-bezier(.22,1,.36,1),stroke 300ms ease"/>
+            </svg>
+            <div class="absolute inset-0 flex flex-col items-center justify-center pt-1.5">
+              <span id="${idPrefix}Pct" class="text-[22px] font-semibold tracking-[-0.03em] leading-none tabular-nums" style="font-family:${f.num};color:${warn ? col : ""};transition:color 280ms ease">${valText}</span>
+              <span class="text-[9.5px] font-semibold uppercase tracking-[0.09em] muted mt-1">${title}</span>
+            </div>
+          </div>
+          <p id="${idPrefix}Sub" class="text-[11px] tabular-nums muted leading-none" style="${warn ? "color:" + col : ""};transition:color 280ms ease">${subText}</p>
+        </div>`;
     }
 
-    function nudgeMacSpecNext() {
-      const note = document.getElementById("ovPlayFooterNote");
-      if (!note) return;
-      note.textContent = "Designing Mac Spec Tester next once Expected is locked";
-      note.style.opacity = "1";
-      clearTimeout(window.__playNoteTimer);
-      window.__playNoteTimer = setTimeout(() => {
-        if (note) {
-          note.style.opacity = "0";
-          setTimeout(() => { if (note && note.style.opacity === "0") note.textContent = ""; }, 220);
-        }
-      }, 2400);
+    function setOvPlaySubTab(tab) {
+      ovPlaySubTab = tab;
+      const shell = document.getElementById("ovPlayShell");
+      if (!shell) { renderOvernightStudio(); return; }
+      const isSpec = ovPlaySubTab === "spec";
+      const pExp = document.getElementById("ovPlayPaneExpected");
+      const pSpec = document.getElementById("ovPlayPaneSpec");
+      if (pExp && pSpec) {
+        pExp.style.opacity = isSpec ? "0" : "1";
+        pExp.style.transform = isSpec ? "translateY(5px)" : "translateY(0)";
+        pExp.style.pointerEvents = isSpec ? "none" : "auto";
+        pSpec.style.opacity = isSpec ? "1" : "0";
+        pSpec.style.transform = isSpec ? "translateY(0)" : "translateY(5px)";
+        pSpec.style.pointerEvents = isSpec ? "auto" : "none";
+      }
+      const seg = document.getElementById("ovPlaySegWrap");
+      if (seg) {
+        const surfInk = isDark ? "#f2f4f8" : "#12151c";
+        const mutedInk = isDark ? "rgba(242,244,248,0.56)" : "rgba(18,21,28,0.56)";
+        seg.querySelectorAll("button").forEach(b => {
+          const on = b.dataset.val === ovPlaySubTab;
+          b.style.color = on ? surfInk : mutedInk;
+          b.style.fontWeight = on ? "600" : "500";
+        });
+        positionSegThumb("ovPlaySegWrap", "ovPlaySegThumb", ovPlaySubTab);
+      }
+    }
+
+    function renderOvPlayMiniThumb(idx) {
+      if (idx === 0) {
+        // 01 Twin Scopes: dual mini arcs left + hairline rows right
+        return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="46" height="30" viewBox="0 0 46 30" fill="none">
+          <rect x="4" y="3" width="38" height="24" rx="5" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.2"/>
+          <circle cx="10.5" cy="11.5" r="3.4" stroke="#1c72e2" stroke-width="1.4" stroke-dasharray="15 8" stroke-linecap="round" transform="rotate(135 10.5 11.5)"/>
+          <circle cx="19" cy="11.5" r="3.4" stroke="#1c72e2" stroke-width="1.4" stroke-dasharray="12 10" stroke-linecap="round" transform="rotate(135 19 11.5)"/>
+          <rect x="7.5" y="19.5" width="14.5" height="2" rx="1" fill="#1c72e2" fill-opacity="0.8"/>
+          <line x1="24.5" y1="6.5" x2="24.5" y2="23.5" stroke="currentColor" stroke-opacity="0.18" stroke-width="1"/>
+          <line x1="27.5" y1="10" x2="39" y2="10" stroke="currentColor" stroke-opacity="0.32" stroke-width="1.1"/>
+          <line x1="27.5" y1="14.5" x2="39" y2="14.5" stroke="#34d399" stroke-width="1.1"/>
+          <line x1="27.5" y1="19" x2="37" y2="19" stroke="currentColor" stroke-opacity="0.25" stroke-width="1.1"/>
+        </svg></div>`;
+      }
+      if (idx === 1) {
+        // 02 Hairline Spec Sheet: 3 big columns on top + 2x2 editorial rows below
+        return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="46" height="30" viewBox="0 0 46 30" fill="none">
+          <rect x="4" y="3" width="38" height="24" rx="5" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.2"/>
+          <rect x="7.5" y="11" width="8" height="1.8" rx="0.9" fill="#1c72e2"/>
+          <rect x="19" y="11" width="8" height="1.8" rx="0.9" fill="#1c72e2"/>
+          <rect x="30.5" y="11" width="8" height="1.8" rx="0.9" fill="#1c72e2"/>
+          <line x1="17.2" y1="7" x2="17.2" y2="14" stroke="currentColor" stroke-opacity="0.18" stroke-width="1"/>
+          <line x1="28.8" y1="7" x2="28.8" y2="14" stroke="currentColor" stroke-opacity="0.18" stroke-width="1"/>
+          <line x1="7" y1="16.5" x2="39" y2="16.5" stroke="currentColor" stroke-opacity="0.18" stroke-width="1"/>
+          <line x1="7.5" y1="20.5" x2="20" y2="20.5" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.1"/>
+          <line x1="25" y1="20.5" x2="38.5" y2="20.5" stroke="#34d399" stroke-width="1.1"/>
+        </svg></div>`;
+      }
+      // 03 Hardware Gates: Apple Silicon chip die left + 4 proportional gate bars right
+      return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="46" height="30" viewBox="0 0 46 30" fill="none">
+        <rect x="4" y="3" width="38" height="24" rx="5" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.2"/>
+        <rect x="8.5" y="8" width="9" height="9" rx="2.2" stroke="currentColor" stroke-opacity="0.42" stroke-width="1.1"/>
+        <line x1="8.5" y1="20.5" x2="17.5" y2="20.5" stroke="currentColor" stroke-opacity="0.26" stroke-width="1.1"/>
+        <line x1="21" y1="6.5" x2="21" y2="23.5" stroke="currentColor" stroke-opacity="0.18" stroke-width="1"/>
+        <rect x="24" y="8.5" width="14" height="1.8" rx="0.9" fill="#1c72e2"/>
+        <rect x="24" y="13" width="11" height="1.8" rx="0.9" fill="#1c72e2"/>
+        <rect x="24" y="17.5" width="8" height="1.8" rx="0.9" fill="#1c72e2"/>
+        <rect x="24" y="22" width="14.5" height="1.8" rx="0.9" fill="#34d399"/>
+      </svg></div>`;
     }
 
     function updateOvPlayInPlace() {
@@ -7349,6 +7423,9 @@
       const g = OV_PLAY_GAMES[ovPlayGame] || OV_PLAY_GAMES[0];
       const r = evalOvPlayability(ovMacTier, ovPlayGame);
       const accent = isDark ? r.color : (r.lightColor || r.color);
+      const okCol = isDark ? "#34d399" : "#159365";
+      const warnCol = isDark ? "#f26d78" : "#d94250";
+      const amberCol = isDark ? "#f5a623" : "#c97b0c";
       const barTrack = isDark ? "rgba(255,255,255,0.10)" : "rgba(18,21,28,0.09)";
       const fillFrac = r.score === 0 ? 1.0 : Math.max(0.10, r.score / 100);
 
@@ -7368,10 +7445,9 @@
       const artEl = document.getElementById("ovPlayArt");
       if (artEl) artEl.src = g.art;
 
+      // Shared header + Expected view updates
       setTxt("ovPlayTitle", g.title);
       setTxt("ovPlayMac", `${mac.name} · ${mac.ram} GB Unified`);
-      setTxt("ovPlayHeadline", r.headline);
-      setTxt("ovPlaySummary", r.summary);
       setTxt("ovPlayFps", r.fps ? String(r.fps) : "0");
       setTxt("ovPlayFpsUnit", r.fps ? "FPS" : "Blocked");
       setTxt("ovPlaySmooth", r.smoothnessLabel);
@@ -7387,21 +7463,10 @@
       const ringEl = document.getElementById("ovPlayRingArc");
       if (ringEl) {
         const arcLen = parseFloat(ringEl.getAttribute("data-arclen") || "235.62");
-        const off = +(arcLen * (1 - fillFrac)).toFixed(2);
-        ringEl.style.strokeDashoffset = String(off);
+        ringEl.style.strokeDashoffset = String(+(arcLen * (1 - fillFrac)).toFixed(2));
         ringEl.style.stroke = accent;
         ringEl.style.strokeOpacity = r.score === 0 ? "0.82" : "1";
       }
-
-      const tipG = document.getElementById("ovPlayTipGroup");
-      if (tipG) {
-        const endDeg = +(135 + 270 * fillFrac).toFixed(2);
-        tipG.style.transform = `rotate(${endDeg}deg)`;
-        tipG.style.opacity = r.score === 0 ? "0" : "1";
-      }
-      const tipDot = document.getElementById("ovPlayTipDot");
-      if (tipDot) tipDot.style.stroke = accent;
-
       shell.querySelectorAll("[data-tick-frac]").forEach(el => {
         const frac = parseFloat(el.getAttribute("data-tick-frac") || "0");
         const major = el.getAttribute("data-major") === "1";
@@ -7410,12 +7475,75 @@
         el.style.strokeOpacity = lit ? (r.score === 0 ? "0.65" : (major ? "0.85" : "0.56")) : "1";
       });
 
-      shell.querySelectorAll("[data-seg-frac]").forEach(el => {
-        const frac = parseFloat(el.getAttribute("data-seg-frac") || "0");
-        const lit = frac <= fillFrac + 0.001;
-        el.style.stroke = lit ? accent : barTrack;
-        el.style.strokeOpacity = lit ? (r.score === 0 ? "0.78" : "1") : "1";
-      });
+      // Mac Spec view updates (smooth 60fps arcs, bars & statuses!)
+      const memCol = r.memWarn ? warnCol : "#1c72e2";
+      const diskCol = r.diskWarn ? warnCol : "#1c72e2";
+      const gpuCol = !r.antiCheatOk ? warnCol : (r.gpuWarn ? amberCol : "#1c72e2");
+
+      const updateMiniArc = (id, pct, col) => {
+        const arc = document.getElementById(id + "Arc");
+        if (!arc) return;
+        const len = parseFloat(arc.getAttribute("data-arclen") || "174.36");
+        const frac = Math.min(1.0, Math.max(0.08, pct / 100));
+        arc.style.strokeDashoffset = String(+(len * (1 - frac)).toFixed(2));
+        arc.style.stroke = col;
+      };
+      updateMiniArc("ovSpecMem", r.memPct, memCol);
+      updateMiniArc("ovSpecDisk", r.diskPct, diskCol);
+
+      setTxt("ovSpecMemPct", `${r.memPct}%`);
+      const mPctEl = document.getElementById("ovSpecMemPct");
+      if (mPctEl) mPctEl.style.color = r.memWarn ? warnCol : "";
+      setTxt("ovSpecMemSub", `${g.mem.toFixed(1)} / ${r.pool.toFixed(1)} GB`);
+      const mSubEl = document.getElementById("ovSpecMemSub");
+      if (mSubEl) mSubEl.style.color = r.memWarn ? warnCol : "";
+
+      setTxt("ovSpecDiskPct", `${r.diskPct}%`);
+      const dPctEl = document.getElementById("ovSpecDiskPct");
+      if (dPctEl) dPctEl.style.color = r.diskWarn ? warnCol : "";
+      setTxt("ovSpecDiskSub", `${r.reqDisk.toFixed(1)} / ${mac.free} GB`);
+      const dSubEl = document.getElementById("ovSpecDiskSub");
+      if (dSubEl) dSubEl.style.color = r.diskWarn ? warnCol : "";
+
+      setTxt("ovSpecMemBig", `${g.mem.toFixed(1)} GB`);
+      setTxt("ovSpecMemDetail", `of ${r.pool.toFixed(1)} GB usable`);
+      setTxt("ovSpecMemStatus", r.memStatus);
+      const mSt = document.getElementById("ovSpecMemStatus");
+      if (mSt) mSt.style.color = r.memWarn ? warnCol : okCol;
+
+      setTxt("ovSpecDiskBig", `${r.reqDisk.toFixed(1)} GB`);
+      setTxt("ovSpecDiskDetail", `of ${mac.free} GB free`);
+      setTxt("ovSpecDiskStatus", r.diskStatus);
+      const dSt = document.getElementById("ovSpecDiskStatus");
+      if (dSt) dSt.style.color = r.diskWarn ? warnCol : okCol;
+
+      setTxt("ovSpecGpuBig", r.antiCheatOk ? `${r.gpuLoadPct}%` : "0%");
+      setTxt("ovSpecGpuDetail", `${mac.gpu} GPU · ${mac.bw} GB/s`);
+      setTxt("ovSpecGpuStatus", r.gpuStatus);
+      const gSt = document.getElementById("ovSpecGpuStatus");
+      if (gSt) gSt.style.color = !r.antiCheatOk ? warnCol : (r.gpuWarn ? amberCol : okCol);
+
+      const setBar = (id, pct, col) => {
+        const el = document.getElementById(id);
+        if (el) { el.style.width = `${Math.min(100, Math.max(4, pct))}%`; el.style.backgroundColor = col; }
+      };
+      setBar("ovSpecGpuBar", r.antiCheatOk ? r.gpuLoadPct : 100, gpuCol);
+      setBar("ovSpecMemBar", r.memPct, memCol);
+      setBar("ovSpecDiskBar", r.diskPct, diskCol);
+      setBar("ovSpecAcBar", 100, r.antiCheatOk ? okCol : warnCol);
+
+      setTxt("ovSpecChip", `${mac.name} (${mac.gpu})`);
+      setTxt("ovSpecChipBadge", r.chipBadge);
+      setTxt("ovSpecChipLine", `${mac.ram} GB Unified · ${mac.gpu} GPU`);
+      setTxt("ovSpecBwLine", `${mac.bw} GB/s Memory Bandwidth`);
+      setTxt("ovSpecEngine", r.engineLayer);
+      setTxt("ovSpecAntiCheat", r.antiCheatText);
+      const acEl = document.getElementById("ovSpecAntiCheat");
+      if (acEl) acEl.style.color = r.antiCheatOk ? okCol : warnCol;
+      setTxt("ovSpecBottleneck", r.bottleneckLabel);
+      const bnEl = document.getElementById("ovSpecBottleneck");
+      if (bnEl) bnEl.style.color = (r.bottleneckLabel === "Balanced Headroom") ? okCol : (r.antiCheatOk ? amberCol : warnCol);
+      setTxt("ovSpecTip", r.tips[0] || "");
 
       const cta = document.getElementById("ovPlayCta");
       if (cta) {
@@ -10293,14 +10421,229 @@
         const surfBorder = isDark ? "rgba(255,255,255,0.10)" : "rgba(18,21,28,0.10)";
         const surfLine = isDark ? "rgba(255,255,255,0.09)" : "rgba(18,21,28,0.09)";
         const surfInk = isDark ? "#f2f4f8" : "#12151c";
+        const mutedInk = isDark ? "rgba(242,244,248,0.56)" : "rgba(18,21,28,0.56)";
         const barTrack = isDark ? "rgba(255,255,255,0.10)" : "rgba(18,21,28,0.09)";
         const pillTrack = isDark ? "rgba(255,255,255,0.06)" : "rgba(18,21,28,0.05)";
         const pillActiveBg = isDark ? "rgba(255,255,255,0.14)" : "#ffffff";
-        const pillActiveBorder = isDark ? "rgba(255,255,255,0.12)" : "rgba(18,21,28,0.10)";
         const bareClose = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 6L18 18M18 6L6 18"/></svg>`;
         const accent = isDark ? r.color : (r.lightColor || r.color);
-        const f = OV_PLAY_FONTS[vIdx] || OV_PLAY_FONTS[0];
-        const ringDialHTML = renderOvPlayGaugeSVG(vIdx, r, accent, barTrack);
+        const okCol = isDark ? "#34d399" : "#159365";
+        const warnCol = isDark ? "#f26d78" : "#d94250";
+        const amberCol = isDark ? "#f5a623" : "#c97b0c";
+        const memCol = r.memWarn ? warnCol : "#1c72e2";
+        const diskCol = r.diskWarn ? warnCol : "#1c72e2";
+        const gpuCol = !r.antiCheatOk ? warnCol : (r.gpuWarn ? amberCol : "#1c72e2");
+        const bnCol = r.bottleneckLabel === "Balanced Headroom" ? okCol : (r.antiCheatOk ? amberCol : warnCol);
+
+        // Locked SF Pro Rounded font system (01 Apple Rounded)
+        const f = OV_PLAY_FONTS[0];
+        const ringDialHTML = renderOvPlayGaugeSVG(0, r, accent, barTrack);
+        const isSpec = ovPlaySubTab === "spec";
+
+        let specBodyHTML = "";
+        if (vIdx === 0) {
+          // 01 · Twin Scopes: Dual 270-degree Memory & Storage scopes + GPU load bar left; 4 hairline checks + tip right
+          specBodyHTML = `
+            <div class="h-full grid grid-cols-1 md:grid-cols-12 px-6 py-5 min-h-0">
+              <div class="md:col-span-6 md:pr-5 flex flex-col justify-between" style="border-right:1px solid ${surfLine}">
+                <div class="grid grid-cols-2 items-center pt-1">
+                  <div class="pr-2" style="border-right:1px solid ${surfLine}">
+                    ${renderOvPlayMiniScopeSVG("ovSpecMem", r.memPct, r.memPct + "%", "Memory", `${g.mem.toFixed(1)} / ${r.pool.toFixed(1)} GB`, r.memWarn, barTrack, isDark)}
+                  </div>
+                  <div class="pl-2">
+                    ${renderOvPlayMiniScopeSVG("ovSpecDisk", r.diskPct, r.diskPct + "%", "Storage", `${r.reqDisk.toFixed(1)} / ${mac.free} GB`, r.diskWarn, barTrack, isDark)}
+                  </div>
+                </div>
+
+                <div class="pt-4 space-y-2" style="border-top:1px solid ${surfLine}">
+                  <div class="flex items-baseline justify-between text-[12px]">
+                    <span class="font-medium">Apple Silicon GPU</span>
+                    <div class="flex items-baseline gap-2 tabular-nums">
+                      <span id="ovSpecGpuStatus" class="text-[11px] font-semibold" style="color:${!r.antiCheatOk ? warnCol : (r.gpuWarn ? amberCol : okCol)};transition:color 280ms ease">${r.gpuStatus}</span>
+                      <span id="ovSpecGpuBig" class="font-semibold" style="font-family:${f.num}">${r.antiCheatOk ? r.gpuLoadPct + "%" : "0%"}</span>
+                    </div>
+                  </div>
+                  <div class="h-[5px] rounded-full overflow-hidden" style="background:${barTrack}">
+                    <div id="ovSpecGpuBar" class="h-full rounded-full" style="width:${r.antiCheatOk ? r.gpuLoadPct : 100}%;background:${gpuCol};transition:width 420ms cubic-bezier(.22,1,.36,1),background-color 300ms ease"></div>
+                  </div>
+                  <p id="ovSpecGpuDetail" class="text-[11px] muted tabular-nums">${mac.gpu} GPU · ${mac.bw} GB/s</p>
+                </div>
+              </div>
+
+              <div class="md:col-span-6 md:pl-5 flex flex-col justify-between">
+                <div class="text-[12.5px]">
+                  <div class="pb-2.5 flex items-center justify-between gap-2" style="border-bottom:1px solid ${surfLine}">
+                    <span class="muted">Chip</span>
+                    <span id="ovSpecChip" class="font-semibold truncate" style="font-family:${f.val}">${mac.name} (${mac.gpu})</span>
+                  </div>
+                  <div class="py-2.5 flex items-center justify-between gap-2" style="border-bottom:1px solid ${surfLine}">
+                    <span class="muted">Graphics Layer</span>
+                    <span id="ovSpecEngine" class="font-semibold truncate" style="font-family:${f.val}">${r.engineLayer}</span>
+                  </div>
+                  <div class="py-2.5 flex items-center justify-between gap-2" style="border-bottom:1px solid ${surfLine}">
+                    <span class="muted">Anti-Cheat</span>
+                    <span id="ovSpecAntiCheat" class="font-semibold truncate" style="font-family:${f.val};color:${r.antiCheatOk ? okCol : warnCol};transition:color 280ms ease">${r.antiCheatText}</span>
+                  </div>
+                  <div class="py-2.5 flex items-center justify-between gap-2" style="border-bottom:1px solid ${surfLine}">
+                    <span class="muted">Primary Limit</span>
+                    <span id="ovSpecBottleneck" class="font-semibold truncate" style="font-family:${f.val};color:${bnCol};transition:color 280ms ease">${r.bottleneckLabel}</span>
+                  </div>
+                </div>
+
+                <div class="pt-3 space-y-1">
+                  <p class="text-[10px] font-semibold uppercase tracking-[0.12em] muted">Before You Install</p>
+                  <p id="ovSpecTip" class="text-[12px] opacity-85 leading-snug line-clamp-2">${r.tips[0] || ""}</p>
+                </div>
+              </div>
+            </div>`;
+        } else if (vIdx === 1) {
+          // 02 · Hairline Spec Sheet: 3 big SF Rounded metrics across top + 2x2 hairline compatibility grid + calm tip
+          specBodyHTML = `
+            <div class="h-full px-6 py-5 flex flex-col justify-between">
+              <div class="grid grid-cols-3">
+                <div class="pr-5 space-y-2" style="border-right:1px solid ${surfLine}">
+                  <div class="flex items-center justify-between text-[11px]">
+                    <span class="muted font-medium">GPU Load</span>
+                    <span id="ovSpecGpuStatus" class="font-semibold" style="color:${!r.antiCheatOk ? warnCol : (r.gpuWarn ? amberCol : okCol)};transition:color 280ms ease">${r.gpuStatus}</span>
+                  </div>
+                  <p id="ovSpecGpuBig" class="text-[28px] font-semibold tracking-[-0.03em] leading-none tabular-nums" style="font-family:${f.num}">${r.antiCheatOk ? r.gpuLoadPct + "%" : "0%"}</p>
+                  <div class="h-[4px] rounded-full overflow-hidden" style="background:${barTrack}">
+                    <div id="ovSpecGpuBar" class="h-full rounded-full" style="width:${r.antiCheatOk ? r.gpuLoadPct : 100}%;background:${gpuCol};transition:width 420ms cubic-bezier(.22,1,.36,1),background-color 300ms ease"></div>
+                  </div>
+                  <p id="ovSpecGpuDetail" class="text-[11px] muted tabular-nums truncate">${mac.gpu} GPU · ${mac.bw} GB/s</p>
+                </div>
+
+                <div class="px-5 space-y-2" style="border-right:1px solid ${surfLine}">
+                  <div class="flex items-center justify-between text-[11px]">
+                    <span class="muted font-medium">Memory</span>
+                    <span id="ovSpecMemStatus" class="font-semibold" style="color:${r.memWarn ? warnCol : okCol};transition:color 280ms ease">${r.memStatus}</span>
+                  </div>
+                  <p id="ovSpecMemBig" class="text-[28px] font-semibold tracking-[-0.03em] leading-none tabular-nums" style="font-family:${f.num}">${g.mem.toFixed(1)} GB</p>
+                  <div class="h-[4px] rounded-full overflow-hidden" style="background:${barTrack}">
+                    <div id="ovSpecMemBar" class="h-full rounded-full" style="width:${r.memPct}%;background:${memCol};transition:width 420ms cubic-bezier(.22,1,.36,1),background-color 300ms ease"></div>
+                  </div>
+                  <p id="ovSpecMemDetail" class="text-[11px] muted tabular-nums truncate">of ${r.pool.toFixed(1)} GB usable</p>
+                </div>
+
+                <div class="pl-5 space-y-2">
+                  <div class="flex items-center justify-between text-[11px]">
+                    <span class="muted font-medium">Storage</span>
+                    <span id="ovSpecDiskStatus" class="font-semibold" style="color:${r.diskWarn ? warnCol : okCol};transition:color 280ms ease">${r.diskStatus}</span>
+                  </div>
+                  <p id="ovSpecDiskBig" class="text-[28px] font-semibold tracking-[-0.03em] leading-none tabular-nums" style="font-family:${f.num}">${r.reqDisk.toFixed(1)} GB</p>
+                  <div class="h-[4px] rounded-full overflow-hidden" style="background:${barTrack}">
+                    <div id="ovSpecDiskBar" class="h-full rounded-full" style="width:${r.diskPct}%;background:${diskCol};transition:width 420ms cubic-bezier(.22,1,.36,1),background-color 300ms ease"></div>
+                  </div>
+                  <p id="ovSpecDiskDetail" class="text-[11px] muted tabular-nums truncate">of ${mac.free} GB free</p>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-x-8 text-[12.5px] pt-3" style="border-top:1px solid ${surfLine}">
+                <div class="py-2.5 flex items-center justify-between gap-2" style="border-bottom:1px solid ${surfLine}">
+                  <span class="muted">Apple Silicon</span>
+                  <span id="ovSpecChip" class="font-semibold truncate" style="font-family:${f.val}">${mac.name} (${mac.gpu})</span>
+                </div>
+                <div class="py-2.5 flex items-center justify-between gap-2" style="border-bottom:1px solid ${surfLine}">
+                  <span class="muted">Anti-Cheat</span>
+                  <span id="ovSpecAntiCheat" class="font-semibold truncate" style="font-family:${f.val};color:${r.antiCheatOk ? okCol : warnCol};transition:color 280ms ease">${r.antiCheatText}</span>
+                </div>
+                <div class="py-2.5 flex items-center justify-between gap-2">
+                  <span class="muted">Graphics Layer</span>
+                  <span id="ovSpecEngine" class="font-semibold truncate" style="font-family:${f.val}">${r.engineLayer}</span>
+                </div>
+                <div class="py-2.5 flex items-center justify-between gap-2">
+                  <span class="muted">Primary Limit</span>
+                  <span id="ovSpecBottleneck" class="font-semibold truncate" style="font-family:${f.val};color:${bnCol};transition:color 280ms ease">${r.bottleneckLabel}</span>
+                </div>
+              </div>
+
+              <div class="pt-3 flex items-baseline gap-2.5" style="border-top:1px solid ${surfLine}">
+                <span class="text-[10px] font-semibold uppercase tracking-[0.12em] muted shrink-0">Note</span>
+                <p id="ovSpecTip" class="text-[12px] opacity-85 truncate">${r.tips[0] || ""}</p>
+              </div>
+            </div>`;
+        } else {
+          // 03 · Hardware Gates: Machined Apple Silicon chip die left + 4 proportional pass/tight/blocked hardware bars right
+          specBodyHTML = `
+            <div class="h-full grid grid-cols-1 md:grid-cols-12 px-6 py-5 min-h-0">
+              <div class="md:col-span-5 md:pr-5 flex flex-col justify-between" style="border-right:1px solid ${surfLine}">
+                <div class="space-y-3">
+                  <div class="w-[54px] h-[54px] rounded-[14px] flex items-center justify-center relative" style="background:var(--drawer-soft-bg);border:1px solid ${surfBorder}">
+                    <div class="absolute inset-[4px] rounded-[10px] pointer-events-none" style="border:1px solid ${surfLine}"></div>
+                    <span id="ovSpecChipBadge" class="text-[13px] font-semibold tracking-[-0.03em]" style="font-family:${f.num}">${r.chipBadge}</span>
+                  </div>
+                  <div class="space-y-0.5">
+                    <p id="ovSpecChip" class="text-[15.5px] font-semibold tracking-[-0.02em]" style="font-family:${f.title}">${mac.name} (${mac.gpu})</p>
+                    <p id="ovSpecChipLine" class="text-[12px] muted">${mac.ram} GB Unified · ${mac.gpu} GPU</p>
+                    <p id="ovSpecBwLine" class="text-[11.5px] muted tabular-nums">${mac.bw} GB/s Memory Bandwidth</p>
+                  </div>
+                </div>
+
+                <div class="pt-3.5 space-y-1.5" style="border-top:1px solid ${surfLine}">
+                  <div class="flex items-center justify-between text-[11px]">
+                    <span class="uppercase tracking-[0.10em] font-semibold muted">Primary Limit</span>
+                    <span id="ovSpecBottleneck" class="font-semibold" style="font-family:${f.val};color:${bnCol};transition:color 280ms ease">${r.bottleneckLabel}</span>
+                  </div>
+                  <p id="ovSpecTip" class="text-[12px] muted leading-snug line-clamp-2">${r.tips[0] || ""}</p>
+                </div>
+              </div>
+
+              <div class="md:col-span-7 md:pl-5 flex flex-col justify-between">
+                <div class="pb-2.5 space-y-1.5" style="border-bottom:1px solid ${surfLine}">
+                  <div class="flex items-baseline justify-between text-[12px]">
+                    <span class="font-medium">GPU Headroom</span>
+                    <div class="flex items-baseline gap-2 tabular-nums">
+                      <span id="ovSpecGpuStatus" class="text-[11px] font-semibold" style="color:${!r.antiCheatOk ? warnCol : (r.gpuWarn ? amberCol : okCol)};transition:color 280ms ease">${r.gpuStatus}</span>
+                      <span id="ovSpecGpuBig" class="font-semibold" style="font-family:${f.num}">${r.antiCheatOk ? r.gpuLoadPct + "%" : "0%"}</span>
+                    </div>
+                  </div>
+                  <div class="h-[4px] rounded-full overflow-hidden" style="background:${barTrack}">
+                    <div id="ovSpecGpuBar" class="h-full rounded-full" style="width:${r.antiCheatOk ? r.gpuLoadPct : 100}%;background:${gpuCol};transition:width 420ms cubic-bezier(.22,1,.36,1),background-color 300ms ease"></div>
+                  </div>
+                </div>
+
+                <div class="py-2.5 space-y-1.5" style="border-bottom:1px solid ${surfLine}">
+                  <div class="flex items-baseline justify-between text-[12px]">
+                    <span class="font-medium">Unified Memory</span>
+                    <div class="flex items-baseline gap-2 tabular-nums">
+                      <span id="ovSpecMemStatus" class="text-[11px] font-semibold" style="color:${r.memWarn ? warnCol : okCol};transition:color 280ms ease">${r.memStatus}</span>
+                      <span id="ovSpecMemSub" class="font-semibold" style="font-family:${f.num}">${g.mem.toFixed(1)} / ${r.pool.toFixed(1)} GB</span>
+                    </div>
+                  </div>
+                  <div class="h-[4px] rounded-full overflow-hidden" style="background:${barTrack}">
+                    <div id="ovSpecMemBar" class="h-full rounded-full" style="width:${r.memPct}%;background:${memCol};transition:width 420ms cubic-bezier(.22,1,.36,1),background-color 300ms ease"></div>
+                  </div>
+                </div>
+
+                <div class="py-2.5 space-y-1.5" style="border-bottom:1px solid ${surfLine}">
+                  <div class="flex items-baseline justify-between text-[12px]">
+                    <span class="font-medium">SSD Storage</span>
+                    <div class="flex items-baseline gap-2 tabular-nums">
+                      <span id="ovSpecDiskStatus" class="text-[11px] font-semibold" style="color:${r.diskWarn ? warnCol : okCol};transition:color 280ms ease">${r.diskStatus}</span>
+                      <span id="ovSpecDiskSub" class="font-semibold" style="font-family:${f.num}">${r.reqDisk.toFixed(1)} / ${mac.free} GB</span>
+                    </div>
+                  </div>
+                  <div class="h-[4px] rounded-full overflow-hidden" style="background:${barTrack}">
+                    <div id="ovSpecDiskBar" class="h-full rounded-full" style="width:${r.diskPct}%;background:${diskCol};transition:width 420ms cubic-bezier(.22,1,.36,1),background-color 300ms ease"></div>
+                  </div>
+                </div>
+
+                <div class="pt-2.5 space-y-1.5">
+                  <div class="flex items-baseline justify-between text-[12px]">
+                    <span class="font-medium">Anti-Cheat</span>
+                    <span id="ovSpecAntiCheat" class="text-[11.5px] font-semibold" style="font-family:${f.val};color:${r.antiCheatOk ? okCol : warnCol};transition:color 280ms ease">${r.antiCheatText}</span>
+                  </div>
+                  <div class="h-[4px] rounded-full overflow-hidden" style="background:${barTrack}">
+                    <div id="ovSpecAcBar" class="h-full rounded-full" style="width:100%;background:${r.antiCheatOk ? okCol : warnCol};transition:background-color 300ms ease"></div>
+                  </div>
+                  <div class="flex items-center justify-between text-[11px] muted pt-0.5">
+                    <span>Graphics Layer</span>
+                    <span id="ovSpecEngine" class="font-medium">${r.engineLayer}</span>
+                  </div>
+                </div>
+              </div>
+            </div>`;
+        }
 
         const playCardHTML = `
           <div id="ovPlayShell" class="w-full max-w-[680px] h-[446px] mx-auto rounded-[28px] overflow-hidden flex flex-col" style="background:${surfBg};border:1px solid ${surfBorder};color:${surfInk};font-family:${f.ui};transition:background-color 320ms ease,border-color 320ms ease">
@@ -10310,50 +10653,56 @@
                 <p id="ovPlayMac" class="text-[11.5px] muted truncate">${mac.name} · ${mac.ram} GB Unified</p>
               </div>
               <div class="flex items-center gap-3 shrink-0">
-                <div class="inline-flex items-center p-[3px] rounded-full text-[11.5px] font-medium" style="background:${pillTrack};border:1px solid ${surfLine}">
-                  <button type="button" class="px-3 py-1 rounded-full font-semibold cursor-default" style="background:${pillActiveBg};color:${surfInk};border:1px solid ${pillActiveBorder}">Expected</button>
-                  <button type="button" onclick="nudgeMacSpecNext()" class="px-3 py-1 rounded-full cursor-pointer transition-opacity hover:opacity-90" style="color:var(--muted);opacity:0.82">Mac Spec</button>
+                <div id="ovPlaySegWrap" class="relative inline-flex items-center p-[3px] rounded-full text-[11.5px]" style="background:${pillTrack};border:1px solid ${surfLine}">
+                  <div id="ovPlaySegThumb" class="absolute top-[3px] bottom-[3px] left-0 rounded-full pointer-events-none" style="background:${pillActiveBg};transition:transform 320ms cubic-bezier(0.34,1.35,0.64,1),width 280ms cubic-bezier(0.22,1,0.36,1)"></div>
+                  <button data-val="expected" type="button" onclick="setOvPlaySubTab('expected')" class="relative z-10 px-3 py-1 rounded-full cursor-pointer transition-colors" style="color:${!isSpec ? surfInk : mutedInk};font-weight:${!isSpec ? "600" : "500"}">Expected</button>
+                  <button data-val="spec" type="button" onclick="setOvPlaySubTab('spec')" class="relative z-10 px-3 py-1 rounded-full cursor-pointer transition-colors" style="color:${isSpec ? surfInk : mutedInk};font-weight:${isSpec ? "600" : "500"}">Mac Spec</button>
                 </div>
                 <button type="button" class="w-7 h-7 flex items-center justify-center opacity-55 hover:opacity-100 cursor-pointer" aria-label="Close">${bareClose}</button>
               </div>
             </div>
 
-            <div class="flex-1 grid grid-cols-1 md:grid-cols-12 min-h-0 px-6 py-5 gap-6">
-              <div class="md:col-span-6 h-full min-h-0">
-                <div class="w-full h-full rounded-[18px] overflow-hidden" style="border:1px solid ${surfLine}">
-                  <img id="ovPlayArt" src="${g.art}" alt="" class="w-full h-full object-cover"/>
+            <div class="relative flex-1 min-h-0 overflow-hidden">
+              <!-- Locked View 1: Expected (Pure Artwork + Tick Dial + SF Rounded) -->
+              <div id="ovPlayPaneExpected" class="absolute inset-0 grid grid-cols-1 md:grid-cols-12 px-6 py-5 gap-6" style="opacity:${isSpec ? "0" : "1"};transform:${isSpec ? "translateY(5px)" : "translateY(0)"};pointer-events:${isSpec ? "none" : "auto"};transition:opacity 280ms ease,transform 320ms cubic-bezier(.22,1,.36,1)">
+                <div class="md:col-span-6 h-full min-h-0">
+                  <div class="w-full h-full rounded-[18px] overflow-hidden" style="border:1px solid ${surfLine}">
+                    <img id="ovPlayArt" src="${g.art}" alt="" class="w-full h-full object-cover"/>
+                  </div>
+                </div>
+
+                <div class="md:col-span-6 h-full flex flex-col justify-between">
+                  <div class="flex-1 flex flex-col items-center justify-center gap-1.5 pb-1">
+                    ${ringDialHTML}
+                    <p id="ovPlayVerdict" class="font-semibold uppercase" style="font-family:${f.kicker};font-size:${f.kickerSize};letter-spacing:${f.kickerTrack};color:${accent};transition:color 300ms ease">${r.verdict}</p>
+                  </div>
+
+                  <div class="text-[12.5px] shrink-0">
+                    <div class="py-2.5 flex items-center justify-between gap-2" style="border-top:1px solid ${surfLine}">
+                      <span class="muted">Smoothness</span>
+                      <span id="ovPlaySmooth" class="font-semibold tabular-nums" style="font-family:${f.val}">${r.smoothnessLabel}</span>
+                    </div>
+                    <div class="py-2.5 flex items-center justify-between gap-2" style="border-top:1px solid ${surfLine}">
+                      <span class="muted">Graphics</span>
+                      <span id="ovPlayGraphics" class="font-semibold" style="font-family:${f.val}">${r.graphicsLabel}</span>
+                    </div>
+                    <div class="py-2.5 flex items-center justify-between gap-2" style="border-top:1px solid ${surfLine}">
+                      <span class="muted">Upscaling</span>
+                      <span id="ovPlayUpscale" class="font-semibold" style="font-family:${f.val}">${r.upscaleLabel}</span>
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              <div class="md:col-span-6 h-full flex flex-col justify-between">
-                <div class="flex-1 flex flex-col items-center justify-center gap-1.5 pb-1">
-                  ${ringDialHTML}
-                  <p id="ovPlayVerdict" class="font-semibold uppercase" style="font-family:${f.kicker};font-size:${f.kickerSize};letter-spacing:${f.kickerTrack};color:${accent};transition:color 300ms ease">${r.verdict}</p>
-                </div>
-
-                <div class="text-[12.5px] shrink-0">
-                  <div class="py-2.5 flex items-center justify-between gap-2" style="border-top:1px solid ${surfLine}">
-                    <span class="muted">Smoothness</span>
-                    <span id="ovPlaySmooth" class="font-semibold tabular-nums" style="font-family:${f.val}">${r.smoothnessLabel}</span>
-                  </div>
-                  <div class="py-2.5 flex items-center justify-between gap-2" style="border-top:1px solid ${surfLine}">
-                    <span class="muted">Graphics</span>
-                    <span id="ovPlayGraphics" class="font-semibold" style="font-family:${f.val}">${r.graphicsLabel}</span>
-                  </div>
-                  <div class="py-2.5 flex items-center justify-between gap-2" style="border-top:1px solid ${surfLine}">
-                    <span class="muted">Upscaling</span>
-                    <span id="ovPlayUpscale" class="font-semibold" style="font-family:${f.val}">${r.upscaleLabel}</span>
-                  </div>
-                </div>
+              <!-- Active Studio View 2: Mac Spec -->
+              <div id="ovPlayPaneSpec" class="absolute inset-0" style="opacity:${isSpec ? "1" : "0"};transform:${isSpec ? "translateY(0)" : "translateY(5px)"};pointer-events:${isSpec ? "auto" : "none"};transition:opacity 280ms ease,transform 320ms cubic-bezier(.22,1,.36,1)">
+                ${specBodyHTML}
               </div>
             </div>
 
-            <div class="px-6 py-3.5 flex items-center justify-between gap-3 shrink-0" style="border-top:1px solid ${surfLine}">
-              <span id="ovPlayFooterNote" class="text-[11.5px] font-medium text-[#1c72e2] transition-opacity" style="opacity:0"></span>
-              <div class="flex items-center gap-2 shrink-0">
-                <button type="button" class="tactile px-4 py-1.5 rounded-full text-[12px] font-medium cursor-pointer" style="background:var(--drawer-soft-bg)">Close</button>
-                <button id="ovPlayCta" type="button" class="tactile cta-solid px-5 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer" style="opacity:${r.installable ? "1" : "0.42"};pointer-events:${r.installable ? "auto" : "none"};transition:opacity 240ms ease">${r.ctaLabel}</button>
-              </div>
+            <div class="px-6 py-3.5 flex items-center justify-end gap-2 shrink-0" style="border-top:1px solid ${surfLine}">
+              <button type="button" class="tactile px-4 py-1.5 rounded-full text-[12px] font-medium cursor-pointer" style="background:var(--drawer-soft-bg)">Close</button>
+              <button id="ovPlayCta" type="button" class="tactile cta-solid px-5 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer" style="opacity:${r.installable ? "1" : "0.42"};pointer-events:${r.installable ? "auto" : "none"};transition:opacity 240ms ease">${r.ctaLabel}</button>
             </div>
           </div>`;
 
@@ -10373,6 +10722,8 @@
               <button onclick="toggleTheme()" class="tactile glass px-3 py-1.5 rounded-full cursor-pointer">Dark / Light</button>
             </div>
           </div>`;
+
+        requestAnimationFrame(() => positionSegThumb("ovPlaySegWrap", "ovPlaySegThumb", ovPlaySubTab));
       } else if (ovActiveTab === 3) {
         const filteredLogs = OV_SAMPLE_LOGS.filter(l => (ovPerfLogFilter === "All" || l.cat === ovPerfLogFilter) && (!ovPerfLogQuery || l.msg.toLowerCase().includes(ovPerfLogQuery.toLowerCase())));
         stage.innerHTML = `
