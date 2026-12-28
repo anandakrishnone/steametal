@@ -846,6 +846,10 @@ public final class AppFlowModel {
             title: "Opening Steam Store",
             subtitle: "store.steampowered.com"
         )
+        if ConsoleWindowManager.shared.isInteractiveDesktopProcess,
+           let url = URL(string: "https://store.steampowered.com") {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     public func notifyControllerConnected(
