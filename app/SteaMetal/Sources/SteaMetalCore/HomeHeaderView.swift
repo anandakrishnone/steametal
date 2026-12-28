@@ -20,6 +20,7 @@ public enum HomeNavTab: String, CaseIterable, Sendable, Identifiable {
 public struct HomeHeaderView: View {
     @Environment(\.steametalTheme) private var theme
     @Environment(\.steametalSnapshotMode) private var isSnapshot
+    @Environment(\.steametalViewport) private var viewport
 
     @Binding public var activeTab: HomeNavTab
     public let isAllGamesOpen: Bool
@@ -104,7 +105,10 @@ public struct HomeHeaderView: View {
     // MARK: - Center: Borderless Open Editorial Nav + Sliding 2pt Hairline Underline
 
     private var editorialNav: some View {
-        HStack(spacing: 28) {
+        let navSpacing: CGFloat = viewport.size.width < 980 ? 16 : (viewport.size.width < 1080 ? 22 : 28)
+        let navFontSize: CGFloat = viewport.size.width < 960 ? 12.5 : 13.5
+
+        return HStack(spacing: navSpacing) {
             ForEach(HomeNavTab.allCases) { tab in
                 let isSelected = activeTab == tab
                 Button {
@@ -121,7 +125,7 @@ public struct HomeHeaderView: View {
                 } label: {
                     VStack(spacing: 5) {
                         Text(tab.rawValue)
-                            .font(.system(size: 13.5, weight: .medium))
+                            .font(.system(size: navFontSize, weight: .medium))
                             .foregroundStyle(theme.primaryInk.opacity(isSelected ? 1.0 : 0.56))
                             .padding(.top, 4)
 
@@ -154,7 +158,10 @@ public struct HomeHeaderView: View {
             gameCount: gameCount
         )
 
-        return HStack(spacing: 8) {
+        let clusterSpacing: CGFloat = viewport.size.width < 960 ? 6 : 8
+        let allGamesPad: CGFloat = viewport.size.width < 980 ? 11 : 14
+
+        return HStack(spacing: clusterSpacing) {
             consoleModeEntryPill
             notificationsIconCircleButton
             controllerIconCircleButton
@@ -168,7 +175,7 @@ public struct HomeHeaderView: View {
                             .font(.system(size: 12.5, weight: .medium))
                     }
                     .foregroundStyle(theme.primaryInk)
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, allGamesPad)
                     .frame(height: 36)
                     .background(
                         Capsule()
@@ -188,7 +195,12 @@ public struct HomeHeaderView: View {
     }
 
     private var consoleModeEntryPill: some View {
-        Button(action: onEnterConsoleMode) {
+        let leadingPad: CGFloat = viewport.size.width < 980 ? 11 : 14
+        let trailingPad: CGFloat = viewport.size.width < 980
+            ? (isControllerConnected ? 9 : 11)
+            : (isControllerConnected ? 11 : 14)
+
+        return Button(action: onEnterConsoleMode) {
             HStack(spacing: 6) {
                 Text("Console")
                     .font(.system(size: 12.5, weight: .semibold))
@@ -205,8 +217,8 @@ public struct HomeHeaderView: View {
                     )
                 }
             }
-            .padding(.leading, 14)
-            .padding(.trailing, isControllerConnected ? 11 : 14)
+            .padding(.leading, leadingPad)
+            .padding(.trailing, trailingPad)
             .frame(height: 36)
             .background(
                 Capsule()
