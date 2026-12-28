@@ -330,6 +330,7 @@ public enum ConsoleModeSpec {
 
 public struct ConsoleModeView: View {
     @Environment(\.steametalSnapshotMode) private var isSnapshot
+    @Environment(\.steametalViewport) private var viewport
     @Namespace private var consoleNavNamespace
     @Namespace private var menuFocusNamespace
     @Namespace private var perfSubPillNamespace
@@ -400,6 +401,12 @@ public struct ConsoleModeView: View {
         self.onOpenControllerTune = onOpenControllerTune
         self.onActivateSystemRow = onActivateSystemRow
         self.onExitConsoleMode = onExitConsoleMode
+    }
+
+    private var cs: CGFloat { viewport.consoleScale }
+    private var edgePadding: CGFloat { viewport.consoleEdgePadding }
+    private var utilityContentMaxWidth: CGFloat {
+        min(max(320, viewport.size.width - edgePadding * 2), 1680)
     }
 
     private var shelfGames: [GameLibraryItem] {
@@ -752,39 +759,50 @@ public struct ConsoleModeView: View {
     // MARK: - Top Minimal Console HUD
 
     private var topConsoleHUD: some View {
-        HStack(spacing: 16) {
+        let sideWidth = (200.0 * cs).rounded()
+        return HStack(spacing: (16.0 * cs).rounded()) {
             // Left: SteaMetal Glyph + Wordmark
-            HStack(spacing: 10) {
-                BrandGlyphView(width: 24, height: 22, color: ConsoleModeSpec.theaterInk)
+            HStack(spacing: (10.0 * cs).rounded()) {
+                BrandGlyphView(
+                    width: (24.0 * cs).rounded(),
+                    height: (22.0 * cs).rounded(),
+                    color: ConsoleModeSpec.theaterInk
+                )
                 Text("SteaMetal")
-                    .font(.system(size: 14, weight: .semibold, design: .rounded))
-                    .tracking(-0.28)
+                    .font(.system(size: 14.0 * cs, weight: .semibold, design: .rounded))
+                    .tracking(-0.28 * cs)
                     .foregroundStyle(ConsoleModeSpec.theaterInk)
             }
-            .frame(width: 200, alignment: .leading)
+            .frame(width: sideWidth, alignment: .leading)
 
             Spacer(minLength: 12)
 
             // Center: [LB/L1/L] Library | Performance | System [RB/R1/R] with spring-sliding underline
-            HStack(spacing: 14) {
+            HStack(spacing: (14.0 * cs).rounded()) {
                 Button {
                     stepTab(-1)
                 } label: {
-                    ConsoleInputPromptView(glyph: .lb, inputMode: activeInputMode, size: 20, onLightSurface: false, compactKeyboard: true)
+                    ConsoleInputPromptView(
+                        glyph: .lb,
+                        inputMode: activeInputMode,
+                        size: (20.0 * cs).rounded(),
+                        onLightSurface: false,
+                        compactKeyboard: true
+                    )
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Previous Tab")
 
-                HStack(spacing: 28) {
+                HStack(spacing: (28.0 * cs).rounded()) {
                     ForEach(HomeNavTab.allCases) { tab in
                         let isSelected = state.activeTab == tab
                         Button {
                             selectTab(tab)
                         } label: {
                             Text(tab.rawValue)
-                                .font(.system(size: 13.5, weight: isSelected ? .semibold : .medium))
+                                .font(.system(size: 13.5 * cs, weight: isSelected ? .semibold : .medium))
                                 .foregroundStyle(isSelected ? ConsoleModeSpec.theaterInk : ConsoleModeSpec.theaterMuted)
-                                .padding(.vertical, 6)
+                                .padding(.vertical, (6.0 * cs).rounded())
                                 .overlay(alignment: .bottom) {
                                     if isSelected {
                                         Capsule()
@@ -803,7 +821,13 @@ public struct ConsoleModeView: View {
                 Button {
                     stepTab(1)
                 } label: {
-                    ConsoleInputPromptView(glyph: .rb, inputMode: activeInputMode, size: 20, onLightSurface: false, compactKeyboard: true)
+                    ConsoleInputPromptView(
+                        glyph: .rb,
+                        inputMode: activeInputMode,
+                        size: (20.0 * cs).rounded(),
+                        onLightSurface: false,
+                        compactKeyboard: true
+                    )
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Next Tab")
@@ -812,23 +836,23 @@ public struct ConsoleModeView: View {
             Spacer(minLength: 12)
 
             // Right: Active Controller Battery (or Mac Keyboard) + Clock
-            HStack(spacing: 16) {
+            HStack(spacing: (16.0 * cs).rounded()) {
                 Button {
                     toggleMenu(true)
                 } label: {
-                    HStack(spacing: 6) {
+                    HStack(spacing: (6.0 * cs).rounded()) {
                         if isUsingKeyboard {
-                            ConsoleKeyboardIconView(size: 16)
+                            ConsoleKeyboardIconView(size: (16.0 * cs).rounded())
                                 .foregroundStyle(ConsoleModeSpec.theaterMuted)
                             Text("Keyboard")
-                                .font(.system(size: 12.5, weight: .medium))
+                                .font(.system(size: 12.5 * cs, weight: .medium))
                                 .foregroundStyle(ConsoleModeSpec.theaterMuted)
                         } else {
-                            BootstrapControllerIconView(size: 16)
+                            BootstrapControllerIconView(size: (16.0 * cs).rounded())
                                 .foregroundStyle(ConsoleModeSpec.theaterMuted)
                             if let pct = resolvedBatteryPercent {
                                 Text("\(pct)%")
-                                    .font(.system(size: 12.5, weight: .medium).monospacedDigit())
+                                    .font(.system(size: 12.5 * cs, weight: .medium).monospacedDigit())
                                     .foregroundStyle(ConsoleModeSpec.theaterMuted)
                             }
                         }
@@ -840,23 +864,23 @@ public struct ConsoleModeView: View {
 
                 consoleClockText
             }
-            .frame(width: 200, alignment: .trailing)
+            .frame(width: sideWidth, alignment: .trailing)
         }
-        .padding(.horizontal, SteamNavyPopupSpec.consoleFlushEdgeInset)
-        .padding(.top, 26)
-        .padding(.bottom, 10)
+        .padding(.horizontal, edgePadding)
+        .padding(.top, (26.0 * cs).rounded())
+        .padding(.bottom, (10.0 * cs).rounded())
     }
 
     @ViewBuilder
     private var consoleClockText: some View {
         if isSnapshot {
             Text("12:30")
-                .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                .font(.system(size: 12.5 * cs, weight: .semibold).monospacedDigit())
                 .foregroundStyle(ConsoleModeSpec.theaterInk)
         } else {
             TimelineView(.periodic(from: Date(), by: 30)) { timeline in
                 Text(Self.clockFormatter.string(from: timeline.date))
-                    .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                    .font(.system(size: 12.5 * cs, weight: .semibold).monospacedDigit())
                     .foregroundStyle(ConsoleModeSpec.theaterInk)
             }
         }
@@ -865,17 +889,24 @@ public struct ConsoleModeView: View {
     // MARK: - Sub-Pane 0: Cinema Shelf
 
     private var cinemaShelfPane: some View {
-        VStack(spacing: 0) {
+        let actionPillHeight = (44.0 * cs).rounded()
+        let tileWidth = viewport.consoleShelfTileWidth(forCount: shelfGames.count)
+        let tileHeight = max(
+            (ConsoleModeSpec.shelfTileHeight * cs).rounded(),
+            min((viewport.size.height * 0.13).rounded(), (tileWidth / 2.65).rounded())
+        )
+
+        return VStack(spacing: 0) {
             Spacer(minLength: 20)
 
             if let game = activeGame {
                 // Hero Header Row: Official Game Logo + Clean Last Played ONLY (Left) | Action Pills (Right)
-                HStack(alignment: .bottom, spacing: 24) {
-                    VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .bottom, spacing: (24.0 * cs).rounded()) {
+                    VStack(alignment: .leading, spacing: (8.0 * cs).rounded()) {
                         gameLogoLockup(game: game)
 
                         Text(game.consoleLastPlayedLabel)
-                            .font(.system(size: 12.5, weight: .medium))
+                            .font(.system(size: 12.5 * cs, weight: .medium))
                             .foregroundStyle(ConsoleModeSpec.theaterMuted)
                     }
                     .id(game.id)
@@ -884,25 +915,25 @@ public struct ConsoleModeView: View {
 
                     Spacer(minLength: 20)
 
-                    HStack(spacing: 10) {
+                    HStack(spacing: (10.0 * cs).rounded()) {
                         // Silk-White flat Play / Install pill
                         Button {
                             onPlayGame(game)
                         } label: {
-                            HStack(spacing: 8) {
+                            HStack(spacing: (8.0 * cs).rounded()) {
                                 ConsoleInputPromptView(
                                     glyph: .a,
                                     inputMode: activeInputMode,
-                                    size: 21,
+                                    size: (21.0 * cs).rounded(),
                                     onLightSurface: true
                                 )
                                 Text(game.primaryActionLabel)
-                                    .font(.system(size: 14, weight: .semibold))
+                                    .font(.system(size: 14.0 * cs, weight: .semibold))
                             }
                             .foregroundStyle(ConsoleModeSpec.silkWhiteInk)
-                            .padding(.leading, 16)
-                            .padding(.trailing, 22)
-                            .frame(height: 44)
+                            .padding(.leading, (16.0 * cs).rounded())
+                            .padding(.trailing, (22.0 * cs).rounded())
+                            .frame(height: actionPillHeight)
                             .background(Capsule().fill(ConsoleModeSpec.silkWhiteFill))
                         }
                         .buttonStyle(FlatTactileButtonStyle(pressedScale: 0.96))
@@ -911,20 +942,20 @@ public struct ConsoleModeView: View {
                         Button {
                             onCheckGame(game)
                         } label: {
-                            HStack(spacing: 8) {
+                            HStack(spacing: (8.0 * cs).rounded()) {
                                 ConsoleInputPromptView(
                                     glyph: .x,
                                     inputMode: activeInputMode,
-                                    size: 19,
+                                    size: (19.0 * cs).rounded(),
                                     onLightSurface: false
                                 )
                                 Text("Check")
-                                    .font(.system(size: 13, weight: .medium))
+                                    .font(.system(size: 13.0 * cs, weight: .medium))
                             }
                             .foregroundStyle(ConsoleModeSpec.theaterInk)
-                            .padding(.leading, 14)
-                            .padding(.trailing, 18)
-                            .frame(height: 44)
+                            .padding(.leading, (14.0 * cs).rounded())
+                            .padding(.trailing, (18.0 * cs).rounded())
+                            .frame(height: actionPillHeight)
                             .background(
                                 Capsule()
                                     .fill(ConsoleModeSpec.mattePillFill)
@@ -940,20 +971,20 @@ public struct ConsoleModeView: View {
                         Button {
                             toggleMenu(true)
                         } label: {
-                            HStack(spacing: 8) {
+                            HStack(spacing: (8.0 * cs).rounded()) {
                                 ConsoleInputPromptView(
                                     glyph: .y,
                                     inputMode: activeInputMode,
-                                    size: 19,
+                                    size: (19.0 * cs).rounded(),
                                     onLightSurface: false
                                 )
                                 Text("Menu")
-                                    .font(.system(size: 13, weight: .medium))
+                                    .font(.system(size: 13.0 * cs, weight: .medium))
                             }
                             .foregroundStyle(ConsoleModeSpec.theaterInk)
-                            .padding(.leading, 14)
-                            .padding(.trailing, 18)
-                            .frame(height: 44)
+                            .padding(.leading, (14.0 * cs).rounded())
+                            .padding(.trailing, (18.0 * cs).rounded())
+                            .frame(height: actionPillHeight)
                             .background(
                                 Capsule()
                                     .fill(ConsoleModeSpec.mattePillFill)
@@ -966,60 +997,78 @@ public struct ConsoleModeView: View {
                         .buttonStyle(FlatTactileButtonStyle(pressedScale: 0.96))
                     }
                     .overlay(alignment: .bottomTrailing) {
-                        // Locked Flush Action Column: docked exactly 10pt above Play / Check / Menu, flush right!
+                        // Locked Flush Action Column: docked exactly 10pt above Play / Check / Menu, flush right
                         if !state.isMenuOpen, let popupItem = activeConsolePopupItem {
                             consoleFlushPopupCard(popupItem)
-                                .padding(.bottom, 44 + SteamNavyPopupSpec.consoleFlushLibraryGapAboveActions)
+                                .padding(.bottom, actionPillHeight + SteamNavyPopupSpec.consoleFlushLibraryGapAboveActions)
                         }
                     }
                     .padding(.bottom, 4)
                 }
-                .padding(.bottom, 22)
+                .padding(.bottom, (22.0 * cs).rounded())
 
-                // Bottom Poster Shelf (caps tile width cleanly when fewer than 6 games are installed)
-                HStack(spacing: 14) {
+                // Bottom Poster Shelf: exact 1/6th live display width for sparse and full libraries alike
+                HStack(spacing: viewport.consoleShelfSpacing) {
                     ForEach(Array(shelfGames.enumerated()), id: \.element.id) { idx, item in
                         let isFocused = idx == clampedShelfIndex
-                        VStack(spacing: 6) {
+                        VStack(spacing: (6.0 * cs).rounded()) {
                             Button {
                                 selectShelfGame(idx)
                             } label: {
-                                shelfPosterTile(item: item, isFocused: isFocused)
+                                shelfPosterTile(item: item, isFocused: isFocused, tileHeight: tileHeight)
                             }
                             .buttonStyle(.plain)
 
                             // Thin white indicator pip underneath focused tile
                             Capsule()
                                 .fill(Color.white)
-                                .frame(width: isFocused ? 24 : 0, height: 2.5)
+                                .frame(width: isFocused ? (24.0 * cs).rounded() : 0, height: 2.5)
                                 .opacity(isFocused ? 0.92 : 0)
                                 .animation(isSnapshot ? nil : .spring(response: 0.34, dampingFraction: 0.84), value: isFocused)
                         }
-                        .frame(maxWidth: shelfGames.count < ConsoleModeSpec.shelfVisibleCount ? 196 : .infinity)
+                        .frame(
+                            width: shelfGames.count < ConsoleModeSpec.shelfVisibleCount ? tileWidth : nil,
+                            alignment: .center
+                        )
+                        .frame(
+                            maxWidth: shelfGames.count < ConsoleModeSpec.shelfVisibleCount ? nil : .infinity
+                        )
                     }
 
                     if shelfGames.count < ConsoleModeSpec.shelfVisibleCount {
                         Spacer(minLength: 0)
                     }
                 }
-                .padding(.bottom, 16)
+                .padding(.bottom, (16.0 * cs).rounded())
 
                 // Bottom Whisper Hints
                 HStack {
-                    HStack(spacing: 8) {
-                        ConsoleInputPromptView(glyph: .dpad, inputMode: activeInputMode, size: 18, onLightSurface: false, compactKeyboard: true)
+                    HStack(spacing: (8.0 * cs).rounded()) {
+                        ConsoleInputPromptView(
+                            glyph: .dpad,
+                            inputMode: activeInputMode,
+                            size: (18.0 * cs).rounded(),
+                            onLightSurface: false,
+                            compactKeyboard: true
+                        )
                         Text("Browse Library (\(clampedShelfIndex + 1) / \(shelfGames.count))")
-                            .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                            .font(.system(size: 11.5 * cs, weight: .medium).monospacedDigit())
                             .foregroundStyle(ConsoleModeSpec.theaterMuted)
                     }
 
                     Spacer()
 
                     Button(action: onExitConsoleMode) {
-                        HStack(spacing: 8) {
-                            ConsoleInputPromptView(glyph: .home, inputMode: activeInputMode, size: 18, onLightSurface: false, compactKeyboard: true)
+                        HStack(spacing: (8.0 * cs).rounded()) {
+                            ConsoleInputPromptView(
+                                glyph: .home,
+                                inputMode: activeInputMode,
+                                size: (18.0 * cs).rounded(),
+                                onLightSurface: false,
+                                compactKeyboard: true
+                            )
                             Text("Exit Console")
-                                .font(.system(size: 11.5, weight: .medium))
+                                .font(.system(size: 11.5 * cs, weight: .medium))
                                 .foregroundStyle(ConsoleModeSpec.theaterMuted)
                         }
                         .contentShape(Rectangle())
@@ -1028,8 +1077,8 @@ public struct ConsoleModeView: View {
                 }
             }
         }
-        .padding(.horizontal, SteamNavyPopupSpec.consoleFlushEdgeInset)
-        .padding(.bottom, 22)
+        .padding(.horizontal, edgePadding)
+        .padding(.bottom, (22.0 * cs).rounded())
     }
 
     @ViewBuilder
@@ -1038,18 +1087,18 @@ public struct ConsoleModeView: View {
             Image(nsImage: nsImage)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
-                .frame(maxWidth: 310, maxHeight: 78, alignment: .leading)
+                .frame(maxWidth: (310.0 * cs).rounded(), maxHeight: (78.0 * cs).rounded(), alignment: .leading)
                 .shadow(color: Color.black.opacity(0.65), radius: 12, x: 0, y: 4)
         } else {
             Text(game.title)
-                .font(.system(size: 40, weight: .bold, design: .rounded))
-                .tracking(-1.0)
+                .font(.system(size: 40.0 * cs, weight: .bold, design: .rounded))
+                .tracking(-1.0 * cs)
                 .foregroundStyle(ConsoleModeSpec.theaterInk)
                 .lineLimit(1)
         }
     }
 
-    private func shelfPosterTile(item: GameLibraryItem, isFocused: Bool) -> some View {
+    private func shelfPosterTile(item: GameLibraryItem, isFocused: Bool, tileHeight: CGFloat) -> some View {
         let shape = RoundedRectangle(cornerRadius: ConsoleModeSpec.shelfTileRadius, style: .continuous)
         return ZStack(alignment: .bottomLeading) {
             Group {
@@ -1066,7 +1115,7 @@ public struct ConsoleModeView: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .frame(height: ConsoleModeSpec.shelfTileHeight)
+            .frame(height: tileHeight)
             .clipped()
 
             if isFocused {
@@ -1091,14 +1140,14 @@ public struct ConsoleModeView: View {
                     endPoint: .bottom
                 )
                 Text(item.title)
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .font(.system(size: 11 * cs, weight: .semibold, design: .rounded))
                     .foregroundStyle(Color.white.opacity(isFocused ? 0.96 : 0.78))
                     .lineLimit(1)
                     .padding(.horizontal, 10)
                     .padding(.bottom, 8)
             }
         }
-        .frame(height: ConsoleModeSpec.shelfTileHeight)
+        .frame(height: tileHeight)
         .clipShape(shape)
         .overlay(
             shape.strokeBorder(
@@ -1182,9 +1231,10 @@ public struct ConsoleModeView: View {
             }
             .padding(.top, 4)
         }
-        .padding(.horizontal, 44)
-        .padding(.top, 16)
-        .padding(.bottom, 22)
+        .frame(maxWidth: utilityContentMaxWidth)
+        .padding(.horizontal, edgePadding)
+        .padding(.top, (16.0 * cs).rounded())
+        .padding(.bottom, (22.0 * cs).rounded())
     }
 
     private var consolePerformanceLivePane: some View {
@@ -1192,8 +1242,8 @@ public struct ConsoleModeView: View {
         return VStack(spacing: 0) {
             Spacer(minLength: 8)
 
-            // Top Split: Left 4 cols = Hero Tick Dial (168x140) | Right 8 cols = Game Header + Living Wave
-            HStack(alignment: .center, spacing: 36) {
+            // Top Split: Left Hero Tick Dial (scaled 168x140) | Right Game Header + Living Wave
+            HStack(alignment: .center, spacing: (36.0 * cs).rounded()) {
                 VStack(spacing: 6) {
                     PlayabilityTickDialView(
                         fillFraction: perfDialFill,
@@ -1204,30 +1254,30 @@ public struct ConsoleModeView: View {
                         ink: hasLiveSession ? ConsoleModeSpec.theaterInk : ConsoleModeSpec.theaterMuted,
                         mutedInk: ConsoleModeSpec.theaterMuted,
                         isBlocked: false,
-                        dialWidth: 168,
-                        dialHeight: 140,
-                        valueSize: 48,
-                        unitSize: 10.5
+                        dialWidth: (168.0 * cs).rounded(),
+                        dialHeight: (140.0 * cs).rounded(),
+                        valueSize: (48.0 * cs).rounded(),
+                        unitSize: 10.5 * cs
                     )
 
                     Text(perfVerdictLabel)
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .font(.system(size: 11 * max(0.92, cs), weight: .semibold, design: .rounded))
                         .tracking(1.76)
                         .foregroundStyle(perfAccent)
                 }
-                .frame(width: 280)
+                .frame(width: (280.0 * cs).rounded())
 
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: (14.0 * cs).rounded()) {
                     HStack(alignment: .bottom, spacing: 16) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(hasLiveSession ? (activeGame?.title ?? "Active Session") : "No Game Running")
-                                .font(.system(size: 17, weight: .semibold, design: .rounded))
+                                .font(.system(size: 17 * max(0.92, cs), weight: .semibold, design: .rounded))
                                 .tracking(-0.34)
                                 .foregroundStyle(ConsoleModeSpec.theaterInk)
                                 .lineLimit(1)
 
                             Text(perfPresetSubtitle)
-                                .font(.system(size: 12, weight: .regular))
+                                .font(.system(size: 12 * max(0.92, cs), weight: .regular))
                                 .foregroundStyle(ConsoleModeSpec.theaterMuted)
                                 .lineLimit(1)
                         }
@@ -1244,10 +1294,10 @@ public struct ConsoleModeView: View {
                                 Text(String(format: " · %.1f ms", frametimeMetrics.avgMs))
                                     .foregroundStyle(ConsoleModeSpec.theaterMuted)
                             }
-                            .font(.system(size: 12.5, weight: .regular).monospacedDigit())
+                            .font(.system(size: 12.5 * max(0.92, cs), weight: .regular).monospacedDigit())
                         } else {
                             Text("Standing by")
-                                .font(.system(size: 12.5, weight: .regular))
+                                .font(.system(size: 12.5 * max(0.92, cs), weight: .regular))
                                 .foregroundStyle(ConsoleModeSpec.theaterMuted)
                         }
                     }
@@ -1259,7 +1309,7 @@ public struct ConsoleModeView: View {
                         referenceLineColor: Color.white.opacity(0.13),
                         labelColor: Color.white.opacity(0.42)
                     )
-                    .frame(height: 116)
+                    .frame(height: (116.0 * cs).rounded())
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -1271,7 +1321,7 @@ public struct ConsoleModeView: View {
                 .frame(height: 1)
 
             // Bottom 4 Floating Open-Arc Hardware Dials (GPU, CPU, Memory, Thermal)
-            HStack(spacing: 24) {
+            HStack(spacing: (24.0 * cs).rounded()) {
                 PerformanceMiniDialView(
                     label: "GPU",
                     valueText: "\(gpuPercent)%",
@@ -1282,7 +1332,8 @@ public struct ConsoleModeView: View {
                     trackColor: trackColor,
                     valueColor: ConsoleModeSpec.theaterInk,
                     ink: ConsoleModeSpec.theaterInk,
-                    mutedInk: ConsoleModeSpec.theaterMuted
+                    mutedInk: ConsoleModeSpec.theaterMuted,
+                    scale: cs
                 )
                 .frame(maxWidth: .infinity)
 
@@ -1296,7 +1347,8 @@ public struct ConsoleModeView: View {
                     trackColor: trackColor,
                     valueColor: ConsoleModeSpec.theaterInk,
                     ink: ConsoleModeSpec.theaterInk,
-                    mutedInk: ConsoleModeSpec.theaterMuted
+                    mutedInk: ConsoleModeSpec.theaterMuted,
+                    scale: cs
                 )
                 .frame(maxWidth: .infinity)
 
@@ -1310,7 +1362,8 @@ public struct ConsoleModeView: View {
                     trackColor: trackColor,
                     valueColor: memoryTight ? ConsoleModeSpec.amberAccent : ConsoleModeSpec.theaterInk,
                     ink: ConsoleModeSpec.theaterInk,
-                    mutedInk: ConsoleModeSpec.theaterMuted
+                    mutedInk: ConsoleModeSpec.theaterMuted,
+                    scale: cs
                 )
                 .frame(maxWidth: .infinity)
 
@@ -1324,11 +1377,12 @@ public struct ConsoleModeView: View {
                     trackColor: trackColor,
                     valueColor: thermalColor,
                     ink: ConsoleModeSpec.theaterInk,
-                    mutedInk: ConsoleModeSpec.theaterMuted
+                    mutedInk: ConsoleModeSpec.theaterMuted,
+                    scale: cs
                 )
                 .frame(maxWidth: .infinity)
             }
-            .padding(.top, 22)
+            .padding(.top, (22.0 * cs).rounded())
             .padding(.bottom, 6)
         }
     }
@@ -1490,35 +1544,35 @@ public struct ConsoleModeView: View {
         return VStack(spacing: 12) {
             Spacer(minLength: 0)
 
-            // Centered Narrow Apple About-This-Mac Vertical Stack (maxWidth: 520)
+            // Centered Apple About-This-Mac Vertical Stack (scales proportionally with consoleScale)
             VStack(spacing: 0) {
                 Image(nsImage: portraitImage)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
-                    .frame(width: ConsoleModeSpec.systemPortraitWidth)
+                    .frame(width: (ConsoleModeSpec.systemPortraitWidth * cs).rounded())
                     .shadow(color: Color.black.opacity(0.60), radius: 18, x: 0, y: 10)
                     .accessibilityLabel(deviceIdentity.displayName)
 
                 Text(deviceIdentity.displayName)
-                    .font(.system(size: 21, weight: .semibold, design: .rounded))
+                    .font(.system(size: 21 * max(0.90, cs), weight: .semibold, design: .rounded))
                     .tracking(-0.52)
                     .foregroundStyle(ConsoleModeSpec.theaterInk)
-                    .padding(.top, 12)
+                    .padding(.top, (12.0 * cs).rounded())
 
                 Text(deviceIdentity.macOSDisplayVersion)
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.system(size: 12.5 * max(0.90, cs), weight: .medium))
                     .foregroundStyle(ConsoleModeSpec.theaterInk.opacity(0.72))
                     .padding(.top, 2)
 
                 Text("\(hardware.gpuCores)-Core GPU · \(hardware.unifiedMemoryGB) GB Unified · \(storageFreeGB) GB Free")
-                    .font(.system(size: 11, weight: .regular).monospacedDigit())
+                    .font(.system(size: 11 * max(0.90, cs), weight: .regular).monospacedDigit())
                     .foregroundStyle(ConsoleModeSpec.theaterMuted)
                     .padding(.top, 4)
 
                 Rectangle()
                     .fill(ConsoleModeSpec.hairline)
                     .frame(height: 1)
-                    .padding(.vertical, 14)
+                    .padding(.vertical, (14.0 * cs).rounded())
 
                 // 4 Compact Single-Line Interactive Rows with Gliding Silk-White Selection Pill
                 VStack(spacing: 2) {
@@ -1548,7 +1602,7 @@ public struct ConsoleModeView: View {
                     )
                 }
             }
-            .frame(maxWidth: ConsoleModeSpec.systemColumnMaxWidth)
+            .frame(maxWidth: (ConsoleModeSpec.systemColumnMaxWidth * cs).rounded())
 
             Spacer(minLength: 0)
 
@@ -1556,7 +1610,7 @@ public struct ConsoleModeView: View {
             HStack(spacing: 16) {
                 HStack(spacing: 20) {
                     HStack(spacing: 6) {
-                        ConsoleInputPromptView(glyph: .dpad, inputMode: activeInputMode, size: 18, onLightSurface: false, compactKeyboard: true, verticalArrows: true)
+                        ConsoleInputPromptView(glyph: .dpad, inputMode: activeInputMode, size: (18.0 * cs).rounded(), onLightSurface: false, compactKeyboard: true, verticalArrows: true)
                         Text("Navigate")
                     }
 
@@ -1564,14 +1618,14 @@ public struct ConsoleModeView: View {
                         onActivateSystemRow(state.focusedSystemRow)
                     } label: {
                         HStack(spacing: 6) {
-                            ConsoleInputPromptView(glyph: .a, inputMode: activeInputMode, size: 16, onLightSurface: false, compactKeyboard: true)
+                            ConsoleInputPromptView(glyph: .a, inputMode: activeInputMode, size: (16.0 * cs).rounded(), onLightSurface: false, compactKeyboard: true)
                             Text("Select")
                         }
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.system(size: 11.5 * max(0.92, cs), weight: .medium))
                 .foregroundStyle(ConsoleModeSpec.theaterMuted)
 
                 Spacer()
@@ -1580,9 +1634,10 @@ public struct ConsoleModeView: View {
             }
             .padding(.top, 4)
         }
-        .padding(.horizontal, 44)
-        .padding(.top, 10)
-        .padding(.bottom, 22)
+        .frame(maxWidth: utilityContentMaxWidth)
+        .padding(.horizontal, edgePadding)
+        .padding(.top, (10.0 * cs).rounded())
+        .padding(.bottom, (22.0 * cs).rounded())
     }
 
     private func consoleSystemRowView(
@@ -1627,7 +1682,7 @@ public struct ConsoleModeView: View {
                     .foregroundStyle(valueColor)
             }
             .padding(.horizontal, 16)
-            .frame(height: ConsoleModeSpec.systemRowHeight)
+            .frame(height: (ConsoleModeSpec.systemRowHeight * cs).rounded())
             .background {
                 if isFocused {
                     RoundedRectangle(cornerRadius: ConsoleModeSpec.systemRowRadius, style: .continuous)
@@ -1748,7 +1803,7 @@ public struct ConsoleModeView: View {
                 .foregroundStyle(ConsoleModeSpec.theaterInk.opacity(0.52))
                 .padding(.top, 4)
             }
-            .frame(maxWidth: ConsoleModeSpec.menuMaxWidth)
+            .frame(maxWidth: (ConsoleModeSpec.menuMaxWidth * cs).rounded())
             .padding(.horizontal, 16)
         }
     }
@@ -1829,7 +1884,7 @@ public struct ConsoleModeView: View {
                     .background(Circle().fill(tunePillBg))
             }
             .padding(.horizontal, 16)
-            .frame(height: ConsoleModeSpec.menuControllerRowHeight)
+            .frame(height: (ConsoleModeSpec.menuControllerRowHeight * cs).rounded())
             .background(menuFocusBackground(for: .controller))
             .contentShape(RoundedRectangle(cornerRadius: ConsoleModeSpec.menuRowRadius, style: .continuous))
         }
@@ -1864,7 +1919,7 @@ public struct ConsoleModeView: View {
                     .foregroundStyle(statusColor)
             }
             .padding(.horizontal, 16)
-            .frame(height: ConsoleModeSpec.menuStandardRowHeight)
+            .frame(height: (ConsoleModeSpec.menuStandardRowHeight * cs).rounded())
             .background(menuFocusBackground(for: .performanceHUD))
             .contentShape(RoundedRectangle(cornerRadius: ConsoleModeSpec.menuRowRadius, style: .continuous))
         }
@@ -1890,7 +1945,7 @@ public struct ConsoleModeView: View {
                     .foregroundStyle(valueColor)
             }
             .padding(.horizontal, 16)
-            .frame(height: ConsoleModeSpec.menuStandardRowHeight)
+            .frame(height: (ConsoleModeSpec.menuStandardRowHeight * cs).rounded())
             .background(menuFocusBackground(for: .frameLimit))
             .contentShape(RoundedRectangle(cornerRadius: ConsoleModeSpec.menuRowRadius, style: .continuous))
         }
@@ -1930,7 +1985,7 @@ public struct ConsoleModeView: View {
                 }
             }
             .padding(.horizontal, 16)
-            .frame(height: ConsoleModeSpec.menuStandardRowHeight)
+            .frame(height: (ConsoleModeSpec.menuStandardRowHeight * cs).rounded())
             .background(menuFocusBackground(for: .volume))
             .contentShape(RoundedRectangle(cornerRadius: ConsoleModeSpec.menuRowRadius, style: .continuous))
         }
