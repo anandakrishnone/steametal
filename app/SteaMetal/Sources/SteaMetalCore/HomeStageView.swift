@@ -35,6 +35,7 @@ public struct HomeStageView: View {
     public let playabilitySheetReport: PlayabilityReport?
     public let playabilitySheetBenchmark: RecordedGameBenchmark?
     public let initialPlayabilityTab: PlayabilitySheetTab
+    public let initialPerformanceSubTab: PerformanceSubTab
     public let isGpuGuardEnabled: Bool
     public let showControllerNavHint: Bool
     public let controllerPromptStyle: ControllerPromptStyle
@@ -90,6 +91,7 @@ public struct HomeStageView: View {
         playabilitySheetReport: PlayabilityReport? = nil,
         playabilitySheetBenchmark: RecordedGameBenchmark? = nil,
         initialPlayabilityTab: PlayabilitySheetTab = .expected,
+        initialPerformanceSubTab: PerformanceSubTab = .live,
         isGpuGuardEnabled: Bool = true,
         showControllerNavHint: Bool = false,
         controllerPromptStyle: ControllerPromptStyle = .xbox,
@@ -139,6 +141,7 @@ public struct HomeStageView: View {
         self.playabilitySheetReport = playabilitySheetReport
         self.playabilitySheetBenchmark = playabilitySheetBenchmark
         self.initialPlayabilityTab = initialPlayabilityTab
+        self.initialPerformanceSubTab = initialPerformanceSubTab
         self.isGpuGuardEnabled = isGpuGuardEnabled
         self.showControllerNavHint = showControllerNavHint
         self.controllerPromptStyle = controllerPromptStyle
@@ -239,11 +242,13 @@ public struct HomeStageView: View {
                                 frametimesMs: frametimesMs,
                                 frametimeMetrics: frametimeMetrics,
                                 backgroundTasks: backgroundTasks,
-                                logStore: logStore ?? SteaMetalLogStore()
+                                logStore: logStore ?? SteaMetalLogStore(),
+                                activeGame: games.indices.contains(clampedActiveIndex) ? games[clampedActiveIndex] : nil,
+                                initialSubTab: initialPerformanceSubTab
                             )
-                            .frame(maxWidth: 1152)
+                            .frame(maxWidth: 1080)
                             .padding(.horizontal, 44)
-                            .padding(.top, 22)
+                            .padding(.top, 16)
                             .transition(.opacity)
 
                         case .system:
