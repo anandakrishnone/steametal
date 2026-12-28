@@ -1418,11 +1418,12 @@ private struct SnapshotRunner {
         for f in sampleFrames { profiler.record(frametimeMs: f, width: 1920, height: 1080) }
         let metrics = profiler.computeMetrics()
 
-        // 01: Desktop Home Carousel (1200x780, live Steam artwork)
+        // 01: Desktop Home Carousel (1200x780, live Steam artwork + Bell dot)
         try renderLiveWindow(
             HomeStageView(
                 games: liveGames,
                 activeGameIndex: .constant(0),
+                hasNotificationBadge: true,
                 connectedDevices: [dualSense],
                 hardwareSpec: hw,
                 deviceIdentity: identity,
@@ -1630,7 +1631,76 @@ private struct SnapshotRunner {
             filename: "live_12_console_menu.png"
         )
 
-        print("Live audit rendered 12 screens (\(liveGames.count) real local games) -> \(outputDir.path)")
+        // 13: Locked Notifications Drawer (02 Steam Navy Hero + Update Available + Recent Feed)
+        let updateAvailableChecker = AutoUpdateChecker(currentVersion: SteaMetalVersion(major: 0, minor: 1, patch: 0, prerelease: "beta"))
+        updateAvailableChecker.status = .updateAvailable(
+            ReleaseUpdateInfo(
+                version: SteaMetalVersion(major: 0, minor: 2, patch: 0, prerelease: "beta"),
+                tagName: "v0.2.0-beta",
+                title: "SteaMetal 0.2.0-beta",
+                releaseNotes: "Refined Steam library sync and notifications drawer.",
+                downloadURL: URL(string: "https://github.com/anandakrishnone/steametal/releases/download/v0.2.0-beta/SteaMetal-0.2.0-beta-AppleSilicon.dmg")!
+            )
+        )
+        let sampleActivities: [NotificationActivityItem] = [
+            NotificationActivityItem(
+                kind: .sync,
+                title: "Library synced",
+                subtitle: "\(liveGames.count) games ready on \(hw.chipName)",
+                timestamp: Date().addingTimeInterval(-120)
+            ),
+            NotificationActivityItem(
+                kind: .controller,
+                title: "DualSense connected",
+                subtitle: "Bluetooth · 86%",
+                timestamp: Date().addingTimeInterval(-420)
+            )
+        ]
+        try renderLiveWindow(
+            HomeStageView(
+                games: liveGames,
+                activeGameIndex: .constant(0),
+                isNotificationsPanelOpen: .constant(true),
+                notificationActivities: sampleActivities,
+                hasNotificationBadge: true,
+                connectedDevices: [dualSense],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                updateChecker: updateAvailableChecker,
+                signedInAccountName: "anandakrishnone"
+            ),
+            theme: .dark,
+            size: CGSize(width: 1200, height: 780),
+            filename: "live_13_notifications_update.png"
+        )
+
+        // 14: Locked Notifications Drawer Empty State (Pinned Steam Navy Up to Date + Quiet Stillness)
+        let upToDateChecker = AutoUpdateChecker(currentVersion: SteaMetalVersion(major: 0, minor: 2, patch: 0, prerelease: "beta"))
+        upToDateChecker.status = .upToDate(
+            current: SteaMetalVersion(major: 0, minor: 2, patch: 0, prerelease: "beta"),
+            checkedAt: Date()
+        )
+        try renderLiveWindow(
+            HomeStageView(
+                games: liveGames,
+                activeGameIndex: .constant(0),
+                isNotificationsPanelOpen: .constant(true),
+                notificationActivities: [],
+                hasNotificationBadge: false,
+                connectedDevices: [dualSense],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                updateChecker: upToDateChecker,
+                signedInAccountName: "anandakrishnone"
+            ),
+            theme: .dark,
+            size: CGSize(width: 1200, height: 780),
+            filename: "live_14_notifications_empty.png"
+        )
+
+        print("Live audit rendered 14 screens (\(liveGames.count) real local games) -> \(outputDir.path)")
     }
 
     private func renderLiveWindow<V: View>(_ view: V, theme: SteaMetalTheme, size: CGSize, filename: String) throws {
