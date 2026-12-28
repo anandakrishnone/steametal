@@ -348,6 +348,17 @@ public enum PlayabilityVerdict: String, Sendable, Equatable, CaseIterable {
     case lowStorage = "Low Storage"
     case unsupported = "Not Supported"
 
+    /// Consumer-facing verdict label shown directly below the Tick Dial gauge.
+    public var displayBadgeTitle: String {
+        switch self {
+        case .runsGreat: return "Optimal"
+        case .playable: return "Playable"
+        case .tweaksNeeded: return "Needs Tweaks"
+        case .lowStorage: return "Low Storage"
+        case .unsupported: return "Not Supported"
+        }
+    }
+
     public var isInstallRecommended: Bool {
         switch self {
         case .runsGreat, .playable, .tweaksNeeded: return true
@@ -392,6 +403,284 @@ public struct PlayabilityReport: Sendable, Equatable, Identifiable {
     public let recommendations: [String]
 
     public var id: String { appID }
+
+    /// Concise smoothness readout for the locked Expected view hairline row.
+    public var smoothnessDisplayLabel: String {
+        if verdict == .unsupported {
+            return primaryBottleneck == .antiCheat ? "Windows Anti-Cheat" : primaryBottleneck.rawValue
+        }
+        return "1% Low \(predictedLow1PctFPS) FPS"
+    }
+
+    /// Concise consumer graphics preset label (e.g., "1080p · High").
+    public var graphicsPresetLabel: String {
+        if verdict == .unsupported { return "Unavailable" }
+        let quality: String
+        if recommendedResolution == "1440p" {
+            quality = "Ultra"
+        } else if recommendedResolution == "900p" {
+            quality = "Medium"
+        } else if verdict == .runsGreat {
+            quality = "High"
+        } else {
+            quality = "Balanced"
+        }
+        return "\(recommendedResolution) · \(quality)"
+    }
+
+    /// Concise upscaling label without technical multiplier jargon.
+    public var upscalingDisplayLabel: String {
+        if verdict == .unsupported { return "Off" }
+        let lower = recommendedMetalFX.lowercased()
+        if lower.contains("quality") { return "MetalFX Quality" }
+        if lower.contains("balanced") { return "MetalFX Balanced" }
+        if lower.contains("performance") { return "MetalFX Performance" }
+        if lower == "off" { return "Native" }
+        return recommendedMetalFX
+    }
+
+    /// Primary footer CTA label before a game has been played.
+    public var primaryActionTitle: String {
+        switch verdict {
+        case .runsGreat, .playable, .tweaksNeeded:
+            return "Install with Preset"
+        case .lowStorage:
+            let deficit = max(1, Int((requiredSpaceGB - availableSpaceGB).rounded(.up)))
+            return "Free \(deficit) GB First"
+        case .unsupported:
+            return "Not Supported"
+        }
+    }
+}
+
+// MARK: - Recorded Original Benchmark Model (Populates After Playing)
+
+public struct RecordedGameBenchmark: Sendable, Equatable, Codable, Identifiable {
+    public let appID: String
+    public let hardwareChipName: String
+    public let averageFPS: Int
+    public let low1PctFPS: Int
+    public let peakFPS: Int
+    public let stutterCount: Int
+    public let gpuAveragePercent: Int
+    public let peakMemoryGB: Double
+    public let thermalLabel: String
+    public let sessionDurationMinutes: Int
+    public let graphicsPresetLabel: String
+    public let fpsSamples: [Double]
+    public let recordedAt: Date
+
+    public var id: String { appID }
+
+    public init(
+        appID: String,
+        hardwareChipName: String,
+        averageFPS: Int,
+        low1PctFPS: Int,
+        peakFPS: Int,
+        stutterCount: Int,
+        gpuAveragePercent: Int,
+        peakMemoryGB: Double,
+        thermalLabel: String,
+        sessionDurationMinutes: Int,
+        graphicsPresetLabel: String,
+        fpsSamples: [Double],
+        recordedAt: Date = Date()
+    ) {
+        self.appID = appID
+        self.hardwareChipName = hardwareChipName
+        self.averageFPS = averageFPS
+        self.low1PctFPS = low1PctFPS
+        self.peakFPS = peakFPS
+        self.stutterCount = stutterCount
+        self.gpuAveragePercent = gpuAveragePercent
+        self.peakMemoryGB = peakMemoryGB
+        self.thermalLabel = thermalLabel
+        self.sessionDurationMinutes = sessionDurationMinutes
+        self.graphicsPresetLabel = graphicsPresetLabel
+        self.fpsSamples = fpsSamples
+        self.recordedAt = recordedAt
+    }
+
+    public func delta(vsExpected expectedFPS: Int) -> Int {
+        averageFPS - expectedFPS
+    }
+
+    public func deltaLabel(vsExpected expectedFPS: Int) -> String {
+        let d = delta(vsExpected: expectedFPS)
+        if d > 0 { return "+\(d) vs Expected" }
+        if d < 0 { return "\(d) vs Expected" }
+        return "Exact match"
+    }
+
+    public var stutterLabel: String {
+        stutterCount == 0 ? "0 hitches" : "\(stutterCount) hitches"
+    }
+
+    public var sessionDurationLabel: String {
+        if sessionDurationMinutes >= 60 {
+            let hrs = sessionDurationMinutes / 60
+            let mins = sessionDurationMinutes % 60
+            return mins == 0 ? "\(hrs)h recorded" : "\(hrs)h \(mins)m recorded"
+        }
+        return "\(max(1, sessionDurationMinutes))m recorded"
+    }
+
+    public var isThermallyCool: Bool {
+        thermalLabel.lowercased() == "cool"
+    }
+
+    /// Normalized 0...100 fill score driving the Tick Dial arc and illuminated inner ticks.
+    public var dialScore: Int {
+        let bonus = averageFPS >= 58 ? 35.0 : 22.0
+        return min(99, max(24, Int(((Double(averageFPS) / 120.0) * 65.0 + bonus).rounded())))
+    }
+
+    /// Synthesizes a real recorded benchmark from live m4bench frametimes and Apple Silicon telemetry.
+    public static func fromLiveSession(
+        appID: String,
+        hardware: MacHardwareSpec,
+        metrics: FrametimeMetrics,
+        frametimesMs: [Double],
+        telemetry: SystemTelemetrySnapshot,
+        durationMinutes: Int,
+        graphicsPresetLabel: String
+    ) -> RecordedGameBenchmark? {
+        guard metrics.sampleCount > 0, metrics.avgFps > 0 else { return nil }
+        let avg = max(1, Int(metrics.avgFps.rounded()))
+        let low1 = max(1, Int(metrics.low1PctFps.rounded()))
+        let fpsCurve: [Double] = {
+            let raw = frametimesMs.compactMap { ms -> Double? in
+                guard ms > 1.0 else { return nil }
+                return min(144.0, 1000.0 / ms)
+            }
+            guard !raw.isEmpty else { return Array(repeating: Double(avg), count: 22) }
+            if raw.count <= 22 { return raw }
+            let stride = Double(raw.count - 1) / 21.0
+            return (0..<22).map { idx in raw[min(raw.count - 1, Int((Double(idx) * stride).rounded()))] }
+        }()
+        let peak = max(avg, Int((fpsCurve.max() ?? Double(avg)).rounded()))
+        let thermal = (telemetry.thermal == .nominal || telemetry.thermal == .fair) ? "Cool" : "Warm"
+        let peakMem = max(1.0, (telemetry.wineMemoryMB / 1024.0) + (telemetry.gpuInUseMemoryMB / 1024.0))
+
+        return RecordedGameBenchmark(
+            appID: appID,
+            hardwareChipName: hardware.chipName,
+            averageFPS: avg,
+            low1PctFPS: low1,
+            peakFPS: peak,
+            stutterCount: metrics.stutterCount,
+            gpuAveragePercent: min(100, max(1, Int(telemetry.gpuPercent.rounded()))),
+            peakMemoryGB: (peakMem * 10).rounded() / 10,
+            thermalLabel: thermal,
+            sessionDurationMinutes: max(1, durationMinutes),
+            graphicsPresetLabel: graphicsPresetLabel,
+            fpsSamples: fpsCurve
+        )
+    }
+
+    /// Deterministic sample recorded benchmark for UI previews and Retina snapshot verification.
+    public static func sampleRecorded(
+        for game: GameLibraryItem,
+        report: PlayabilityReport,
+        hardware: MacHardwareSpec
+    ) -> RecordedGameBenchmark? {
+        guard report.verdict.isInstallRecommended, report.predictedAvgFPS > 0 else { return nil }
+        let delta: Int
+        let duration: Int
+        switch game.id {
+        case "1426210": delta = 4; duration = 42
+        case "1091500": delta = -2; duration = 78
+        case "367520":  delta = 0; duration = 56
+        default:        delta = 2; duration = 35
+        }
+        let actualFPS = min(120, max(22, report.predictedAvgFPS >= 118 ? report.predictedAvgFPS : report.predictedAvgFPS + delta))
+        let memTight = report.estimatedMemoryGB > report.availableMemoryPoolGB * 0.94
+        let low1 = max(16, Int((Double(actualFPS) * (memTight ? 0.74 : 0.83)).rounded()))
+        let peak = min(120, Int((Double(actualFPS) * (actualFPS >= 115 ? 1.0 : 1.18)).rounded()))
+        let stutters = memTight ? 3 : 0
+        let gpuAvg = min(97, max(18, Int((Double(60) / max(18.0, Double(actualFPS)) * 68.0).rounded())))
+        let peakMem = ((min(Double(hardware.unifiedMemoryGB) - 1.2, report.estimatedMemoryGB + 0.4)) * 10).rounded() / 10
+        let thermal = gpuAvg >= 86 ? "Warm" : "Cool"
+
+        let seed = Double(abs(game.id.hashValue % 7))
+        let samples: [Double] = (0..<22).map { i in
+            let wave = sin(Double(i) * 0.58 + seed) * (Double(actualFPS) * 0.055)
+                + cos(Double(i) * 1.15) * (Double(actualFPS) * 0.03)
+            let dip = (stutters > 0 && (i == 8 || i == 15)) ? -(Double(actualFPS) * 0.16) : 0
+            return max(15.0, min(120.0, ((Double(actualFPS) + wave + dip) * 10).rounded() / 10))
+        }
+
+        return RecordedGameBenchmark(
+            appID: game.id,
+            hardwareChipName: hardware.chipName,
+            averageFPS: actualFPS,
+            low1PctFPS: low1,
+            peakFPS: peak,
+            stutterCount: stutters,
+            gpuAveragePercent: gpuAvg,
+            peakMemoryGB: peakMem,
+            thermalLabel: thermal,
+            sessionDurationMinutes: duration,
+            graphicsPresetLabel: report.graphicsPresetLabel,
+            fpsSamples: samples
+        )
+    }
+}
+
+/// Lightweight JSON store for per-game recorded benchmarks (written only after real play sessions).
+public final class RecordedBenchmarkStore: @unchecked Sendable {
+    private let lock = NSLock()
+    private let storageURL: URL?
+    private var records: [String: RecordedGameBenchmark]
+
+    public init(storageURL: URL? = RecordedBenchmarkStore.defaultStorageURL()) {
+        self.storageURL = storageURL
+        self.records = [:]
+        if let storageURL,
+           let data = try? Data(contentsOf: storageURL),
+           let decoded = try? JSONDecoder().decode([String: RecordedGameBenchmark].self, from: data) {
+            self.records = decoded
+        }
+    }
+
+    public static func defaultStorageURL() -> URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support", isDirectory: true)
+        return base.appendingPathComponent("SteaMetal", isDirectory: true).appendingPathComponent("benchmarks.json")
+    }
+
+    public func benchmark(for appID: String) -> RecordedGameBenchmark? {
+        lock.lock()
+        defer { lock.unlock() }
+        return records[appID]
+    }
+
+    public func save(_ benchmark: RecordedGameBenchmark) {
+        lock.lock()
+        records[benchmark.appID] = benchmark
+        let snapshot = records
+        lock.unlock()
+
+        guard let storageURL else { return }
+        let dir = storageURL.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        if let encoded = try? JSONEncoder().encode(snapshot) {
+            try? encoded.write(to: storageURL, options: .atomic)
+        }
+    }
+
+    public func clear(for appID: String) {
+        lock.lock()
+        records.removeValue(forKey: appID)
+        let snapshot = records
+        lock.unlock()
+
+        guard let storageURL else { return }
+        if let encoded = try? JSONEncoder().encode(snapshot) {
+            try? encoded.write(to: storageURL, options: .atomic)
+        }
+    }
 }
 
 // MARK: - Pre-Install Playability & Spec Compatibility Engine (5 Optimization Loops)
