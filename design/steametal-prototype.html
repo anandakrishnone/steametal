@@ -7174,9 +7174,7 @@
     ];
 
     const OV_NAV_VARS = [
-      { id: "ps-tabler-outline", idx: "01", name: "PS · Tabler Outline (MIT)", short: "Tabler Outline", desc: "Xbox & Switch locked on Kenney Outline (CC0). PlayStation face buttons use Tabler Icons (MIT) crisp outline rings with balanced breathing room and uniform stroke weight." },
-      { id: "ps-promptfont", idx: "02", name: "PS · PromptFont (SIL OFL)", short: "PromptFont", desc: "Xbox & Switch locked on Kenney Outline (CC0). PlayStation face buttons use Shinmera PromptFont (SIL OFL) crisp solid knock-out discs with refined PS5 thin-line symbols." },
-      { id: "ps-al2009-matte", idx: "03", name: "PS · AL2009man Matte (MIT)", short: "AL2009man Matte", desc: "Xbox & Switch locked on Kenney Outline (CC0). PlayStation face buttons use AL2009man (MIT) dark matte DualSense discs with thin colored Cross, Circle, Square, and Triangle." }
+      { id: "cinema-shelf", idx: "01", name: "Cinema Shelf", short: "Cinema Shelf", desc: "Locked button packs (Xbox & Switch: Kenney Outline CC0; PlayStation: AL2009man Matte MIT). Clean official game logo + Last played only above the 6-game shelf." }
     ];
 
     const OV_MAC_TIERS = [
@@ -7573,33 +7571,28 @@
     }
 
     const OV_NAV_GAMES = [
-      { id: "1426210", title: "It Takes Two", sub: "1080p High · Last played 2h ago", fpsNum: 74, score: 86, fps: "74 FPS", verdict: "Optimal", installed: true, art: steamArtSrc("1426210", "header.jpg"), hero: steamArtSrc("1426210", "library_hero.jpg"), logo: steamArtSrc("1426210", "logo.png") },
-      { id: "1091500", title: "Cyberpunk 2077", sub: "900p Medium · Cloud Library", fpsNum: 43, score: 54, fps: "43 FPS", verdict: "Playable", installed: false, art: steamArtSrc("1091500", "header.jpg"), hero: steamArtSrc("1091500", "library_hero.jpg"), logo: steamArtSrc("1091500", "logo.png") },
-      { id: "1245620", title: "Elden Ring", sub: "1080p High · 38h played", fpsNum: 60, score: 82, fps: "60 FPS", verdict: "Optimal", installed: true, art: steamArtSrc("1245620", "header.jpg"), hero: steamArtSrc("1245620", "library_hero.jpg"), logo: steamArtSrc("1245620", "logo.png") },
-      { id: "367520",  title: "Hollow Knight", sub: "1440p Ultra · Native Metal", fpsNum: 120, score: 98, fps: "120 FPS", verdict: "Optimal", installed: true, art: steamArtSrc("367520", "header.jpg"), hero: steamArtSrc("367520", "library_hero.jpg"), logo: steamArtSrc("367520", "logo.png") },
-      { id: "1145350", title: "Hades II", sub: "1440p Ultra · 14h played", fpsNum: 120, score: 96, fps: "120 FPS", verdict: "Optimal", installed: true, art: steamArtSrc("1145350", "header.jpg"), hero: steamArtSrc("1145350", "library_hero.jpg"), logo: steamArtSrc("1145350", "logo.png") },
-      { id: "1057090", title: "Ori and the Will of the Wisps", sub: "1440p High · 9h played", fpsNum: 90, score: 92, fps: "90 FPS", verdict: "Optimal", installed: true, art: steamArtSrc("1057090", "header.jpg"), hero: steamArtSrc("1057090", "library_hero.jpg"), logo: steamArtSrc("1057090", "logo.png") }
+      { id: "1426210", title: "It Takes Two", lastPlayed: "Last played 2h ago", sub: "1080p High · MetalFX Quality", fpsNum: 74, score: 86, fps: "74 FPS", verdict: "Optimal", installed: true, art: steamArtSrc("1426210", "header.jpg"), hero: steamArtSrc("1426210", "library_hero.jpg"), logo: steamArtSrc("1426210", "logo.png") },
+      { id: "1091500", title: "Cyberpunk 2077", lastPlayed: "Not played yet", sub: "900p Medium · MetalFX Performance", fpsNum: 43, score: 54, fps: "43 FPS", verdict: "Playable", installed: false, art: steamArtSrc("1091500", "header.jpg"), hero: steamArtSrc("1091500", "library_hero.jpg"), logo: steamArtSrc("1091500", "logo.png") },
+      { id: "1245620", title: "Elden Ring", lastPlayed: "Last played yesterday", sub: "1080p High · MetalFX Quality", fpsNum: 60, score: 82, fps: "60 FPS", verdict: "Optimal", installed: true, art: steamArtSrc("1245620", "header.jpg"), hero: steamArtSrc("1245620", "library_hero.jpg"), logo: steamArtSrc("1245620", "logo.png") },
+      { id: "367520",  title: "Hollow Knight", lastPlayed: "Last played 3d ago", sub: "1440p Ultra · Native Metal", fpsNum: 120, score: 98, fps: "120 FPS", verdict: "Optimal", installed: true, art: steamArtSrc("367520", "header.jpg"), hero: steamArtSrc("367520", "library_hero.jpg"), logo: steamArtSrc("367520", "logo.png") },
+      { id: "1145350", title: "Hades II", lastPlayed: "Last played 5d ago", sub: "1440p Ultra · Native Metal", fpsNum: 120, score: 96, fps: "120 FPS", verdict: "Optimal", installed: true, art: steamArtSrc("1145350", "header.jpg"), hero: steamArtSrc("1145350", "library_hero.jpg"), logo: steamArtSrc("1145350", "logo.png") },
+      { id: "1057090", title: "Ori and the Will of the Wisps", lastPlayed: "Last played 2w ago", sub: "1440p High · Native Metal", fpsNum: 90, score: 92, fps: "90 FPS", verdict: "Optimal", installed: true, art: steamArtSrc("1057090", "header.jpg"), hero: steamArtSrc("1057090", "library_hero.jpg"), logo: steamArtSrc("1057090", "logo.png") }
     ];
 
     let ovCapUid = 0;
 
-    const OV_PS_PACK_DIRS = ["tabler_outline", "promptfont", "al2009_color"];
-
-    function renderOvGamepadCapSVG(btn, style, inverted = false, size = 20, onDark = null, variantOverride = null) {
-      const vMode = variantOverride !== null ? variantOverride : (ovVarIdx[4] || 0); // 0: Tabler Outline | 1: PromptFont | 2: AL2009man Matte
+    function renderOvGamepadCapSVG(btn, style, inverted = false, size = 20, onDark = null) {
       const darkSurface = onDark === null ? isDark : onDark;
       const onLightBg = (darkSurface && inverted) || (!darkSurface && !inverted);
       const brandPrefix = style === "PS" ? "ps" : (style === "Switch" ? "sw" : "xbox");
       const key = btn === "dpad_lr" ? "dpad" : btn;
       const isFace = key === "a" || key === "b" || key === "x" || key === "y";
 
-      // Xbox & Switch locked on Kenney Outline (CC0); PlayStation face buttons iterate 3 real open-source internet packs
+      // Locked button packs: PlayStation face buttons = AL2009man Matte (MIT); Xbox, Switch, bumpers, Guide/PS/Home = Kenney Outline (CC0) + Simple Icons PS (CC0)
       if (brandPrefix === "ps" && isFace) {
-        const psPack = OV_PS_PACK_DIRS[vMode] || "tabler_outline";
-        const src = `scratch/gamepad_svgs/ps_candidates/${psPack}/ps_${key}.svg`;
-        const wPx = psPack === "al2009_color" ? Math.round(size * 1.04) : Math.round(size * 1.12);
-        const needsInvert = onLightBg && psPack !== "al2009_color";
-        return `<img src="${src}" alt="PS ${btn}" draggable="false" class="ov-cap-svg shrink-0 select-none" style="width:${wPx}px;height:${wPx}px;object-fit:contain;${needsInvert ? "filter:invert(1);" : ""}"/>`;
+        const src = `scratch/gamepad_svgs/ps_candidates/al2009_color/ps_${key}.svg`;
+        const wPx = Math.round(size * 1.04);
+        return `<img src="${src}" alt="PS ${btn}" draggable="false" class="ov-cap-svg shrink-0 select-none" style="width:${wPx}px;height:${wPx}px;object-fit:contain;"/>`;
       }
 
       const src = `scratch/gamepad_svgs/kenney_outline/${brandPrefix}_${key}.svg`;
@@ -7619,15 +7612,15 @@
     }
 
     function renderOvNavMiniThumb(idx) {
-      const psPack = OV_PS_PACK_DIRS[idx] || "tabler_outline";
-      const invLight = !isDark && psPack !== "al2009_color" ? "filter:invert(1);" : "";
-      const sz = 21;
-      return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center gap-2">
-        <img src="scratch/gamepad_svgs/ps_candidates/${psPack}/ps_a.svg" alt="" style="width:${sz}px;height:${sz}px;object-fit:contain;${invLight}"/>
-        <img src="scratch/gamepad_svgs/ps_candidates/${psPack}/ps_b.svg" alt="" style="width:${sz}px;height:${sz}px;object-fit:contain;${invLight}"/>
-        <img src="scratch/gamepad_svgs/ps_candidates/${psPack}/ps_x.svg" alt="" style="width:${sz}px;height:${sz}px;object-fit:contain;${invLight}"/>
-        <img src="scratch/gamepad_svgs/ps_candidates/${psPack}/ps_y.svg" alt="" style="width:${sz}px;height:${sz}px;object-fit:contain;${invLight}"/>
-      </div>`;
+      return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="46" height="30" viewBox="0 0 46 30" fill="none">
+        <rect x="4" y="3" width="38" height="24" rx="5" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.2"/>
+        <line x1="8" y1="13" x2="21" y2="13" stroke="currentColor" stroke-opacity="0.68" stroke-width="1.8" stroke-linecap="round"/>
+        <rect x="28" y="11.5" width="10" height="2.8" rx="1.4" fill="currentColor" fill-opacity="0.58"/>
+        <rect x="7.5" y="18.2" width="7.5" height="5.5" rx="1.3" stroke="currentColor" stroke-opacity="0.82" stroke-width="1.2"/>
+        <rect x="16.5" y="19" width="6.5" height="4.4" rx="1.1" stroke="currentColor" stroke-opacity="0.32" stroke-width="1"/>
+        <rect x="24.5" y="19" width="6.5" height="4.4" rx="1.1" stroke="currentColor" stroke-opacity="0.32" stroke-width="1"/>
+        <rect x="32.5" y="19" width="6" height="4.4" rx="1.1" stroke="currentColor" stroke-opacity="0.26" stroke-width="1"/>
+      </svg></div>`;
     }
 
     function renderOvConsoleDialSVG(g, compact = false) {
@@ -7753,10 +7746,9 @@
           ovNavHeroBuf = nextBufIdx;
         }
 
-        // Choreographed Title Logo + Verdict Glide
+        // Choreographed Title Logo + Last Played Glide
         const metaWrap = document.getElementById("ovConMetaWrap");
         const logoImg = document.getElementById("ovConLogo");
-        const verdictEl = document.getElementById("ovConVerdict");
         const subEl = document.getElementById("ovConSub");
         const playLbl = document.getElementById("ovConPlayLbl");
         if (metaWrap) {
@@ -7769,11 +7761,7 @@
           logoImg.alt = activeG.title;
           logoImg.onerror = function() { this.onerror = null; this.src = steamArtCdn(activeG.id, "logo.png"); };
         }
-        if (verdictEl) {
-          verdictEl.textContent = `${activeG.verdict} · ${activeG.fps}`;
-          verdictEl.style.color = verdictCol;
-        }
-        if (subEl) subEl.textContent = activeG.sub;
+        if (subEl) subEl.textContent = activeG.lastPlayed;
         if (playLbl) playLbl.textContent = activeG.installed ? "Play" : "Install";
         if (metaWrap) {
           void metaWrap.offsetWidth;
@@ -12107,37 +12095,18 @@
             <span>Menu</span>
           </button>`;
 
-        // Keep Cinema Shelf layout locked steady while iterating the 3 pure flat 2D button directions
+        // Clean Cinema Shelf Hero Header: Official Game Logo + Last Played Only (Playability lives under Check)
         const heroHeaderRowHTML = `
           <div class="flex items-end justify-between gap-6">
-            <div id="ovConMetaWrap" class="ov-con-meta-swap space-y-2.5">
+            <div id="ovConMetaWrap" class="ov-con-meta-swap space-y-2">
               <img id="ovConLogo" ${imgAttr(activeG, "logo")} alt="${activeG.title}" class="max-h-[78px] max-w-[310px] w-auto object-contain object-left" style="filter:drop-shadow(0 4px 16px rgba(0,0,0,0.65))"/>
-              <p class="text-[12.5px]" style="color:${conMuted}">
-                <span id="ovConVerdict" class="uppercase tracking-[0.14em] font-semibold text-[11px] mr-2" style="font-family:${f.kicker};color:${verdictCol}">${activeG.verdict} · ${activeG.fps}</span>
-                <span id="ovConSub">${activeG.sub}</span>
-              </p>
+              <p id="ovConSub" class="text-[12.5px] font-medium" style="color:${conMuted}">${activeG.lastPlayed}</p>
             </div>
             <div class="flex items-center gap-2.5 pb-1 shrink-0">
               ${playBtnHTML}
               ${checkBtnHTML}
               ${menuBtnHTML}
             </div>
-          </div>`;
-
-        // Crisp Enlarged Glyph Specimen Bar (compares Xbox, PlayStation, and Switch side by side for active button direction)
-        const specimenRow = (brand, label) => `
-          <div class="flex items-center gap-2.5 px-3 py-1.5 rounded-full" style="background:${isDark ? "rgba(255,255,255,0.035)" : "rgba(18,21,28,0.04)"};border:1px solid ${deskBorder}">
-            <span class="text-[10.5px] font-semibold uppercase tracking-[0.08em] muted w-[64px]" style="font-family:${f.kicker}">${label}</span>
-            ${renderOvGamepadCapSVG("a", brand, false, 22, isDark, vIdx)}
-            ${renderOvGamepadCapSVG("b", brand, false, 22, isDark, vIdx)}
-            ${renderOvGamepadCapSVG("x", brand, false, 22, isDark, vIdx)}
-            ${renderOvGamepadCapSVG("y", brand, false, 22, isDark, vIdx)}
-            <span class="w-px h-3.5 mx-0.5" style="background:${deskBorder}"></span>
-            ${renderOvGamepadCapSVG("lb", brand, false, 20, isDark, vIdx)}
-            ${renderOvGamepadCapSVG("rb", brand, false, 20, isDark, vIdx)}
-            <span class="w-px h-3.5 mx-0.5" style="background:${deskBorder}"></span>
-            ${renderOvGamepadCapSVG("home", brand, false, 20, isDark, vIdx)}
-            ${renderOvGamepadCapSVG("dpad_lr", brand, false, 20, isDark, vIdx)}
           </div>`;
 
         // Persistent Dual-Layer Shell (Desktop Entry + Full-Screen Console Mode both mounted for seamless 480ms spatial morph!)
@@ -12319,13 +12288,6 @@
                   </div>
                 </div>
               </div>
-            </div>
-
-            <!-- Full Brand Glyph Specimen Strip (Xbox · PlayStation · Switch at 22px) -->
-            <div class="flex flex-wrap items-center justify-center gap-2.5">
-              ${specimenRow("Xbox", "Xbox")}
-              ${specimenRow("PS", "PS5")}
-              ${specimenRow("Switch", "Switch")}
             </div>
 
             <!-- Interactive Mode + Hardware-Original Gamepad Strip -->
