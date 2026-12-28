@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 68" width="330" height="68" role="img" aria-label="Download SteaMetal for macOS Apple Silicon (v0.2.0-beta)">
+  <defs>
+    <linearGradient id="dlD-pill" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#EEF2F8"/>
+    </linearGradient>
+    <linearGradient id="dlD-disc" gradientUnits="userSpaceOnUse" x1="16" y1="8" x2="104" y2="112">
+      <stop offset="0%" stop-color="#242936"/>
+      <stop offset="100%" stop-color="#11141C"/>
+    </linearGradient>
+    <clipPath id="dlD-clip">
+      <circle cx="60" cy="60" r="58.2"/>
+    </clipPath>
+    <mask id="dlD-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="120" height="120">
+      <rect width="120" height="120" fill="white"/>
+      <g fill="black" stroke="black" stroke-width="6.8" stroke-linejoin="round" stroke-linecap="round">
+        <circle cx="58.2" cy="76.8" r="14.0"/>
+        <circle cx="75.2" cy="49.2" r="10.2"/>
+        <path d="M 49.4 71.4 Q 60.2 59.2 68.8 45.2 L 81.6 53.0 Q 73.6 67.2 67.2 82.0 Z"/>
+      </g>
+    </mask>
+    <mask id="dlD-crank" maskUnits="userSpaceOnUse" x="0" y="0" width="120" height="120">
+      <rect width="120" height="120" fill="white"/>
+      <circle cx="58.2" cy="76.8" r="6.2" fill="black"/>
+      <circle cx="75.2" cy="49.2" r="6.4" fill="black"/>
+      <circle cx="75.2" cy="49.2" r="3.4" fill="white"/>
+    </mask>
+  </defs>
+
+  <!-- Primary Silk White Pill on GitHub Dark (#0D1117) -->
+  <rect x="1" y="1" width="328" height="66" rx="33" fill="url(#dlD-pill)" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="1"/>
+
+  <!-- Left Concentric SteaMetal Brand Emblem (38x38) -->
+  <svg x="15" y="15" width="38" height="38" viewBox="0 0 120 120">
+    <circle cx="60" cy="60" r="58.2" fill="url(#dlD-disc)"/>
+    <g clip-path="url(#dlD-clip)">
+      <g transform="translate(60 63.13) scale(1.3392) translate(-60 -60)">
+        <path d="M 10 132 L 10 29 L 38.4 29 C 40.7 29 42.6 30.2 43.7 32.3 L 61.5 67.5 L 50.5 82 L 40 57.5 L 40 132 Z" fill="#BFC8D8" mask="url(#dlD-cut)"/>
+        <path d="M 67.6 37.6 L 71.8 30.8 C 72.7 29.6 74.0 29 75.5 29 L 110 29 L 110 132 L 80 132 L 80 58.5 L 67.6 37.6 Z" fill="#BFC8D8" mask="url(#dlD-cut)"/>
+        <g fill="#FFFFFF" mask="url(#dlD-crank)">
+          <circle cx="58.2" cy="76.8" r="14.0"/>
+          <circle cx="75.2" cy="49.2" r="10.2"/>
+          <path d="M 49.4 71.4 Q 60.2 59.2 68.8 45.2 L 81.6 53.0 Q 73.6 67.2 67.2 82.0 Z"/>
+        </g>
+      </g>
+    </g>
+    <circle cx="60" cy="60" r="58.2" fill="none" stroke="rgba(16,18,24,0.14)" stroke-width="2.0"/>
+  </svg>
+
+  <!-- Centered Action Copy -->
+  <text x="69" y="31.5" font-family="'Helvetica Neue', -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif" font-size="16.5" font-weight="600" letter-spacing="-0.025em" fill="#0D1117">Download SteaMetal</text>
+  <text x="69" y="48.5" font-family="'Helvetica Neue', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="11.5" font-weight="500" letter-spacing="-0.005em" fill="#4A5260">macOS Apple Silicon &#183; v0.2.0-beta</text>
+
+  <!-- Right Concentric Download Vessel (38x38) -->
+  <circle cx="296" cy="34" r="19" fill="#0D1117" fill-opacity="0.07"/>
+  <g transform="translate(287 25)" fill="none" stroke="#0D1117" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 9 2.5 L 9 12.2"/>
+    <path d="M 5.2 8.7 L 9 12.5 L 12.8 8.7"/>
+    <path d="M 3.2 15.2 L 14.8 15.2"/>
+  </g>
+</svg>
