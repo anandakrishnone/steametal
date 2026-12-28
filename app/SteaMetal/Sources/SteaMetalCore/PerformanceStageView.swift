@@ -11,6 +11,8 @@ public enum PerformanceSubTab: String, CaseIterable, Sendable, Equatable {
 
 public struct PerformanceStageView: View {
     @Environment(\.steametalTheme) private var theme
+    @Environment(\.steametalSnapshotMode) private var isSnapshot
+    @Environment(\.steametalViewport) private var viewport
     @Namespace private var segNamespace
 
     public let hardware: MacHardwareSpec
@@ -186,28 +188,47 @@ public struct PerformanceStageView: View {
                 .fill(surfLine)
                 .frame(height: 1)
 
-            // Crossfading Full-Canvas Stage (Zero Card Boxes, Zero Layout Shift)
-            ZStack {
-                livePane
-                    .opacity(selectedSubTab == .live ? 1 : 0)
-                    .offset(y: selectedSubTab == .live ? 0 : 6)
-                    .allowsHitTesting(selectedSubTab == .live)
+            // Crossfading Full-Canvas Stage (Zero Card Boxes, Zero Layout Shift, Scroll-Safe on Compact Windows)
+            GeometryReader { stageProxy in
+                ZStack {
+                    paneContainer(minHeight: stageProxy.size.height) { livePane }
+                        .opacity(selectedSubTab == .live ? 1 : 0)
+                        .offset(y: selectedSubTab == .live ? 0 : 6)
+                        .allowsHitTesting(selectedSubTab == .live)
 
-                backgroundPane
-                    .opacity(selectedSubTab == .background ? 1 : 0)
-                    .offset(y: selectedSubTab == .background ? 0 : 6)
-                    .allowsHitTesting(selectedSubTab == .background)
+                    paneContainer(minHeight: stageProxy.size.height) { backgroundPane }
+                        .opacity(selectedSubTab == .background ? 1 : 0)
+                        .offset(y: selectedSubTab == .background ? 0 : 6)
+                        .allowsHitTesting(selectedSubTab == .background)
 
-                logsPane
-                    .opacity(selectedSubTab == .logs ? 1 : 0)
-                    .offset(y: selectedSubTab == .logs ? 0 : 6)
-                    .allowsHitTesting(selectedSubTab == .logs)
+                    paneContainer(minHeight: stageProxy.size.height) { logsPane }
+                        .opacity(selectedSubTab == .logs ? 1 : 0)
+                        .offset(y: selectedSubTab == .logs ? 0 : 6)
+                        .allowsHitTesting(selectedSubTab == .logs)
+                }
+                .frame(width: stageProxy.size.width, height: stageProxy.size.height)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
             .animation(.spring(response: 0.34, dampingFraction: 0.84), value: selectedSubTab)
         }
         .padding(.bottom, 28)
+    }
+
+    @ViewBuilder
+    private func paneContainer<Content: View>(
+        minHeight: CGFloat,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        if isSnapshot {
+            content()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ScrollView(.vertical, showsIndicators: false) {
+                content()
+                    .frame(maxWidth: .infinity, minHeight: max(0, minHeight), alignment: .top)
+            }
+        }
     }
 
     // MARK: - Top Session Identity & Spring-Sliding Sub-Tab Switcher
@@ -288,11 +309,12 @@ public struct PerformanceStageView: View {
     // MARK: - Pane 1: Pure Floating Live Telemetry (Tick Dial + Wave + 4 Open-Arc Hardware Dials)
 
     private var livePane: some View {
-        VStack(spacing: 0) {
-            Spacer(minLength: 16)
+        let s = viewport.scale
+        return VStack(spacing: 0) {
+            Spacer(minLength: (14.0 * s).rounded())
 
             // Hero Split: Floating Tick Dial left + Floating Smooth Wave right
-            HStack(alignment: .center, spacing: 36) {
+            HStack(alignment: .center, spacing: (36.0 * s).rounded()) {
                 VStack(spacing: 6) {
                     PlayabilityTickDialView(
                         fillFraction: fpsDialFill,
@@ -303,32 +325,32 @@ public struct PerformanceStageView: View {
                         ink: hasLiveSession ? ink : mutedInk,
                         mutedInk: mutedInk,
                         isBlocked: false,
-                        dialWidth: 152,
-                        dialHeight: 128,
-                        valueSize: 44,
-                        unitSize: 10
+                        dialWidth: (148.0 * s).rounded(),
+                        dialHeight: (124.0 * s).rounded(),
+                        valueSize: (44.0 * s).rounded(),
+                        unitSize: 10.0 * max(0.92, s)
                     )
 
                     Text((hasLiveSession ? thermalTitle : "Standby").uppercased())
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .font(.system(size: 11 * max(0.92, s), weight: .semibold, design: .rounded))
                         .tracking(1.54)
                         .foregroundStyle(thermalColor)
 
                     Text(hasLiveSession ? "1% Low \(low1PctFPS) · Peak \(peakFPS)" : thermalSubtitle)
-                        .font(.system(size: 11.5, weight: .regular).monospacedDigit())
+                        .font(.system(size: 11.5 * max(0.92, s), weight: .regular).monospacedDigit())
                         .foregroundStyle(mutedInk)
                 }
-                .frame(width: 260)
+                .frame(width: (248.0 * s).rounded())
 
                 VStack(spacing: 12) {
                     HStack(alignment: .firstTextBaseline) {
                         Text("LIVE FRAME PACING")
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.system(size: 11 * max(0.92, s), weight: .semibold))
                             .tracking(1.32)
                             .foregroundStyle(mutedInk)
                         Spacer()
                         Text(hasLiveSession ? "\(stutterLabel) · \(String(format: "%.1f ms", frametimeMetrics.avgMs))" : "Idle")
-                            .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                            .font(.system(size: 11.5 * max(0.92, s), weight: .semibold).monospacedDigit())
                             .foregroundStyle(hasLiveSession ? stutterColor : mutedInk)
                     }
 
@@ -339,19 +361,19 @@ public struct PerformanceStageView: View {
                         referenceLineColor: ink.opacity(0.14),
                         labelColor: ink.opacity(0.42)
                     )
-                    .frame(height: 136)
+                    .frame(height: (104.0 * s).rounded())
                 }
                 .frame(maxWidth: .infinity)
             }
 
-            Spacer(minLength: 20)
+            Spacer(minLength: (18.0 * s).rounded())
 
             Rectangle()
                 .fill(surfLine)
                 .frame(height: 1)
 
             // 4 Matching Floating Open-Arc Hardware Dials
-            HStack(spacing: 24) {
+            HStack(spacing: (24.0 * s).rounded()) {
                 PerformanceMiniDialView(
                     label: "GPU",
                     valueText: "\(gpuPercent)%",
@@ -362,7 +384,8 @@ public struct PerformanceStageView: View {
                     trackColor: barTrack,
                     valueColor: ink,
                     ink: ink,
-                    mutedInk: mutedInk
+                    mutedInk: mutedInk,
+                    scale: s
                 )
                 .frame(maxWidth: .infinity)
 
@@ -376,7 +399,8 @@ public struct PerformanceStageView: View {
                     trackColor: barTrack,
                     valueColor: ink,
                     ink: ink,
-                    mutedInk: mutedInk
+                    mutedInk: mutedInk,
+                    scale: s
                 )
                 .frame(maxWidth: .infinity)
 
@@ -390,7 +414,8 @@ public struct PerformanceStageView: View {
                     trackColor: barTrack,
                     valueColor: memoryTight ? amberColor : ink,
                     ink: ink,
-                    mutedInk: mutedInk
+                    mutedInk: mutedInk,
+                    scale: s
                 )
                 .frame(maxWidth: .infinity)
 
@@ -404,11 +429,12 @@ public struct PerformanceStageView: View {
                     trackColor: barTrack,
                     valueColor: thermalColor,
                     ink: ink,
-                    mutedInk: mutedInk
+                    mutedInk: mutedInk,
+                    scale: s
                 )
                 .frame(maxWidth: .infinity)
             }
-            .padding(.top, 26)
+            .padding(.top, (24.0 * s).rounded())
             .padding(.horizontal, 16)
         }
         .padding(.vertical, 8)
@@ -621,19 +647,47 @@ public struct PerformanceMiniDialView: View {
     public let valueColor: Color
     public let ink: Color
     public let mutedInk: Color
+    public let scale: CGFloat
+
+    public init(
+        label: String,
+        valueText: String,
+        unitText: String?,
+        subtitle: String,
+        fillFraction: Double,
+        accent: Color,
+        trackColor: Color,
+        valueColor: Color,
+        ink: Color,
+        mutedInk: Color,
+        scale: CGFloat = 1.0
+    ) {
+        self.label = label
+        self.valueText = valueText
+        self.unitText = unitText
+        self.subtitle = subtitle
+        self.fillFraction = fillFraction
+        self.accent = accent
+        self.trackColor = trackColor
+        self.valueColor = valueColor
+        self.ink = ink
+        self.mutedInk = mutedInk
+        self.scale = scale
+    }
 
     public var body: some View {
-        VStack(spacing: 6) {
+        let s = SteaMetalViewport.clamp(scale, 0.84, 1.32)
+        VStack(spacing: (6.0 * s).rounded()) {
             ZStack {
                 Canvas { ctx, size in
                     let sx = size.width / 84.0
                     let sy = size.height / 74.0
-                    let scale = min(sx, sy)
+                    let canvasScale = min(sx, sy)
                     let cx = size.width * 0.5
-                    let cy = 40.0 * scale + (size.height - 74.0 * scale) * 0.5
+                    let cy = 40.0 * canvasScale + (size.height - 74.0 * canvasScale) * 0.5
                     let center = CGPoint(x: cx, y: cy)
-                    let rad = 31.0 * scale
-                    let strokeW = 4.0 * scale
+                    let rad = 31.0 * canvasScale
+                    let strokeW = 4.0 * canvasScale
                     let clamped = max(0.05, min(1.0, fillFraction))
 
                     var bgArc = Path()
@@ -649,8 +703,8 @@ public struct PerformanceMiniDialView: View {
                         let frac = Double(i) / Double(ticks)
                         let deg = 135.0 + frac * 270.0
                         let radA = deg * .pi / 180.0
-                        let r1 = (i % 6 == 0 ? 22.8 : 24.2) * scale
-                        let r2 = 26.5 * scale
+                        let r1 = (i % 6 == 0 ? 22.8 : 24.2) * canvasScale
+                        let r2 = 26.5 * canvasScale
                         var tick = Path()
                         tick.move(to: CGPoint(x: cx + r1 * cos(radA), y: cy + r1 * sin(radA)))
                         tick.addLine(to: CGPoint(x: cx + r2 * cos(radA), y: cy + r2 * sin(radA)))
@@ -658,34 +712,34 @@ public struct PerformanceMiniDialView: View {
                         ctx.stroke(
                             tick,
                             with: .color(lit ? accent.opacity(0.72) : trackColor),
-                            style: StrokeStyle(lineWidth: 1.2 * scale, lineCap: .round)
+                            style: StrokeStyle(lineWidth: 1.2 * canvasScale, lineCap: .round)
                         )
                     }
                 }
 
                 VStack(spacing: 1.5) {
                     Text(valueText)
-                        .font(.system(size: 15.5, weight: .semibold, design: .rounded).monospacedDigit())
+                        .font(.system(size: 15.5 * s, weight: .semibold, design: .rounded).monospacedDigit())
                         .foregroundStyle(valueColor)
                         .lineLimit(1)
                     if let unitText {
                         Text(unitText)
-                            .font(.system(size: 8.5, weight: .semibold, design: .rounded))
+                            .font(.system(size: 8.5 * s, weight: .semibold, design: .rounded))
                             .tracking(1.0)
                             .foregroundStyle(mutedInk)
                     }
                 }
-                .padding(.top, 6)
+                .padding(.top, (6.0 * s).rounded())
             }
-            .frame(width: 88, height: 76)
+            .frame(width: (88.0 * s).rounded(), height: (76.0 * s).rounded())
 
             VStack(spacing: 2) {
                 Text(label.uppercased())
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .font(.system(size: 11 * max(0.92, s), weight: .semibold, design: .rounded))
                     .tracking(1.32)
                     .foregroundStyle(ink)
                 Text(subtitle)
-                    .font(.system(size: 11, weight: .regular))
+                    .font(.system(size: 11 * max(0.92, s), weight: .regular))
                     .foregroundStyle(mutedInk)
                     .lineLimit(1)
             }
