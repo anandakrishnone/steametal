@@ -121,6 +121,18 @@ public struct SteamLocalUserRecord: Sendable, Equatable {
     }
 }
 
+public struct SteamLocalAppUsage: Sendable, Equatable {
+    public let appID: String
+    public let lastPlayedEpoch: TimeInterval
+    public let playtimeMinutes: Int
+
+    public init(appID: String, lastPlayedEpoch: TimeInterval, playtimeMinutes: Int = 0) {
+        self.appID = appID
+        self.lastPlayedEpoch = lastPlayedEpoch
+        self.playtimeMinutes = playtimeMinutes
+    }
+}
+
 public enum SteamAppFilter {
     /// Non-game Steam runtimes, Proton compatibility tools, and common redistributables.
     public static let excludedToolAppIDs: Set<String> = [
@@ -244,6 +256,29 @@ public enum SteamVDFParser {
             if lhs.mostRecent != rhs.mostRecent { return lhs.mostRecent }
             return lhs.timestamp > rhs.timestamp
         }
+    }
+
+    /// Extracts local Steam `LastPlayed` and `Playtime` records from `userdata/<id>/config/localconfig.vdf`.
+    public static func parseLocalConfigApps(_ raw: String) -> [String: SteamLocalAppUsage] {
+        let root = parse(raw)
+        let store = root[ci: "UserLocalConfigStore"] ?? root
+        guard let appsNode = store[ci: "Software"]?[ci: "Valve"]?[ci: "Steam"]?[ci: "apps"]?.objectValue else {
+            return [:]
+        }
+        var result: [String: SteamLocalAppUsage] = [:]
+        for (appID, node) in appsNode {
+            guard appID.allSatisfy(\.isNumber), !appID.isEmpty else { continue }
+            let lastPlayed = TimeInterval(node[ci: "LastPlayed"]?.stringValue ?? "") ?? 0
+            let playtime = Int(node[ci: "Playtime"]?.stringValue ?? "") ?? 0
+            if lastPlayed > 0 || playtime > 0 {
+                result[appID] = SteamLocalAppUsage(
+                    appID: appID,
+                    lastPlayedEpoch: lastPlayed,
+                    playtimeMinutes: playtime
+                )
+            }
+        }
+        return result
     }
 
     /// Scans all `appmanifest_*.acf` files in a `steamapps` folder cleanly.
