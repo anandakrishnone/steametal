@@ -12183,16 +12183,16 @@
                   </div>
 
                   <div class="flex items-center justify-end gap-2 w-[240px]">
-                    <button type="button" onclick="toggleOvConsoleMode(true)" class="tactile h-8 px-3 rounded-full inline-flex items-center gap-1.5 text-[11.5px] font-semibold cursor-pointer" style="background:${deskPill};border:1px solid ${deskBorder};color:${deskInk}">
+                    <button type="button" onclick="toggleOvConsoleMode(true)" title="Enter Console Mode (⇧⌘C)" class="tactile h-8 pl-3 pr-2 rounded-full inline-flex items-center gap-1.5 text-[11.5px] font-semibold cursor-pointer" style="background:${deskPill};border:1px solid ${deskBorder};color:${deskInk}">
                       ${consoleIconSVG}
                       <span>Console</span>
-                      <span class="text-[10px] muted font-medium ml-0.5">⇧⌘C</span>
+                      ${capSlot("home", false, 15, "desk")}
                     </button>
                     <div class="w-8 h-8 rounded-full flex items-center justify-center opacity-70" style="border:1px solid ${deskBorder}">${padIconSVG}</div>
                   </div>
                 </div>
 
-                <div class="flex-1 flex flex-col items-center justify-center px-8 pb-4 min-h-0">
+                <div class="flex-1 flex flex-col items-center justify-center px-8 pb-6 min-h-0">
                   <div class="w-full flex items-center justify-center gap-6">
                     <div class="w-[180px] h-[184px] rounded-[20px] overflow-hidden opacity-45 scale-[0.94] shrink-0" style="border:1px solid ${deskBorder}">
                       <img id="ovDeskPrevImg" ${imgAttr(prevG, "header")} alt="" class="w-full h-full object-cover"/>
@@ -12219,13 +12219,6 @@
                     </div>
                   </div>
                 </div>
-
-                <div class="px-8 pb-5 flex items-center justify-center shrink-0">
-                  <button type="button" onclick="toggleOvConsoleMode(true)" class="tactile inline-flex items-center gap-2.5 px-4 h-[36px] rounded-full text-[11.5px] cursor-pointer" style="background:${cardBg};border:1px solid ${deskBorder}">
-                    ${capSlot("home", false, 20, "desk")}
-                    <span class="font-medium">Press <span data-ov-home-name>${homeBtnName}</span> on controller or <span class="font-semibold">⇧⌘C</span> to enter Console Mode</span>
-                  </button>
-                </div>
               </div>
 
               <!-- LAYER 2: FULL-SCREEN LIVING-ROOM CONSOLE MODE (CINEMA SHELF) -->
@@ -12235,7 +12228,6 @@
                   <img id="ovConHero0" ${imgAttr(activeG, "hero")} alt="" class="ov-con-hero-img" style="opacity:1;transform:scale(1) translateX(0)"/>
                   <img id="ovConHero1" ${imgAttr(activeG, "hero")} alt="" class="ov-con-hero-img" style="opacity:0;transform:scale(1.06)"/>
                   <div class="absolute inset-0" style="background:linear-gradient(180deg, rgba(5,6,9,0.66) 0%, rgba(5,6,9,0.08) 28%, rgba(5,6,9,0.56) 58%, rgba(5,6,9,0.96) 79%, #050609 100%)"></div>
-                  ${vIdx === 2 ? `<div class="absolute inset-0" style="background:linear-gradient(90deg, rgba(5,6,9,0.74) 0%, rgba(5,6,9,0.22) 48%, rgba(5,6,9,0.02) 100%)"></div>` : ""}
                 </div>
 
                 <!-- Minimal Top Console HUD with Spring-Sliding Nav Underline -->
@@ -12315,9 +12307,9 @@
                           <span class="font-medium">Performance Overlay</span>
                           <span class="text-[12px] font-semibold" style="color:${okCol}">On</span>
                         </div>
-                        <button type="button" onclick="toggleOvConsoleMode(false)" class="w-full py-3.5 flex items-center justify-between text-left cursor-pointer">
+                        <button type="button" onclick="toggleOvConsoleMode(false)" title="Exit to Desktop (⇧⌘C)" class="w-full py-3.5 flex items-center justify-between text-left cursor-pointer">
                           <span class="font-semibold">Exit to Desktop</span>
-                          <span class="inline-flex items-center gap-1.5 text-[11.5px]" style="color:${conMuted}">${capSlot("home", false, 18, "con")} ⇧⌘C</span>
+                          <span class="inline-flex items-center gap-1.5 text-[11.5px]" style="color:${conMuted}">${capSlot("home", false, 18, "con")}</span>
                         </button>
                       </div>
                     </div>
