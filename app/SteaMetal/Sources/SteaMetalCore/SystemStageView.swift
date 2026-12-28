@@ -1,201 +1,318 @@
 import SwiftUI
 
-// MARK: - System Tab View (Hardware Spec, Background Auto-Update Layer, Runtime & Appearance)
+// MARK: - Locked Desktop System Tab (`03 Editorial About` Box-Free Mac Portrait + Hairline Rows)
 
 public struct SystemStageView: View {
     @Environment(\.steametalTheme) private var theme
     @Environment(\.steametalSnapshotMode) private var isSnapshot
 
     public let hardware: MacHardwareSpec
+    public let deviceIdentity: MacDeviceIdentity
     public let updateChecker: AutoUpdateChecker
+    public let updateStageOverride: ConsoleSystemUpdateStage?
     public let appearance: SteaMetalAppearance
     public let isGpuGuardEnabled: Bool
+    public let graphicsEngine: ConsoleGraphicsEngine
+    public let shaderCacheLabel: String
+    public let signedInAccountName: String?
+    public let onResyncLibrary: () -> Void
+    public let onSignOutOrSignIn: () -> Void
     public let onCheckUpdatesNow: () -> Void
     public let onToggleAutoUpdate: () -> Void
     public let onToggleGpuGuard: () -> Void
+    public let onCycleGraphicsEngine: () -> Void
+    public let onClearShaderCache: () -> Void
     public let onToggleAppearance: () -> Void
 
     public init(
         hardware: MacHardwareSpec,
+        deviceIdentity: MacDeviceIdentity? = nil,
         updateChecker: AutoUpdateChecker,
+        updateStageOverride: ConsoleSystemUpdateStage? = nil,
         appearance: SteaMetalAppearance,
         isGpuGuardEnabled: Bool,
+        graphicsEngine: ConsoleGraphicsEngine = .autoMetal,
+        shaderCacheLabel: String = "2.4 GB",
+        signedInAccountName: String? = nil,
+        onResyncLibrary: @escaping () -> Void = {},
+        onSignOutOrSignIn: @escaping () -> Void = {},
         onCheckUpdatesNow: @escaping () -> Void = {},
         onToggleAutoUpdate: @escaping () -> Void = {},
         onToggleGpuGuard: @escaping () -> Void = {},
+        onCycleGraphicsEngine: @escaping () -> Void = {},
+        onClearShaderCache: @escaping () -> Void = {},
         onToggleAppearance: @escaping () -> Void = {}
     ) {
         self.hardware = hardware
+        self.deviceIdentity = deviceIdentity ?? MacDeviceIdentity.detectCurrent(hardware: hardware)
         self.updateChecker = updateChecker
+        self.updateStageOverride = updateStageOverride
         self.appearance = appearance
         self.isGpuGuardEnabled = isGpuGuardEnabled
+        self.graphicsEngine = graphicsEngine
+        self.shaderCacheLabel = shaderCacheLabel
+        self.signedInAccountName = signedInAccountName
+        self.onResyncLibrary = onResyncLibrary
+        self.onSignOutOrSignIn = onSignOutOrSignIn
         self.onCheckUpdatesNow = onCheckUpdatesNow
         self.onToggleAutoUpdate = onToggleAutoUpdate
         self.onToggleGpuGuard = onToggleGpuGuard
+        self.onCycleGraphicsEngine = onCycleGraphicsEngine
+        self.onClearShaderCache = onClearShaderCache
         self.onToggleAppearance = onToggleAppearance
     }
 
     private var isDark: Bool { theme.isDark }
     private var ink: Color { theme.primaryInk }
     private var mutedInk: Color { theme.mutedInk }
-    private var cardBg: Color { ControllersDrawerSpec.softSurfaceFill(isDark: isDark) }
-    private var borderStroke: Color { ControllersDrawerSpec.borderStroke(isDark: isDark) }
-    private var accentBlue: Color { Color(hex: 0x1C72E2) }
+    private var hairlineColor: Color {
+        isDark ? Color.white.opacity(0.09) : Color(hex: 0x12151C, opacity: 0.09)
+    }
+    private var emeraldColor: Color {
+        isDark ? Color(hex: 0x34D399) : Color(hex: 0x0F7A4D)
+    }
+    private var blueColor: Color {
+        isDark ? Color(hex: 0x4EA1FF) : Color(hex: 0x1C72E2)
+    }
+
+    private var resolvedUpdateStage: ConsoleSystemUpdateStage {
+        if let override = updateStageOverride, override != .current {
+            return override
+        }
+        return ConsoleSystemUpdateStage.from(checkerStatus: updateChecker.status)
+    }
 
     public var body: some View {
-        let content = VStack(alignment: .leading, spacing: 18) {
-            // Hardware Profile Card
-            systemCard(title: "Apple Silicon Hardware") {
-                HStack(spacing: 12) {
-                    specTile("Chip", hardware.chipName)
-                    specTile("GPU", "\(hardware.gpuCores)-Core  \(String(format: "%.1f TF", hardware.estimatedTFLOPS))")
-                    specTile("Unified Memory", "\(hardware.unifiedMemoryGB) GB  \(Int(hardware.memoryBandwidthGBs)) GB/s")
-                    specTile("Free Storage", String(format: "%.0f GB APFS", hardware.availableStorageGB))
-                }
-            }
+        let portrait = MacHardwareArtwork.shared.portrait(forModelIdentifier: deviceIdentity.modelIdentifier)
+        let storageFreeGB = Int(hardware.availableStorageGB.rounded())
+        let updateStage = resolvedUpdateStage
 
-            // Background Auto-Update Layer Card
-            systemCard(title: "Automatic Updates") {
-                VStack(spacing: 12) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("SteaMetal v\(updateChecker.currentVersion.description)")
-                                .font(.system(size: 13.5, weight: .semibold))
-                                .foregroundStyle(ink)
-                            Text(updateChecker.status.shortLabel)
-                                .font(.system(size: 12, weight: .regular))
-                                .foregroundStyle(mutedInk)
-                        }
-                        Spacer()
-                        Button(action: onCheckUpdatesNow) {
-                            Text("Check Now")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 16)
-                                .frame(height: 32)
-                                .background(Capsule().fill(ControllersDrawerSpec.navyBridgeGradient))
-                        }
-                        .buttonStyle(FlatTactileButtonStyle(pressedScale: 0.96))
-                    }
+        let content = VStack(spacing: 0) {
+            Spacer(minLength: 4)
 
-                    Rectangle()
-                        .fill(ControllersDrawerSpec.hairlineColor(isDark: isDark))
-                        .frame(height: 1)
-
-                    toggleRow(
-                        title: "Check quietly at launch",
-                        subtitle: "Uses conditional ETag caching in the background with zero launch delay.",
-                        isOn: updateChecker.isAutoCheckEnabled,
-                        action: onToggleAutoUpdate
+            // Centered Narrow Apple About-This-Mac Vertical Stack (maxWidth: 540, zero card boxes)
+            VStack(spacing: 0) {
+                Image(nsImage: portrait)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 156)
+                    .shadow(
+                        color: Color.black.opacity(isDark ? 0.58 : 0.20),
+                        radius: isDark ? 18 : 14,
+                        x: 0,
+                        y: isDark ? 10 : 7
                     )
-                }
-            }
+                    .accessibilityLabel(deviceIdentity.displayName)
 
-            // Native Engine & Appearance Settings
-            systemCard(title: "Runtime & Appearance") {
-                VStack(spacing: 12) {
-                    toggleRow(
-                        title: "Automatic GPU Guard",
-                        subtitle: "Temporarily pauses idle browser GPU helpers while playing, resuming cleanly on exit.",
-                        isOn: isGpuGuardEnabled,
+                Text(deviceIdentity.displayName)
+                    .font(.system(size: 21, weight: .semibold, design: .rounded))
+                    .tracking(-0.52)
+                    .foregroundStyle(ink)
+                    .padding(.top, 12)
+
+                Text(deviceIdentity.macOSDisplayVersion)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(ink.opacity(0.72))
+                    .padding(.top, 2)
+
+                Text("\(hardware.gpuCores)-Core GPU · \(hardware.unifiedMemoryGB) GB Unified · \(storageFreeGB) GB Free")
+                    .font(.system(size: 11, weight: .regular).monospacedDigit())
+                    .foregroundStyle(mutedInk)
+                    .padding(.top, 4)
+
+                Rectangle()
+                    .fill(hairlineColor)
+                    .frame(height: 1)
+                    .padding(.top, 16)
+                    .padding(.bottom, 2)
+
+                // 6 Clean Box-Free Hairline Rows (zero nested cards, zero iOS switch pills)
+                VStack(spacing: 0) {
+                    steamAccountRow
+
+                    rowDivider
+
+                    updatesRow(stage: updateStage)
+
+                    rowDivider
+
+                    editorialActionRow(
+                        title: "GPU Guard",
+                        value: isGpuGuardEnabled ? "On" : "Off",
+                        valueColor: isGpuGuardEnabled ? emeraldColor : mutedInk,
                         action: onToggleGpuGuard
                     )
 
-                    Rectangle()
-                        .fill(ControllersDrawerSpec.hairlineColor(isDark: isDark))
-                        .frame(height: 1)
+                    rowDivider
 
-                    HStack {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Appearance")
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(ink)
-                            Text(appearance == .dark ? "Obsidian Dark" : "Ceramic Light")
-                                .font(.system(size: 11.5, weight: .regular))
-                                .foregroundStyle(mutedInk)
-                        }
-                        Spacer()
-                        Button(action: onToggleAppearance) {
-                            Text(appearance == .dark ? "Switch to Light" : "Switch to Dark")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(ink)
-                                .padding(.horizontal, 14)
-                                .frame(height: 30)
-                                .background(Capsule().fill(ink.opacity(0.08)))
-                        }
-                        .buttonStyle(FlatTactileButtonStyle(pressedScale: 0.96))
-                    }
+                    editorialActionRow(
+                        title: "Graphics Engine",
+                        value: graphicsEngine.rawValue,
+                        valueColor: ink.opacity(0.74),
+                        action: onCycleGraphicsEngine
+                    )
+
+                    rowDivider
+
+                    editorialActionRow(
+                        title: "Shader Cache",
+                        value: shaderCacheLabel,
+                        valueColor: ink.opacity(0.74),
+                        action: onClearShaderCache
+                    )
+
+                    rowDivider
+
+                    editorialActionRow(
+                        title: "Appearance",
+                        value: appearance == .dark ? "Obsidian Dark" : "Ceramic Light",
+                        valueColor: ink.opacity(0.74),
+                        action: onToggleAppearance
+                    )
                 }
             }
+            .frame(maxWidth: 540)
+            .frame(maxWidth: .infinity)
+
+            Spacer(minLength: 16)
         }
-        .padding(.bottom, 32)
+        .padding(.bottom, 18)
 
         return Group {
             if isSnapshot {
                 content
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             } else {
                 ScrollView(.vertical, showsIndicators: false) {
                     content
+                        .frame(minHeight: 580)
                 }
             }
         }
     }
 
-    private func systemCard<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-        return VStack(alignment: .leading, spacing: 14) {
-            Text(title)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(ink)
-            content()
-        }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(shape.fill(cardBg))
-        .overlay(shape.strokeBorder(borderStroke, lineWidth: 1))
+    private var rowDivider: some View {
+        Rectangle()
+            .fill(hairlineColor)
+            .frame(height: 1)
     }
 
-    private func specTile(_ label: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(label)
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(mutedInk)
-            Text(value)
-                .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                .foregroundStyle(ink)
-                .lineLimit(1)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(ink.opacity(isDark ? 0.04 : 0.035)))
-    }
-
-    private func toggleRow(title: String, subtitle: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+    private var steamAccountRow: some View {
         HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(ink)
-                Text(subtitle)
-                    .font(.system(size: 11.5, weight: .regular))
-                    .foregroundStyle(mutedInk)
-            }
-            Spacer()
-            Button(action: action) {
-                ZStack(alignment: isOn ? .trailing : .leading) {
-                    Capsule()
-                        .fill(isOn ? accentBlue : ink.opacity(0.14))
-                        .frame(width: 40, height: 22)
-                    Circle()
-                        .fill(Color.white)
-                        .frame(width: 18, height: 18)
-                        .padding(2)
+            Text("Steam Account")
+                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                .tracking(-0.21)
+                .foregroundStyle(ink)
+
+            Spacer(minLength: 12)
+
+            if let account = signedInAccountName, !account.isEmpty {
+                HStack(spacing: 8) {
+                    Text(account)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(mutedInk)
+                        .lineLimit(1)
+
+                    Text("·")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(mutedInk.opacity(0.55))
+
+                    Button(action: onResyncLibrary) {
+                        Text("Resync")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(blueColor)
+                    }
+                    .buttonStyle(.plain)
+
+                    Text("·")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(mutedInk.opacity(0.55))
+
+                    Button(action: onSignOutOrSignIn) {
+                        Text("Sign Out")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(ink.opacity(0.72))
+                    }
+                    .buttonStyle(.plain)
                 }
+            } else {
+                Button(action: onSignOutOrSignIn) {
+                    Text("Sign In")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(blueColor)
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(title)
-            .accessibilityValue(isOn ? "On" : "Off")
         }
+        .frame(height: 44)
+        .padding(.horizontal, 4)
+    }
+
+    private func updatesRow(stage: ConsoleSystemUpdateStage) -> some View {
+        let statusColor: Color = {
+            switch stage.valueTone {
+            case .ok: return emeraldColor
+            case .blue: return blueColor
+            case .plain: return ink.opacity(0.74)
+            case .muted: return mutedInk
+            }
+        }()
+
+        return HStack(spacing: 14) {
+            Text("Updates")
+                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                .tracking(-0.21)
+                .foregroundStyle(ink)
+
+            Spacer(minLength: 12)
+
+            HStack(spacing: 8) {
+                Button(action: onCheckUpdatesNow) {
+                    Text(stage.valueLabel)
+                        .font(.system(size: 13.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(statusColor)
+                }
+                .buttonStyle(.plain)
+
+                Text("·")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(mutedInk.opacity(0.55))
+
+                Button(action: onToggleAutoUpdate) {
+                    Text(updateChecker.isAutoCheckEnabled ? "Auto-Check On" : "Auto-Check Off")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(mutedInk)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .frame(height: 44)
+        .padding(.horizontal, 4)
+    }
+
+    private func editorialActionRow(
+        title: String,
+        value: String,
+        valueColor: Color,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Text(title)
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .tracking(-0.21)
+                    .foregroundStyle(ink)
+
+                Spacer(minLength: 12)
+
+                Text(value)
+                    .font(.system(size: 13.5, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(valueColor)
+            }
+            .frame(height: 44)
+            .padding(.horizontal, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
