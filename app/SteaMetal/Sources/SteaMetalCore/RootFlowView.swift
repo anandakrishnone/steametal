@@ -65,6 +65,7 @@ public final class AppFlowModel {
     public let librarySyncService: any SteamLibrarySyncing
     public let gameLauncher: any GameLaunching
     private let artworkCache: SteamArtworkCache?
+    private let storeSpecService: SteamStoreSpecService
     private let runNativeSetupOnSignIn: Bool
     private let enableLiveLibraryWatch: Bool
     private let authService: any SteamAuthServicing
@@ -81,6 +82,8 @@ public final class AppFlowModel {
     private var activeLaunchTask: Task<Void, Never>?
     private var activeInstallTask: Task<Void, Never>?
     private var artworkCacheTask: Task<Void, Never>?
+    private var specPrefetchTask: Task<Void, Never>?
+    private var playabilityEnrichTask: Task<Void, Never>?
 
     public var signedInAccountName: String? {
         if let name = currentSession?.accountName, !name.isEmpty {
@@ -123,6 +126,7 @@ public final class AppFlowModel {
         librarySyncService: any SteamLibrarySyncing = PreviewSteamLibrarySyncService(),
         gameLauncher: any GameLaunching = PreviewGameLauncherService(),
         artworkCache: SteamArtworkCache? = nil,
+        storeSpecService: SteamStoreSpecService = .shared,
         runNativeSetupOnSignIn: Bool = false,
         enableLiveLibraryWatch: Bool = false,
         games: [GameLibraryItem]? = nil,
@@ -145,6 +149,7 @@ public final class AppFlowModel {
         self.librarySyncService = librarySyncService
         self.gameLauncher = gameLauncher
         self.artworkCache = artworkCache
+        self.storeSpecService = storeSpecService
         self.runNativeSetupOnSignIn = runNativeSetupOnSignIn
         self.enableLiveLibraryWatch = enableLiveLibraryWatch
         self.games = games ?? GameLibraryCatalog.defaultGames()
@@ -242,6 +247,8 @@ public final class AppFlowModel {
         qrPollTask?.cancel()
         librarySyncTask?.cancel()
         artworkCacheTask?.cancel()
+        specPrefetchTask?.cancel()
+        playabilityEnrichTask?.cancel()
         try? sessionStore.clear()
         currentSession = nil
         syncedAccountName = nil
@@ -490,7 +497,12 @@ public final class AppFlowModel {
     }
 
     public func openPlayabilityReport(for game: GameLibraryItem) {
-        let report = PlayabilityEngine.evaluate(game: game, hardware: hardwareSpec)
+        let cached = storeSpecService.cachedProfile(for: game.id)
+        let report = PlayabilityEngine.evaluate(
+            game: game,
+            hardware: hardwareSpec,
+            cachedStoreProfile: cached
+        )
         let recorded = benchmarkStore.benchmark(for: game.id)
         logStore.append(
             level: .info,
@@ -501,6 +513,63 @@ public final class AppFlowModel {
             playabilitySheetGame = game
             playabilitySheetReport = report
             playabilitySheetBenchmark = recorded
+        }
+
+        guard !PlayabilityEngine.hasKnownProfile(appID: game.id),
+              cached == nil,
+              !(librarySyncService is PreviewSteamLibrarySyncService) else {
+            return
+        }
+
+        let specSvc = storeSpecService
+        playabilityEnrichTask?.cancel()
+        playabilityEnrichTask = Task { @MainActor [weak self] in
+            guard let fetched = await specSvc.fetchProfile(for: game) else { return }
+            guard let self, !Task.isCancelled else { return }
+            self.applyFetchedStoreSpec(fetched, fallbackGame: game)
+        }
+    }
+
+    private func applyFetchedStoreSpec(
+        _ profile: GameHardwareRequirementProfile,
+        fallbackGame: GameLibraryItem? = nil
+    ) {
+        let currentIdx = games.firstIndex(where: { $0.id == profile.appID })
+        guard let baseGame = currentIdx.map({ games[$0] }) ?? fallbackGame else { return }
+
+        let report = PlayabilityEngine.evaluate(
+            game: baseGame,
+            hardware: hardwareSpec,
+            cachedStoreProfile: profile
+        )
+        let resolvedEngine = report.verdict == .unsupported
+            ? "Blocked"
+            : (baseGame.installPlatform == .macOSNative ? "Native Metal" : report.recommendedBackend)
+        let resolvedFPS = report.verdict == .unsupported
+            ? "Not Supported"
+            : (report.predictedAvgFPS > 0 ? "\(report.predictedAvgFPS) FPS" : baseGame.fpsLabel)
+        let resolvedRes = report.recommendedResolution == "N/A"
+            ? baseGame.resolutionLabel
+            : report.recommendedResolution
+        let updatedSize: String? = (!baseGame.installed && !GameLibraryItem.isConcreteSizeLabel(baseGame.sizeLabel) && profile.installSizeGB > 0)
+            ? LiveSteamLibrarySyncService.formatSizeGB(profile.installSizeGB)
+            : nil
+
+        let enrichedGame = baseGame.withPlayabilityEnrichment(
+            fpsLabel: resolvedFPS,
+            engineLabel: resolvedEngine,
+            resolutionLabel: resolvedRes,
+            sizeLabel: updatedSize
+        )
+
+        if let idx = currentIdx {
+            games[idx] = enrichedGame
+        }
+        if playabilitySheetGame?.id == profile.appID {
+            withAnimation(SteaMetalTheme.Motion.glide) {
+                playabilitySheetGame = enrichedGame
+                playabilitySheetReport = report
+            }
         }
     }
 
@@ -1308,14 +1377,15 @@ public final class AppFlowModel {
                 self.activeGameIndex = self.games.isEmpty ? 0 : max(0, min(self.games.count - 1, self.activeGameIndex))
                 if !result.games.isEmpty {
                     self.prefetchMissingArtwork(for: result.games)
+                    self.prefetchUnprofiledStoreSpecs(for: result.games)
                 }
             }
 
-            let cloudSuffix = result.syncedFromCloud ? ", \(result.cloudOwnedCount) Steam Cloud" : ""
+            let ownedSuffix = result.syncedFromCloud ? ", \(result.cloudOwnedCount) owned" : ""
             self.logStore.append(
                 level: .info,
                 category: .engine,
-                message: "Synced \(result.games.count) Steam games (\(result.localInstalledCount) installed\(cloudSuffix))."
+                message: "Synced \(result.games.count) Steam games (\(result.localInstalledCount) installed\(ownedSuffix))."
             )
             if let note = result.cloudSyncNote {
                 self.logStore.append(level: .info, category: .engine, message: note)
@@ -1357,9 +1427,37 @@ public final class AppFlowModel {
         }
     }
 
+    private func prefetchUnprofiledStoreSpecs(for items: [GameLibraryItem]) {
+        guard !(librarySyncService is PreviewSteamLibrarySyncService) else { return }
+        let specSvc = storeSpecService
+        let unprofiled = items.filter { item in
+            !PlayabilityEngine.hasKnownProfile(appID: item.id) && specSvc.cachedProfile(for: item.id) == nil
+        }
+        let batch = Array(unprofiled.prefix(16))
+        guard !batch.isEmpty else { return }
+
+        specPrefetchTask?.cancel()
+        specPrefetchTask = Task(priority: .utility) { [weak self] in
+            for (offset, item) in batch.enumerated() {
+                if Task.isCancelled { return }
+                if offset > 0 {
+                    try? await Task.sleep(for: .milliseconds(200))
+                }
+                if Task.isCancelled { return }
+                if let fetched = await specSvc.fetchProfile(for: item) {
+                    await MainActor.run { [weak self] in
+                        self?.applyFetchedStoreSpec(fetched, fallbackGame: item)
+                    }
+                }
+            }
+        }
+    }
+
     public func cancelLibrarySync() {
         librarySyncTask?.cancel()
         librarySyncTask = nil
+        specPrefetchTask?.cancel()
+        specPrefetchTask = nil
         isLibrarySyncing = false
     }
 
