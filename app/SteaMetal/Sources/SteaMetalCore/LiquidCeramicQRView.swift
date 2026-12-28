@@ -1,6 +1,8 @@
 import SwiftUI
+import CoreImage
+import CoreImage.CIFilterBuiltins
 
-/// Canonical 25x25 Liquid Ceramic Steam QR matrix and validation helpers.
+/// Canonical 25x25 Liquid Ceramic Steam QR matrix and real CoreImage QR matrix generator.
 public enum LiquidCeramicQRMatrix {
     public static let dimension = 25
 
@@ -52,6 +54,65 @@ public enum LiquidCeramicQRMatrix {
         }
         return grid[row][col]
     }
+
+    /// Generates a scannable Level-H QR boolean matrix for any live Steam `challenge_url`
+    /// using macOS CoreImage (30% error recovery accommodates the centered official Steam emblem).
+    public static func generateGrid(for payload: String) -> [[Bool]]? {
+        let trimmed = payload.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(trimmed.utf8)
+        filter.correctionLevel = "H"
+        guard let output = filter.outputImage else { return nil }
+
+        let extent = output.extent.integral
+        let width = Int(extent.width)
+        let height = Int(extent.height)
+        guard width >= 21, width == height else { return nil }
+
+        var pixels = [UInt8](repeating: 255, count: width * height)
+        let context = CIContext(options: [.useSoftwareRenderer: true])
+        context.render(
+            output,
+            toBitmap: &pixels,
+            rowBytes: width,
+            bounds: extent,
+            format: .L8,
+            colorSpace: CGColorSpaceCreateDeviceGray()
+        )
+
+        // CoreImage writes 1px quiet zone around QR modules; trim outer light border cleanly
+        var minR = height, maxR = 0, minC = width, maxC = 0
+        for r in 0..<height {
+            for c in 0..<width {
+                if pixels[r * width + c] < 128 {
+                    if r < minR { minR = r }
+                    if r > maxR { maxR = r }
+                    if c < minC { minC = c }
+                    if c > maxC { maxC = c }
+                }
+            }
+        }
+        guard maxR > minR, maxC > minC else { return nil }
+        let dim = max(maxR - minR + 1, maxC - minC + 1)
+        guard dim >= 21 else { return nil }
+
+        var matrix: [[Bool]] = []
+        matrix.reserveCapacity(dim)
+        for r in 0..<dim {
+            var row: [Bool] = []
+            row.reserveCapacity(dim)
+            let srcR = minR + r
+            for c in 0..<dim {
+                let srcC = minC + c
+                let dark = (srcR < height && srcC < width) ? (pixels[srcR * width + srcC] < 128) : false
+                row.append(dark)
+            }
+            matrix.append(row)
+        }
+        return matrix
+    }
 }
 
 /// Locked Liquid Ceramic Steam QR renderer:
@@ -67,12 +128,19 @@ public struct LiquidCeramicQRView: View {
 
     public init(
         size: CGFloat = 176,
-        grid: [[Bool]] = LiquidCeramicQRMatrix.canonicalGrid,
+        challengeURL: String? = nil,
+        grid: [[Bool]]? = nil,
         showCaption: Bool = true,
         onTap: (() -> Void)? = nil
     ) {
         self.size = size
-        self.grid = grid
+        if let grid {
+            self.grid = grid
+        } else if let challengeURL, let liveGrid = LiquidCeramicQRMatrix.generateGrid(for: challengeURL) {
+            self.grid = liveGrid
+        } else {
+            self.grid = LiquidCeramicQRMatrix.canonicalGrid
+        }
         self.showCaption = showCaption
         self.onTap = onTap
     }
