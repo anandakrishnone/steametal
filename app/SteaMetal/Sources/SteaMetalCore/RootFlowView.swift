@@ -19,6 +19,10 @@ public final class AppFlowModel {
     public var appearance: SteaMetalAppearance = .dark
     public var accountName: String = ""
     public var password: String = ""
+    public var steamGuardCode: String = ""
+    public var qrChallengeURL: String? = nil
+    public var currentSession: SteamAuthSession? = nil
+    public var syncedAccountName: String? = nil
     public var isPasswordVisible: Bool = false
     public var authState: SteamAuthState = .idle
     public var shakeProgress: CGFloat = 0
@@ -54,6 +58,11 @@ public final class AppFlowModel {
     public let telemetrySampler: AppleSiliconTelemetrySampler
     public let updateChecker: AutoUpdateChecker
     public let controllerHub: ControllerHubModel
+    public let sessionStore: any SteamSessionStoring
+    public let librarySyncService: any SteamLibrarySyncing
+    public let gameLauncher: any GameLaunching
+    private let artworkCache: SteamArtworkCache?
+    private let runNativeSetupOnSignIn: Bool
     private let authService: any SteamAuthServicing
     private let bluetoothSettingsHandler: @MainActor () -> Void
     private var watchSetupTask: Task<Void, Never>?
@@ -62,6 +71,20 @@ public final class AppFlowModel {
     private var telemetryLoopTask: Task<Void, Never>?
     private var consoleToastTask: Task<Void, Never>?
     private var consoleUpdateTask: Task<Void, Never>?
+    private var qrPollTask: Task<Void, Never>?
+    private var activeLaunchTask: Task<Void, Never>?
+    private var activeInstallTask: Task<Void, Never>?
+    private var artworkCacheTask: Task<Void, Never>?
+
+    public var signedInAccountName: String? {
+        if let name = currentSession?.accountName, !name.isEmpty {
+            return name
+        }
+        if case .authenticated(let name) = authState, !name.isEmpty {
+            return name
+        }
+        return syncedAccountName
+    }
 
     /// Zero Disturbance Guarantee: while full-screen Console Mode is active, no Desktop popups or
     /// modal prompts may interrupt the viewport. Updates surface quietly inside System -> Updates.
@@ -72,6 +95,11 @@ public final class AppFlowModel {
     public init(
         setup: SetupCoordinator? = nil,
         authService: any SteamAuthServicing = PreviewSteamAuthService(),
+        sessionStore: any SteamSessionStoring = InMemorySteamSessionStore(),
+        librarySyncService: any SteamLibrarySyncing = PreviewSteamLibrarySyncService(),
+        gameLauncher: any GameLaunching = PreviewGameLauncherService(),
+        artworkCache: SteamArtworkCache? = nil,
+        runNativeSetupOnSignIn: Bool = false,
         games: [GameLibraryItem]? = nil,
         toastCenter: PopupToastCenter? = nil,
         initialBeat: AppFlowBeat = .welcome,
@@ -85,10 +113,19 @@ public final class AppFlowModel {
         // Loop 01: Pure Native Swift executor eliminates the 66.94 ms Rust CLI subprocess hop
         self.setup = setup ?? SetupCoordinator(executor: NativeSwiftSteaMetalExecutor())
         self.authService = authService
+        self.sessionStore = sessionStore
+        self.librarySyncService = librarySyncService
+        self.gameLauncher = gameLauncher
+        self.artworkCache = artworkCache
+        self.runNativeSetupOnSignIn = runNativeSetupOnSignIn
         self.games = games ?? GameLibraryCatalog.defaultGames()
         self.toastCenter = toastCenter ?? PopupToastCenter()
         self.beat = initialBeat
         self.appearance = appearance
+        if let saved = sessionStore.load() {
+            self.currentSession = saved
+            self.syncedAccountName = saved.accountName
+        }
 
         let resolvedHardware = hardwareSpec ?? MacHardwareSpec.detectCurrent()
         self.hardwareSpec = resolvedHardware
@@ -121,6 +158,62 @@ public final class AppFlowModel {
                 batteryPercent: device.batteryPercent,
                 connection: device.connection
             )
+        }
+    }
+
+    /// Factory creating the live production app model wired to Valve auth, Keychain, VDF/Web sync, artwork cache, and native launcher.
+    public static func makeLiveProductionModel(initialBeat: AppFlowBeat = .splash) -> AppFlowModel {
+        AppFlowModel(
+            authService: LiveSteamAuthService(),
+            sessionStore: SteamKeychainStore(),
+            librarySyncService: LiveSteamLibrarySyncService(),
+            gameLauncher: LiveGameLauncherService(),
+            artworkCache: SteamArtworkCache.shared,
+            runNativeSetupOnSignIn: true,
+            initialBeat: initialBeat
+        )
+    }
+
+    /// Restores a saved Keychain Steam session seamlessly after Splash completes, bypassing onboarding.
+    public func handleSplashCompleted() {
+        if let saved = sessionStore.load() {
+            currentSession = saved
+            syncedAccountName = saved.accountName
+            authState = .authenticated(accountName: saved.accountName)
+            logStore.append(
+                level: .notice,
+                category: .engine,
+                message: "Restored Steam session for \(saved.accountName) from Keychain."
+            )
+            withAnimation(SteaMetalTheme.Motion.glide) {
+                beat = .home
+            }
+            triggerLibrarySync(durationMs: 0)
+        } else {
+            withAnimation(SteaMetalTheme.Motion.glide) {
+                beat = .welcome
+            }
+        }
+    }
+
+    public func signOut() {
+        qrPollTask?.cancel()
+        librarySyncTask?.cancel()
+        artworkCacheTask?.cancel()
+        try? sessionStore.clear()
+        currentSession = nil
+        syncedAccountName = nil
+        accountName = ""
+        password = ""
+        steamGuardCode = ""
+        qrChallengeURL = nil
+        authState = .idle
+        if consoleMode.isActive {
+            exitConsoleMode()
+        }
+        logStore.append(level: .info, category: .engine, message: "Signed out of Steam and cleared Keychain session.")
+        withAnimation(SteaMetalTheme.Motion.glide) {
+            beat = .welcome
         }
     }
 
@@ -850,10 +943,124 @@ public final class AppFlowModel {
     }
 
     public func launchGame(_ game: GameLibraryItem) {
+        if gameLauncher is PreviewGameLauncherService {
+            if game.installed {
+                notifyGameLaunching(game: game, phase: .starting)
+            } else {
+                notifyProgress(task: .install, game: game, progress: 0.0)
+            }
+            return
+        }
+
         if game.installed {
-            notifyGameLaunching(game: game, phase: .starting)
+            activeLaunchTask?.cancel()
+            let launchToastID = UUID()
+            if canInterruptWithDesktopNotifications {
+                notifyGameLaunching(id: launchToastID, game: game, phase: .starting) { [weak self] in
+                    self?.stopActiveGame()
+                }
+            } else {
+                showConsoleToast("Launching \(game.title)")
+            }
+
+            let request = GameLaunchRequest(
+                game: game,
+                hardware: hardwareSpec,
+                graphicsEngine: consoleMode.graphicsEngine,
+                enableGpuGuard: isGpuGuardEnabled,
+                enableHUD: consoleMode.isPerformanceHUDEnabled,
+                frameLimit: consoleMode.frameLimit
+            )
+
+            activeLaunchTask = gameLauncher.launchGame(request) { [weak self] event in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    switch event {
+                    case .started:
+                        self.logStore.append(
+                            level: .notice,
+                            category: .metal,
+                            message: "Launched \(game.title) (\(request.graphicsEngine.rawValue))."
+                        )
+                        if self.canInterruptWithDesktopNotifications {
+                            self.notifyGameLaunching(id: launchToastID, game: game, phase: .running) { [weak self] in
+                                self?.stopActiveGame()
+                            }
+                        }
+
+                    case .frametimeSample(let ms, let width, let height):
+                        self.frametimeProfiler.record(frametimeMs: ms, width: width, height: height)
+
+                    case .exited(let benchmark):
+                        self.toastCenter.dismiss(id: launchToastID)
+                        if let benchmark {
+                            self.benchmarkStore.save(benchmark)
+                            self.logStore.append(
+                                level: .notice,
+                                category: .metal,
+                                message: "Recorded real benchmark for \(game.title): \(benchmark.averageFPS) FPS avg, \(benchmark.stutterLabel)."
+                            )
+                        }
+
+                    case .failed(let reason, let message):
+                        self.toastCenter.dismiss(id: launchToastID)
+                        self.logStore.append(level: .warning, category: .metal, message: message)
+                        if self.canInterruptWithDesktopNotifications {
+                            self.notifyLaunchFailed(game: game, reason: reason)
+                        } else {
+                            self.showConsoleToast("Could not launch \(game.title)")
+                        }
+                    }
+                }
+            }
         } else {
-            notifyProgress(task: .install, game: game, progress: 0.0)
+            installGame(game)
+        }
+    }
+
+    public func stopActiveGame() {
+        activeLaunchTask?.cancel()
+        activeLaunchTask = nil
+        gameLauncher.stopActiveGame()
+    }
+
+    public func installGame(_ game: GameLibraryItem) {
+        activeInstallTask?.cancel()
+        let installToastID = UUID()
+        if canInterruptWithDesktopNotifications {
+            notifyProgress(id: installToastID, task: .install, game: game, progress: 0.0)
+        } else {
+            showConsoleToast("Installing \(game.title)")
+        }
+
+        activeInstallTask = gameLauncher.installGame(
+            game,
+            hardware: hardwareSpec,
+            session: currentSession
+        ) { [weak self] event in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                switch event {
+                case .progress(let fraction):
+                    if self.canInterruptWithDesktopNotifications {
+                        self.notifyProgress(id: installToastID, task: .install, game: game, progress: fraction)
+                    }
+                case .completed:
+                    if self.canInterruptWithDesktopNotifications {
+                        self.notifyProgress(id: installToastID, task: .install, game: game, progress: 1.0)
+                    } else {
+                        self.showConsoleToast("\(game.title) installed")
+                    }
+                    self.logStore.append(level: .notice, category: .engine, message: "Installed \(game.title) with optimal Apple Silicon preset.")
+                    self.triggerLibrarySync(durationMs: 0)
+                case .failed(let msg):
+                    self.toastCenter.dismiss(id: installToastID)
+                    self.logStore.append(level: .warning, category: .engine, message: msg)
+                    if !self.canInterruptWithDesktopNotifications {
+                        self.showConsoleToast("Install paused: \(game.title)")
+                    }
+                }
+            }
         }
     }
 
@@ -870,11 +1077,72 @@ public final class AppFlowModel {
     public func triggerLibrarySync(durationMs: Int = 880) {
         librarySyncTask?.cancel()
         isLibrarySyncing = true
+
+        if librarySyncService is PreviewSteamLibrarySyncService {
+            librarySyncTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(durationMs))
+                guard let self, !Task.isCancelled else { return }
+                self.isLibrarySyncing = false
+                if self.canInterruptWithDesktopNotifications {
+                    self.notifyLibrarySynced(event: .library(gameCount: self.games.count))
+                }
+            }
+            return
+        }
+
+        let syncSvc = librarySyncService
+        let authSvc = authService
+        let hw = hardwareSpec
+        let sessionSnapshot = currentSession
+
         librarySyncTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(durationMs))
+            let result = await syncSvc.syncLibrary(
+                session: sessionSnapshot,
+                authService: authSvc,
+                hardware: hw
+            )
             guard let self, !Task.isCancelled else { return }
             self.isLibrarySyncing = false
-            self.notifyLibrarySynced(event: .library(gameCount: self.games.count))
+
+            if let updated = result.updatedSession, updated != self.currentSession {
+                self.currentSession = updated
+                try? self.sessionStore.save(updated)
+            }
+            if let localName = result.localAccountName, !localName.isEmpty {
+                self.syncedAccountName = localName
+            }
+            if !result.games.isEmpty {
+                self.games = result.games
+                self.activeGameIndex = max(0, min(self.games.count - 1, self.activeGameIndex))
+                self.prefetchMissingArtwork(for: result.games)
+            }
+            if self.canInterruptWithDesktopNotifications {
+                self.notifyLibrarySynced(event: .library(gameCount: self.games.count))
+            }
+        }
+    }
+
+    private func prefetchMissingArtwork(for items: [GameLibraryItem]) {
+        guard let cache = artworkCache else { return }
+        let missingIDs = items
+            .filter { $0.localArtworkURL == nil || $0.localLogoURL == nil || $0.localHeaderURL == nil }
+            .map(\.id)
+        guard !missingIDs.isEmpty else { return }
+
+        artworkCacheTask?.cancel()
+        artworkCacheTask = Task { [weak self] in
+            await cache.ensureArtwork(for: missingIDs) { [weak self] cached in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    if let idx = self.games.firstIndex(where: { $0.id == cached.appID }) {
+                        self.games[idx] = self.games[idx].withArtworkURLs(
+                            hero: cached.heroURL,
+                            logo: cached.logoURL,
+                            header: cached.headerURL
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -892,14 +1160,64 @@ public final class AppFlowModel {
         }
     }
 
-    public func beginParallelSignIn(runNativeProcess: Bool = false) {
+    public func beginParallelSignIn(runNativeProcess: Bool? = nil) {
         watchSetupTask?.cancel()
         transitionTask?.cancel()
+        qrPollTask?.cancel()
         authState = .idle
+        steamGuardCode = ""
+        qrChallengeURL = nil
         shakeProgress = 0
-        setup.startParallelSetup(runNativeProcess: runNativeProcess)
+        setup.startParallelSetup(runNativeProcess: runNativeProcess ?? runNativeSetupOnSignIn)
         withAnimation(SteaMetalTheme.Motion.glide) {
             beat = .signIn
+        }
+        if !(authService is PreviewSteamAuthService) {
+            startLiveQRSession()
+        }
+    }
+
+    public func startLiveQRSession() {
+        qrPollTask?.cancel()
+        let service = authService
+        qrPollTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let initial = try await service.beginQRSession()
+                guard !Task.isCancelled else { return }
+                var clientID = initial.clientID
+                let requestID = initial.requestID
+                let pollInterval = max(1.0, initial.pollIntervalSeconds)
+                self.qrChallengeURL = initial.challengeURL
+                if !self.authState.isAuthenticated && self.authState.activeGuardChallenge == nil {
+                    self.authState = .awaitingQRScan(challengeURL: initial.challengeURL)
+                }
+
+                while !Task.isCancelled && self.beat == .signIn && !self.authState.isAuthenticated {
+                    try? await Task.sleep(for: .milliseconds(Int(pollInterval * 1000)))
+                    guard !Task.isCancelled, self.beat == .signIn else { return }
+                    let outcome = try await service.pollAuthSession(clientID: clientID, requestID: requestID)
+                    switch outcome {
+                    case .completed(let session):
+                        self.completeAuthentication(session: session)
+                        return
+                    case .pending(let newClientID, let newChallengeURL, _):
+                        if let newClientID, !newClientID.isEmpty { clientID = newClientID }
+                        if let newChallengeURL, !newChallengeURL.isEmpty {
+                            self.qrChallengeURL = newChallengeURL
+                            if case .awaitingQRScan = self.authState {
+                                self.authState = .awaitingQRScan(challengeURL: newChallengeURL)
+                            }
+                        }
+                    case .expired:
+                        let refreshed = try await service.beginQRSession()
+                        clientID = refreshed.clientID
+                        self.qrChallengeURL = refreshed.challengeURL
+                    }
+                }
+            } catch {
+                // Keep manual credentials sign-in smoothly usable when offline
+            }
         }
     }
 
@@ -936,9 +1254,91 @@ public final class AppFlowModel {
                     accountName: user,
                     password: pass
                 )
-                self.completeAuthentication(accountName: result.accountName)
-            } catch {
+                if let challenge = result.challenge {
+                    if challenge.codeType == .deviceConfirmation {
+                        self.authState = .awaitingDeviceConfirmation(challenge: challenge)
+                        self.pollCredentialsChallenge(challenge)
+                    } else {
+                        self.steamGuardCode = ""
+                        self.authState = .awaitingGuardCode(
+                            challenge: challenge,
+                            message: challenge.codeType.promptLabel
+                        )
+                    }
+                    return
+                }
+                if let session = result.session {
+                    self.completeAuthentication(session: session)
+                } else {
+                    self.completeAuthentication(accountName: result.accountName)
+                }
+            } catch SteamAuthError.invalidCredentials {
                 self.triggerInvalidCredentials()
+            } catch {
+                self.triggerInvalidCredentials(message: "Could not sign in. Check your credentials.")
+            }
+        }
+    }
+
+    public func submitSteamGuardCode() {
+        guard let challenge = authState.activeGuardChallenge else { return }
+        let code = steamGuardCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !code.isEmpty else {
+            triggerInvalidCredentials(message: "Enter your 5-character Steam Guard code.")
+            return
+        }
+        authState = .authenticating
+
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                try await self.authService.submitSteamGuardCode(
+                    clientID: challenge.clientID,
+                    steamID: challenge.steamID,
+                    code: code,
+                    codeType: challenge.codeType
+                )
+                self.pollCredentialsChallenge(challenge)
+            } catch {
+                self.authState = .awaitingGuardCode(
+                    challenge: challenge,
+                    message: "Code not accepted. Please try again."
+                )
+                self.shakeProgress = 0
+                withAnimation(.linear(duration: SpringShakeMath.defaultDuration)) {
+                    self.shakeProgress = 1.0
+                }
+            }
+        }
+    }
+
+    private func pollCredentialsChallenge(_ challenge: SteamAuthChallenge) {
+        qrPollTask?.cancel()
+        let service = authService
+        qrPollTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let intervalMs = max(500, Int(challenge.pollIntervalSeconds * 1000))
+            for _ in 0..<30 {
+                if Task.isCancelled { return }
+                do {
+                    let outcome = try await service.pollAuthSession(
+                        clientID: String(challenge.clientID),
+                        requestID: challenge.requestID
+                    )
+                    switch outcome {
+                    case .completed(let session):
+                        self.completeAuthentication(session: session)
+                        return
+                    case .expired:
+                        self.triggerInvalidCredentials(message: "Sign-in session expired. Please try again.")
+                        return
+                    case .pending:
+                        try? await Task.sleep(for: .milliseconds(intervalMs))
+                    }
+                } catch {
+                    self.triggerInvalidCredentials(message: "Could not complete Steam Guard verification.")
+                    return
+                }
             }
         }
     }
@@ -948,7 +1348,20 @@ public final class AppFlowModel {
         completeAuthentication(accountName: accountName.isEmpty ? "Steam Player" : accountName)
     }
 
+    private func completeAuthentication(session: SteamAuthSession) {
+        qrPollTask?.cancel()
+        currentSession = session
+        syncedAccountName = session.accountName
+        try? sessionStore.save(session)
+        completeAuthentication(accountName: session.accountName)
+        if !(librarySyncService is PreviewSteamLibrarySyncService) {
+            triggerLibrarySync(durationMs: 0)
+        }
+    }
+
     private func completeAuthentication(accountName: String) {
+        qrPollTask?.cancel()
+        syncedAccountName = accountName
         authState = .authenticated(accountName: accountName)
         if !setup.isComplete {
             withAnimation(SteaMetalTheme.Motion.glide) {
@@ -1005,9 +1418,7 @@ public struct RootFlowView: View {
             switch model.beat {
             case .splash:
                 SplashScreenView {
-                    withAnimation(SteaMetalTheme.Motion.glide) {
-                        model.beat = .welcome
-                    }
+                    model.handleSplashCompleted()
                 }
                 .transition(.opacity)
 
@@ -1033,7 +1444,15 @@ public struct RootFlowView: View {
                             model.clearCredentialsError()
                         }
                     ),
+                    guardCode: $model.steamGuardCode,
                     isPasswordVisible: model.isPasswordVisible,
+                    qrChallengeURL: model.qrChallengeURL,
+                    guardCodePrompt: {
+                        if case .awaitingGuardCode(_, let msg) = model.authState { return msg }
+                        if case .awaitingDeviceConfirmation(let ch) = model.authState { return ch.codeType.promptLabel }
+                        return nil
+                    }(),
+                    isAuthenticating: model.authState == .authenticating,
                     errorMessage: model.authState.errorMessage,
                     shakeProgress: model.shakeProgress,
                     setupSample: model.setup.sample,
@@ -1044,10 +1463,17 @@ public struct RootFlowView: View {
                         model.togglePasswordVisibility()
                     },
                     onQRScan: {
-                        model.approveQRScan()
+                        if model.qrChallengeURL != nil {
+                            model.startLiveQRSession()
+                        } else {
+                            model.approveQRScan()
+                        }
                     },
                     onSubmit: {
                         model.submitCredentials()
+                    },
+                    onSubmitGuardCode: {
+                        model.submitSteamGuardCode()
                     },
                     onBackToWelcome: {
                         model.replayFromWelcome()
@@ -1090,6 +1516,7 @@ public struct RootFlowView: View {
                     playabilitySheetReport: model.playabilitySheetReport,
                     playabilitySheetBenchmark: model.playabilitySheetBenchmark,
                     isGpuGuardEnabled: model.isGpuGuardEnabled,
+                    signedInAccountName: model.signedInAccountName,
                     showControllerNavHint: false,
                     controllerPromptStyle: model.controllerHub.activePromptStyle,
                     onPlayGame: { game in model.launchGame(game) },
@@ -1138,7 +1565,14 @@ public struct RootFlowView: View {
                     onToggleAutoUpdate: { model.updateChecker.isAutoCheckEnabled.toggle() },
                     onToggleGpuGuard: { model.isGpuGuardEnabled.toggle() },
                     onToggleAppearance: { model.toggleAppearance() },
-                    onActivateConsoleSystemRow: { row in model.activateConsoleSystemRow(row) }
+                    onActivateConsoleSystemRow: { row in model.activateConsoleSystemRow(row) },
+                    onSignOutOrSignIn: {
+                        if model.signedInAccountName != nil {
+                            model.signOut()
+                        } else {
+                            model.beginParallelSignIn()
+                        }
+                    }
                 )
                 .transition(.opacity)
             }
