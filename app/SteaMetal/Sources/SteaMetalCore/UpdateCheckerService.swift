@@ -572,8 +572,15 @@ public struct LiveAutoUpdateInstaller: UpdateInstalling {
 @MainActor
 @Observable
 public final class AutoUpdateChecker {
-    public static let defaultEndpoint = URL(string: "https://api.github.com/repos/anandakrishnone/steametal/releases/latest")!
-    public static let currentAppVersion = SteaMetalVersion(major: 0, minor: 4, patch: 0)
+    public static let defaultEndpoint = URL(string: "https://api.github.com/repos/anandakrishnone/steametal/releases?per_page=10")!
+    public static let fallbackAppVersion = SteaMetalVersion(major: 0, minor: 2, patch: 0, prerelease: "beta")
+    public static var currentAppVersion: SteaMetalVersion {
+        if let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
+           let parsed = SteaMetalVersion(parsing: short) {
+            return parsed
+        }
+        return fallbackAppVersion
+    }
     public static let autoCheckPreferenceKey = "in.airaai.steametal.autoUpdateEnabled"
 
     public var isAutoCheckEnabled: Bool {
@@ -882,8 +889,25 @@ public final class AutoUpdateChecker {
     }
 
     public static func parseGitHubRelease(data: Data) -> ReleaseUpdateInfo? {
-        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let tag = json["tag_name"] as? String,
+        guard let raw = try? JSONSerialization.jsonObject(with: data) else {
+            return nil
+        }
+        if let dict = raw as? [String: Any] {
+            return parseGitHubReleaseObject(dict)
+        }
+        if let list = raw as? [[String: Any]] {
+            return list
+                .compactMap { parseGitHubReleaseObject($0) }
+                .max(by: { $0.version < $1.version })
+        }
+        return nil
+    }
+
+    private static func parseGitHubReleaseObject(_ json: [String: Any]) -> ReleaseUpdateInfo? {
+        if (json["draft"] as? Bool) == true {
+            return nil
+        }
+        guard let tag = json["tag_name"] as? String,
               let version = SteaMetalVersion(parsing: tag) else {
             return nil
         }
