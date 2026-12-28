@@ -8,13 +8,13 @@ struct SteaMetalDesktopApp: App {
     var body: some Scene {
         WindowGroup("SteaMetal") {
             RootFlowView(model: model)
-                .frame(minWidth: 960, idealWidth: 1180, minHeight: 680, idealHeight: 760)
+                .frame(minWidth: 1040, idealWidth: 1200, minHeight: 720, idealHeight: 780)
                 .onAppear {
                     model.startBackgroundServices()
                 }
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 1180, height: 760)
+        .defaultSize(width: 1200, height: 780)
         .commands {
             CommandMenu("SteaMetal") {
                 Button("Toggle Console Mode") {
