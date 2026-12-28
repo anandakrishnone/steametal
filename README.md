@@ -9,7 +9,22 @@
 <h1>SteaMetal</h1>
 
 <p><strong>Apple Silicon 60 FPS Steam game runner, GPU guard, and nanosecond Metal frametime profiler.</strong></p>
-<p>Zero-dependency 560 KB Rust CLI + 99 KB universal Metal hook · Direct 1-hop DX11/DX12 to Metal · 0 MB Windows Steam Chromium</p>
+<p>Native SwiftUI macOS App + 99 KB universal Metal hook · Direct 1-hop DX11/DX12 to Metal · 0 MB Windows Steam Chromium</p>
+
+<br />
+
+<p>
+  <a href="https://github.com/anandakrishnone/steametal/releases/download/v0.2.0-beta/SteaMetal-0.2.0-beta-AppleSilicon.dmg">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset=".github/assets/download-cta-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset=".github/assets/download-cta-light.svg" />
+      <img src=".github/assets/download-cta-light.svg" alt="Download SteaMetal for macOS Apple Silicon (v0.2.0-beta)" width="330" height="68" />
+    </picture>
+  </a>
+</p>
+<p><sub>macOS 14+ Apple Silicon (4.2 MB DMG) · <a href="https://github.com/anandakrishnone/steametal/releases">All Releases</a> · <a href="https://github.com/anandakrishnone/steametal/releases/download/v0.2.0-beta/SteaMetal-0.2.0-beta-AppleSilicon.dmg.sha256">SHA-256</a></sub></p>
+
+<br />
 
 <p>
   <a href="https://github.com/anandakrishnone/steametal/blob/main/LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/license-MIT-181A1F?style=flat&labelColor=0B0C0F" /><source media="(prefers-color-scheme: light)" srcset="https://img.shields.io/badge/license-MIT-101114?style=flat&labelColor=F4F5F7" /><img src="https://img.shields.io/badge/license-MIT-101114?style=flat&labelColor=F4F5F7" alt="MIT license" /></picture></a>
