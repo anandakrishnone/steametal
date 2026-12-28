@@ -7137,7 +7137,7 @@
     // SCENE 6: OVERNIGHT MORNING SELECTION STUDIOS (5 AREAS x 6 ITERATIONS)
     // =========================================================================
     let ovActiveTab = 4; // 0: Splash (Locked 02), 1: Tester (Locked 02), 2: Playability (Locked 01), 3: Performance (Locked 03), 4: Gamepad Nav (Active)
-    let ovVarIdx = [1, 1, 0, 2, 2];
+    let ovVarIdx = [1, 1, 0, 2, 0];
 
     // Splash animation state
     let ovSplashProgress = 0;
@@ -7241,9 +7241,9 @@
     ];
 
     const OV_NAV_VARS = [
-      { id: "menu-pure-floating", idx: "01", name: "Pure Floating", short: "Pure Floating", desc: "Zero box, zero border, zero iOS switches: serene couch-scale typography floating directly over a directional cinema scrim on the right." },
-      { id: "menu-steam-navy", idx: "02", name: "Steam Navy", short: "Steam Navy", desc: "SteaMetal's signature locked Steam Navy right blade with open hairline rhythm and a gliding Silk-White selection bar." },
-      { id: "menu-center-focus", idx: "03", name: "Center Focus", short: "Center Focus", desc: "Minimal centered living-room command stack over dimmed Cinema Shelf with a smooth gliding Silk-White focus pill and zero outer chrome." }
+      { id: "cm-status-list", idx: "01", name: "Status + Clean List", short: "Status + List", desc: "Centered [M]enu with quiet controller battery strip above 4 equal rows (Controller with tuning symbol, Performance HUD, Frame Limit, Volume) and compact Desktop exit in the footer." },
+      { id: "cm-icon-row", idx: "02", name: "Inline Tuning Icon", short: "Inline Icon", desc: "Pure [M]enu directly over 4 rows: controller row pairs silhouette + name with polished battery and the tuning symbol (zero 'Tune' word), plus compact Desktop exit in the footer." },
+      { id: "cm-controller-bar", idx: "03", name: "Separated Controller", short: "Split Header", desc: "Dedicated controller status strip with circular tuning icon separated by one hairline from the 3 live controls (Performance HUD, Frame Limit, Volume) and compact Desktop footer." }
     ];
 
     const OV_MAC_TIERS = [
@@ -7571,23 +7571,20 @@
     const OV_CON_VOL_STEPS = [25, 50, 72, 90, 100];
 
     function actOvConMenu(idx, triggerAction = true) {
-      ovConMenuFocusIdx = idx;
+      ovConMenuFocusIdx = Math.max(0, Math.min(3, idx));
       if (triggerAction) {
-        if (idx === 0) {
+        if (ovConMenuFocusIdx === 0) {
           showOvConToast("Opened Controller Tune");
-        } else if (idx === 1) {
+        } else if (ovConMenuFocusIdx === 1) {
           ovConMenuHud = !ovConMenuHud;
           showOvConToast(`Performance HUD · ${ovConMenuHud ? "On" : "Off"}`);
-        } else if (idx === 2) {
+        } else if (ovConMenuFocusIdx === 2) {
           ovConMenuCapIdx = (ovConMenuCapIdx + 1) % OV_CON_CAP_OPTS.length;
           showOvConToast(`Frame Limit · ${OV_CON_CAP_OPTS[ovConMenuCapIdx]}`);
-        } else if (idx === 3) {
+        } else if (ovConMenuFocusIdx === 3) {
           const cur = OV_CON_VOL_STEPS.indexOf(ovConMenuVol);
           ovConMenuVol = OV_CON_VOL_STEPS[(cur + 1) % OV_CON_VOL_STEPS.length];
           showOvConToast(`Volume · ${ovConMenuVol}%`);
-        } else if (idx === 4) {
-          toggleOvConsoleMode(false);
-          return;
         }
       }
       syncOvConMenuInPlace();
@@ -7606,37 +7603,32 @@
     }
 
     function syncOvConMenuInPlace() {
-      const vMode = ovVarIdx[4] || 0;
       const hwCtrl = ovNavPrompt === "PS" ? HW_CONTROLLERS[1] : (ovNavPrompt === "Switch" ? HW_CONTROLLERS[3] : HW_CONTROLLERS[0]);
       const capVal = OV_CON_CAP_OPTS[ovConMenuCapIdx];
-      const useLightBar = vMode === 1 || vMode === 2;
+      ovConMenuFocusIdx = Math.max(0, Math.min(3, ovConMenuFocusIdx));
 
       document.querySelectorAll("[data-cm-idx]").forEach((el) => {
         const idx = Number(el.dataset.cmIdx);
         const on = idx === ovConMenuFocusIdx;
         el.classList.toggle("is-focus", on);
-        if (useLightBar) {
-          el.style.color = on ? "#080b10" : "rgba(245,247,251,0.68)";
-          el.querySelectorAll("[data-cm-sub]").forEach((s) => {
-            s.style.color = on ? "rgba(8,11,16,0.58)" : "rgba(245,247,251,0.44)";
-          });
-          el.querySelectorAll("[data-cm-accent]").forEach((s) => {
-            s.style.color = on ? (ovConMenuHud ? "#0f7a4d" : "rgba(8,11,16,0.50)") : (ovConMenuHud ? "#34d399" : "rgba(245,247,251,0.44)");
-          });
-          el.querySelectorAll("[data-cm-inv]").forEach((s) => {
-            s.style.filter = on ? "invert(1)" : "";
-          });
-          const barTrack = el.querySelector("[data-cm-track]");
-          const barFill = el.querySelector("[data-cm-fill]");
-          if (barTrack) barTrack.style.background = on ? "rgba(8,11,16,0.16)" : "rgba(255,255,255,0.14)";
-          if (barFill) barFill.style.background = on ? "#080b10" : "#f5f7fb";
-        } else {
-          el.style.color = on ? "#f5f7fb" : "rgba(245,247,251,0.46)";
-          el.style.transform = on ? "translateX(-4px)" : "translateX(0)";
-          el.querySelectorAll("[data-cm-accent]").forEach((s) => {
-            s.style.color = ovConMenuHud ? "#34d399" : "rgba(245,247,251,0.40)";
-          });
-        }
+        el.style.color = on ? "#080b10" : "rgba(245,247,251,0.68)";
+        el.querySelectorAll("[data-cm-sub]").forEach((s) => {
+          s.style.color = on ? "rgba(8,11,16,0.60)" : "rgba(245,247,251,0.46)";
+        });
+        el.querySelectorAll("[data-cm-accent]").forEach((s) => {
+          s.style.color = on ? (ovConMenuHud ? "#0f7a4d" : "rgba(8,11,16,0.50)") : (ovConMenuHud ? "#34d399" : "rgba(245,247,251,0.44)");
+        });
+        el.querySelectorAll("[data-cm-inv]").forEach((s) => {
+          s.style.filter = on ? "invert(1)" : "";
+        });
+        el.querySelectorAll("[data-cm-pill]").forEach((s) => {
+          s.style.background = on ? "rgba(8,11,16,0.10)" : "rgba(255,255,255,0.08)";
+          s.style.color = on ? "#080b10" : "#f5f7fb";
+        });
+        const barTrack = el.querySelector("[data-cm-track]");
+        const barFill = el.querySelector("[data-cm-fill]");
+        if (barTrack) barTrack.style.background = on ? "rgba(8,11,16,0.16)" : "rgba(255,255,255,0.14)";
+        if (barFill) barFill.style.background = on ? "#080b10" : "#f5f7fb";
       });
 
       const hudEl = document.getElementById("ovCmHudVal");
@@ -7653,7 +7645,9 @@
       const ctrlBattEl = document.getElementById("ovConDrawerCtrlBatt");
       if (ctrlBattEl) ctrlBattEl.textContent = `${hwCtrl.batt}%`;
       const ctrlSvgEl = document.getElementById("ovConDrawerCtrlSvg");
-      if (ctrlSvgEl) ctrlSvgEl.innerHTML = renderHwControllerSVG(hwCtrl, 24);
+      if (ctrlSvgEl) ctrlSvgEl.innerHTML = renderHwControllerSVG(hwCtrl, Number(ctrlSvgEl.dataset.sz || 24));
+      const ctrlBattIcon = document.getElementById("ovConDrawerBattSvg");
+      if (ctrlBattIcon) ctrlBattIcon.innerHTML = renderPolishedBatterySVG(hwCtrl.batt);
 
       requestAnimationFrame(positionOvCmFocusBar);
     }
@@ -7669,10 +7663,29 @@
         if (cmd === "right") { selectOvNavGame(ovNavCardIdx + 1); return; }
         return;
       }
-      if (ovNavDrawerOpen && (cmd === "left" || cmd === "right" || cmd === "up" || cmd === "down")) {
-        const step = (cmd === "left" || cmd === "up") ? -1 : 1;
-        ovConMenuFocusIdx = (ovConMenuFocusIdx + step + 5) % 5;
+      if (ovNavDrawerOpen && (cmd === "up" || cmd === "down")) {
+        const step = cmd === "up" ? -1 : 1;
+        ovConMenuFocusIdx = (ovConMenuFocusIdx + step + 4) % 4;
         syncOvConMenuInPlace();
+        return;
+      }
+      if (ovNavDrawerOpen && (cmd === "left" || cmd === "right")) {
+        if (ovConMenuFocusIdx === 1) { actOvConMenu(1, true); return; }
+        if (ovConMenuFocusIdx === 2) {
+          const dir = cmd === "left" ? -1 : 1;
+          ovConMenuCapIdx = (ovConMenuCapIdx + dir + OV_CON_CAP_OPTS.length) % OV_CON_CAP_OPTS.length;
+          showOvConToast(`Frame Limit · ${OV_CON_CAP_OPTS[ovConMenuCapIdx]}`);
+          syncOvConMenuInPlace();
+          return;
+        }
+        if (ovConMenuFocusIdx === 3) {
+          const dir = cmd === "left" ? -1 : 1;
+          const cur = Math.max(0, OV_CON_VOL_STEPS.indexOf(ovConMenuVol));
+          ovConMenuVol = OV_CON_VOL_STEPS[Math.max(0, Math.min(OV_CON_VOL_STEPS.length - 1, cur + dir))];
+          showOvConToast(`Volume · ${ovConMenuVol}%`);
+          syncOvConMenuInPlace();
+          return;
+        }
         return;
       }
       let opts = {};
@@ -7779,31 +7792,31 @@
 
     function renderOvNavMiniThumb(idx) {
       if (idx === 0) {
-        // 01 Pure Floating: Zero box, pure typography over right scrim
+        // 01 Status + Clean List: [M]enu + quiet status line + 4 equal gliding rows + compact footer
         return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="46" height="30" viewBox="0 0 46 30" fill="none">
           <rect x="4" y="3" width="38" height="24" rx="5" stroke="currentColor" stroke-opacity="0.30" stroke-width="1.2"/>
-          <line x1="25" y1="9.5" x2="37.5" y2="9.5" stroke="currentColor" stroke-opacity="0.88" stroke-width="2" stroke-linecap="round"/>
-          <line x1="27" y1="14" x2="37.5" y2="14" stroke="currentColor" stroke-opacity="0.36" stroke-width="1.5" stroke-linecap="round"/>
-          <line x1="27" y1="18.2" x2="37.5" y2="18.2" stroke="currentColor" stroke-opacity="0.36" stroke-width="1.5" stroke-linecap="round"/>
-          <line x1="27" y1="22.4" x2="37.5" y2="22.4" stroke="currentColor" stroke-opacity="0.36" stroke-width="1.5" stroke-linecap="round"/>
+          <line x1="17" y1="7.2" x2="29" y2="7.2" stroke="currentColor" stroke-opacity="0.36" stroke-width="1.2" stroke-linecap="round"/>
+          <rect x="13" y="10" width="20" height="3.8" rx="1.9" fill="currentColor" fill-opacity="0.82"/>
+          <line x1="15" y1="16.5" x2="31" y2="16.5" stroke="currentColor" stroke-opacity="0.32" stroke-width="1.3" stroke-linecap="round"/>
+          <line x1="15" y1="20.2" x2="31" y2="20.2" stroke="currentColor" stroke-opacity="0.32" stroke-width="1.3" stroke-linecap="round"/>
         </svg></div>`;
       }
       if (idx === 1) {
-        // 02 Steam Navy: Signature Steam Navy blade + silk-white active pill
+        // 02 Inline Tuning Icon: [M]enu directly over 4 rows with battery + tuning glyph
         return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="46" height="30" viewBox="0 0 46 30" fill="none">
           <rect x="4" y="3" width="38" height="24" rx="5" stroke="currentColor" stroke-opacity="0.30" stroke-width="1.2"/>
-          <path d="M 25 3.5 H 37 C 39.8 3.5 41.5 5.2 41.5 8 V 22 C 41.5 24.8 39.8 26.5 37 26.5 H 25 Z" fill="#173257"/>
-          <rect x="27.2" y="8" width="12" height="3.8" rx="1.9" fill="#f5f7fb"/>
-          <line x1="28" y1="15.2" x2="38" y2="15.2" stroke="#9ec5ff" stroke-opacity="0.48" stroke-width="1.3" stroke-linecap="round"/>
-          <line x1="28" y1="19.5" x2="37" y2="19.5" stroke="#9ec5ff" stroke-opacity="0.42" stroke-width="1.3" stroke-linecap="round"/>
+          <rect x="12.5" y="8.2" width="21" height="4.4" rx="2.2" fill="currentColor" fill-opacity="0.82"/>
+          <line x1="14.5" y1="15.6" x2="31.5" y2="15.6" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.4" stroke-linecap="round"/>
+          <line x1="14.5" y1="19.6" x2="31.5" y2="19.6" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.4" stroke-linecap="round"/>
         </svg></div>`;
       }
-      // 03 Center Focus: Minimal centered command stack with gliding focus pill
+      // 03 Separated Controller: Dedicated controller bar + hairline + 3 controls
       return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="46" height="30" viewBox="0 0 46 30" fill="none">
         <rect x="4" y="3" width="38" height="24" rx="5" stroke="currentColor" stroke-opacity="0.30" stroke-width="1.2"/>
-        <rect x="14" y="8.5" width="18" height="4" rx="2" fill="currentColor" fill-opacity="0.82"/>
-        <line x1="16" y1="15.8" x2="30" y2="15.8" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.4" stroke-linecap="round"/>
-        <line x1="16" y1="19.8" x2="30" y2="19.8" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.4" stroke-linecap="round"/>
+        <rect x="12.5" y="7" width="21" height="5" rx="2.5" fill="currentColor" fill-opacity="0.82"/>
+        <line x1="13" y1="14.5" x2="33" y2="14.5" stroke="currentColor" stroke-opacity="0.22" stroke-width="1"/>
+        <line x1="14.5" y1="18" x2="31.5" y2="18" stroke="currentColor" stroke-opacity="0.36" stroke-width="1.3" stroke-linecap="round"/>
+        <line x1="14.5" y1="21.5" x2="31.5" y2="21.5" stroke="currentColor" stroke-opacity="0.36" stroke-width="1.3" stroke-linecap="round"/>
       </svg></div>`;
     }
 
@@ -12292,154 +12305,133 @@
 
         const hwCtrl = ovNavPrompt === "PS" ? HW_CONTROLLERS[1] : (ovNavPrompt === "Switch" ? HW_CONTROLLERS[3] : HW_CONTROLLERS[0]);
         const capVal = OV_CON_CAP_OPTS[ovConMenuCapIdx];
+        ovConMenuFocusIdx = Math.max(0, Math.min(3, ovConMenuFocusIdx));
 
-        // Reusable 5-item gliding Silk-White focus stack (shared by 02 Steam Navy & 03 Center Focus, zero card boxes, zero iOS toggles)
-        const renderGlidingMenuRows = (cutHex) => {
-          const itemCls = "ov-cm-item relative z-10 w-full px-4 h-[48px] rounded-[14px] flex items-center justify-between gap-4 text-left cursor-pointer";
-          const onCol = (i) => ovConMenuFocusIdx === i ? "#080b10" : "rgba(245,247,251,0.68)";
-          const subCol = (i) => ovConMenuFocusIdx === i ? "rgba(8,11,16,0.58)" : "rgba(245,247,251,0.44)";
-          const hudCol = ovConMenuFocusIdx === 1 ? (ovConMenuHud ? "#0f7a4d" : "rgba(8,11,16,0.50)") : (ovConMenuHud ? "#34d399" : "rgba(245,247,251,0.44)");
-          return `
-            <div id="ovCmList" class="relative space-y-1" style="--pop-cut:${cutHex}">
-              <div id="ovCmFocusBar" class="ov-cm-focus-bar" style="background:#f5f7fb;height:48px"></div>
+        const menuWordmarkHTML = `
+          <div class="flex items-center justify-center">
+            <span class="inline-flex items-baseline select-none" aria-label="Menu">
+              <span class="inline-block w-[25px] h-[22.5px] shrink-0 translate-y-[1.2px] mr-[0.5px]">${renderGlyphSVG("ov_cm_ctr")}</span>
+              <span class="text-[26px] font-semibold leading-none tracking-[-0.025em]" style="color:${conInk};font-family:${f.title}">enu</span>
+            </span>
+          </div>`;
 
-              <button type="button" data-cm-idx="0" onclick="actOvConMenu(0,true)" class="${itemCls}" style="color:${onCol(0)}">
-                <span class="flex items-center gap-3 min-w-0">
-                  <span id="ovConDrawerCtrlSvg" data-cm-inv class="w-6 flex items-center justify-center shrink-0" style="${ovConMenuFocusIdx === 0 ? "filter:invert(1)" : ""}">${renderHwControllerSVG(hwCtrl, 24)}</span>
-                  <span id="ovConDrawerCtrlName" class="text-[14.5px] font-semibold truncate" style="font-family:${f.title}">${hwCtrl.name}</span>
-                </span>
-                <span data-cm-sub class="text-[12.5px] font-medium tabular-nums shrink-0" style="color:${subCol(0)}"><span id="ovConDrawerCtrlBatt">${hwCtrl.batt}%</span> · Tune</span>
-              </button>
+        const compactMenuFooterHTML = `
+          <div class="flex items-center justify-center gap-6 text-[11.5px] pt-1" style="color:rgba(245,247,251,0.52)">
+            <span class="inline-flex items-center gap-1.5">${capSlot("a", false, 16, "con")} Select</span>
+            <button type="button" onclick="sendOvNavCmd('b')" class="inline-flex items-center gap-1.5 cursor-pointer hover:text-white transition-colors">${capSlot("b", false, 16, "con")} Close</button>
+            <button type="button" onclick="toggleOvConsoleMode(false)" title="Exit to Desktop (⇧⌘C)" class="inline-flex items-center gap-1.5 cursor-pointer hover:text-white transition-colors">${capSlot("home", false, 16, "con")} Desktop</button>
+          </div>`;
 
-              <button type="button" data-cm-idx="1" onclick="actOvConMenu(1,true)" class="${itemCls}" style="color:${onCol(1)}">
-                <span class="text-[14.5px] font-semibold" style="font-family:${f.title}">Performance HUD</span>
-                <span id="ovCmHudVal" data-cm-accent class="text-[13px] font-semibold" style="color:${hudCol}">${ovConMenuHud ? "On" : "Off"}</span>
-              </button>
+        const itemCls = "ov-cm-item relative z-10 w-full px-4 h-[48px] rounded-[14px] flex items-center justify-between gap-4 text-left cursor-pointer";
+        const onCol = (i) => ovConMenuFocusIdx === i ? "#080b10" : "rgba(245,247,251,0.68)";
+        const subCol = (i) => ovConMenuFocusIdx === i ? "rgba(8,11,16,0.60)" : "rgba(245,247,251,0.46)";
+        const hudCol = ovConMenuFocusIdx === 1 ? (ovConMenuHud ? "#0f7a4d" : "rgba(8,11,16,0.50)") : (ovConMenuHud ? "#34d399" : "rgba(245,247,251,0.44)");
 
-              <button type="button" data-cm-idx="2" onclick="actOvConMenu(2,true)" class="${itemCls}" style="color:${onCol(2)}">
-                <span class="text-[14.5px] font-semibold" style="font-family:${f.title}">Frame Limit</span>
-                <span id="ovCmCapVal" data-cm-sub class="text-[13px] font-medium tabular-nums" style="font-family:${f.num};color:${subCol(2)}">${capVal}</span>
-              </button>
+        const sharedControlsHTML = `
+          <button type="button" data-cm-idx="1" onclick="actOvConMenu(1,true)" class="${itemCls}" style="color:${onCol(1)}">
+            <span class="text-[14.5px] font-semibold" style="font-family:${f.title}">Performance HUD</span>
+            <span id="ovCmHudVal" data-cm-accent class="text-[13px] font-semibold" style="color:${hudCol}">${ovConMenuHud ? "On" : "Off"}</span>
+          </button>
 
-              <button type="button" data-cm-idx="3" onclick="actOvConMenu(3,true)" class="${itemCls}" style="color:${onCol(3)}">
-                <span class="text-[14.5px] font-semibold" style="font-family:${f.title}">Volume</span>
-                <span class="flex items-center gap-2.5 shrink-0">
-                  <span data-cm-track class="w-[68px] h-[3px] rounded-full overflow-hidden block" style="background:${ovConMenuFocusIdx === 3 ? "rgba(8,11,16,0.16)" : "rgba(255,255,255,0.16)"}">
-                    <span id="ovCmVolBar" data-cm-fill class="h-full block rounded-full transition-all duration-200" style="width:${ovConMenuVol}%;background:${ovConMenuFocusIdx === 3 ? "#080b10" : "#f5f7fb"}"></span>
-                  </span>
-                  <span id="ovCmVolVal" data-cm-sub class="text-[12.5px] font-medium tabular-nums w-8 text-right" style="font-family:${f.num};color:${subCol(3)}">${ovConMenuVol}%</span>
-                </span>
-              </button>
+          <button type="button" data-cm-idx="2" onclick="actOvConMenu(2,true)" class="${itemCls}" style="color:${onCol(2)}">
+            <span class="text-[14.5px] font-semibold" style="font-family:${f.title}">Frame Limit</span>
+            <span id="ovCmCapVal" data-cm-sub class="text-[13px] font-medium tabular-nums" style="font-family:${f.num};color:${subCol(2)}">${capVal}</span>
+          </button>
 
-              <button type="button" data-cm-idx="4" onclick="actOvConMenu(4,true)" title="Exit to Desktop (⇧⌘C)" class="${itemCls}" style="color:${onCol(4)}">
-                <span class="text-[14.5px] font-semibold" style="font-family:${f.title}">Exit to Desktop</span>
-                <span data-cm-inv class="inline-flex items-center" style="${ovConMenuFocusIdx === 4 ? "filter:invert(1)" : ""}">${capSlot("home", false, 16, "con")}</span>
-              </button>
-            </div>`;
-        };
+          <button type="button" data-cm-idx="3" onclick="actOvConMenu(3,true)" class="${itemCls}" style="color:${onCol(3)}">
+            <span class="text-[14.5px] font-semibold" style="font-family:${f.title}">Volume</span>
+            <span class="flex items-center gap-2.5 shrink-0">
+              <span data-cm-track class="w-[68px] h-[3px] rounded-full overflow-hidden block" style="background:${ovConMenuFocusIdx === 3 ? "rgba(8,11,16,0.16)" : "rgba(255,255,255,0.16)"}">
+                <span id="ovCmVolBar" data-cm-fill class="h-full block rounded-full transition-all duration-200" style="width:${ovConMenuVol}%;background:${ovConMenuFocusIdx === 3 ? "#080b10" : "#f5f7fb"}"></span>
+              </span>
+              <span id="ovCmVolVal" data-cm-sub class="text-[12.5px] font-medium tabular-nums w-8 text-right" style="font-family:${f.num};color:${subCol(3)}">${ovConMenuVol}%</span>
+            </span>
+          </button>`;
 
-        let consoleMenuOverlayHTML = "";
+        let menuInnerBodyHTML = "";
         if (vIdx === 0) {
-          // 01 · PURE FLOATING (Zero Box, Zero Border, Zero iOS Switches, Serene Couch Typography Over Directional Cinema Scrim)
-          const rowSty = (i) => `color:${ovConMenuFocusIdx === i ? "#f5f7fb" : "rgba(245,247,251,0.46)"};transform:${ovConMenuFocusIdx === i ? "translateX(-4px)" : "translateX(0)"}`;
-          consoleMenuOverlayHTML = `
-            <div id="ovConDrawerWrap" class="ov-con-scrim-wrap ${ovNavDrawerOpen ? "is-open" : ""}" style="background:linear-gradient(90deg, rgba(5,6,9,0.22) 0%, rgba(5,6,9,0.86) 44%, rgba(5,6,9,0.985) 58%, #050609 72%)" onclick="if(event.target===this)sendOvNavCmd('b')">
-              <div class="ov-con-scrim-body w-[372px] h-full px-10 py-8 flex flex-col justify-between" style="--pop-cut:#050609;color:${conInk}">
-                <!-- Whisper Header -->
-                <div class="flex items-center justify-between text-[12px]" style="color:rgba(245,247,251,0.44)">
-                  <span>Apple M4</span>
-                  <span class="tabular-nums font-semibold" style="font-family:${f.num};color:rgba(245,247,251,0.78)">12:30</span>
-                </div>
-
-                <!-- Pure Floating Couch-Scale Editorial List (Zero Boxes!) -->
-                <div class="space-y-1">
-                  <button type="button" data-cm-idx="0" onclick="actOvConMenu(0,true)" class="ov-cm-item w-full py-3.5 flex items-center justify-between gap-4 text-left cursor-pointer" style="${rowSty(0)}">
-                    <span class="text-[20px] font-semibold tracking-[-0.02em]" style="font-family:${f.title}" id="ovConDrawerCtrlName">${hwCtrl.name}</span>
-                    <span class="inline-flex items-center gap-2 text-[13px] tabular-nums" style="color:rgba(245,247,251,0.58)">
-                      <span id="ovConDrawerCtrlSvg" class="inline-flex items-center">${renderHwControllerSVG(hwCtrl, 22)}</span>
-                      <span id="ovConDrawerCtrlBatt">${hwCtrl.batt}%</span>
-                    </span>
-                  </button>
-
-                  <button type="button" data-cm-idx="1" onclick="actOvConMenu(1,true)" class="ov-cm-item w-full py-3.5 flex items-center justify-between gap-4 text-left cursor-pointer" style="${rowSty(1)}">
-                    <span class="text-[20px] font-semibold tracking-[-0.02em]" style="font-family:${f.title}">Performance HUD</span>
-                    <span id="ovCmHudVal" data-cm-accent class="text-[13.5px] font-semibold" style="color:${ovConMenuHud ? okCol : "rgba(245,247,251,0.40)"}">${ovConMenuHud ? "On" : "Off"}</span>
-                  </button>
-
-                  <button type="button" data-cm-idx="2" onclick="actOvConMenu(2,true)" class="ov-cm-item w-full py-3.5 flex items-center justify-between gap-4 text-left cursor-pointer" style="${rowSty(2)}">
-                    <span class="text-[20px] font-semibold tracking-[-0.02em]" style="font-family:${f.title}">Frame Limit</span>
-                    <span id="ovCmCapVal" class="text-[13.5px] font-medium tabular-nums" style="font-family:${f.num};color:rgba(245,247,251,0.58)">${capVal}</span>
-                  </button>
-
-                  <button type="button" data-cm-idx="3" onclick="actOvConMenu(3,true)" class="ov-cm-item w-full py-3.5 flex items-center justify-between gap-4 text-left cursor-pointer" style="${rowSty(3)}">
-                    <span class="text-[20px] font-semibold tracking-[-0.02em]" style="font-family:${f.title}">Volume</span>
-                    <span class="inline-flex items-center gap-2.5">
-                      <span class="w-[62px] h-[2.5px] rounded-full overflow-hidden block" style="background:rgba(255,255,255,0.16)">
-                        <span id="ovCmVolBar" class="h-full block rounded-full transition-all duration-200" style="width:${ovConMenuVol}%;background:#f5f7fb"></span>
-                      </span>
-                      <span id="ovCmVolVal" class="text-[13px] font-medium tabular-nums w-8 text-right" style="font-family:${f.num};color:rgba(245,247,251,0.58)">${ovConMenuVol}%</span>
-                    </span>
-                  </button>
-
-                  <div class="pt-4 mt-3" style="border-top:1px solid rgba(255,255,255,0.10)">
-                    <button type="button" data-cm-idx="4" onclick="actOvConMenu(4,true)" title="Exit to Desktop (⇧⌘C)" class="ov-cm-item w-full py-3 flex items-center justify-between gap-4 text-left cursor-pointer" style="${rowSty(4)}">
-                      <span class="text-[18px] font-semibold tracking-[-0.02em]" style="font-family:${f.title}">Exit to Desktop</span>
-                      ${capSlot("home", false, 17, "con")}
-                    </button>
-                  </div>
-                </div>
-
-                <!-- Quiet Bottom Prompts -->
-                <div class="flex items-center justify-end gap-5 text-[11.5px]" style="color:rgba(245,247,251,0.52)">
-                  <span class="inline-flex items-center gap-1.5">${capSlot("a", false, 16, "con")} Select</span>
-                  <span class="inline-flex items-center gap-1.5">${capSlot("b", false, 16, "con")} Close</span>
-                </div>
+          // 01 · STATUS + CLEAN LIST: Quiet controller battery strip under [M]enu + 4 equal rows (Controller -> tuning icon)
+          menuInnerBodyHTML = `
+            <div class="flex flex-col items-center gap-2.5">
+              ${menuWordmarkHTML}
+              <div class="inline-flex items-center gap-2 text-[11.5px]" style="--pop-cut:#090b10;color:rgba(245,247,251,0.56)">
+                <span id="ovConDrawerCtrlSvg" data-sz="20" class="inline-flex items-center">${renderHwControllerSVG(hwCtrl, 20)}</span>
+                <span id="ovConDrawerCtrlName" class="font-medium">${hwCtrl.name}</span>
+                <span class="opacity-35">·</span>
+                <span id="ovConDrawerBattSvg" class="inline-flex items-center">${renderPolishedBatterySVG(hwCtrl.batt)}</span>
+                <span id="ovConDrawerCtrlBatt" class="tabular-nums">${hwCtrl.batt}%</span>
+                <span class="opacity-80">${renderConnSymbolSVG(false, 0.82)}</span>
               </div>
+            </div>
+
+            <div id="ovCmList" class="relative space-y-1">
+              <div id="ovCmFocusBar" class="ov-cm-focus-bar" style="background:#f5f7fb;height:48px"></div>
+              <button type="button" data-cm-idx="0" onclick="actOvConMenu(0,true)" class="${itemCls}" style="color:${onCol(0)}">
+                <span class="text-[14.5px] font-semibold" style="font-family:${f.title}">Controller</span>
+                <span data-cm-sub class="inline-flex items-center" style="color:${subCol(0)}">${renderTuneGlyphSVG(15, 1.9)}</span>
+              </button>
+              ${sharedControlsHTML}
             </div>`;
         } else if (vIdx === 1) {
-          // 02 · STEAM NAVY BLADE (Signature Locked Steam Navy + Gliding Silk-White Selection Bar)
-          consoleMenuOverlayHTML = `
-            <div id="ovConDrawerWrap" class="ov-con-drawer-wrap ${ovNavDrawerOpen ? "is-open" : ""}" style="background:rgba(4,7,12,0.52)" onclick="if(event.target===this)sendOvNavCmd('b')">
-              <div class="ov-con-drawer-panel w-[356px] h-full px-6 py-7 flex flex-col justify-between" style="background:linear-gradient(180deg, #132540 0%, #0d1a2e 100%);border-left:1px solid rgba(176,208,255,0.14);color:${conInk}">
-                <div class="flex items-center justify-between px-2 pb-4" style="border-bottom:1px solid rgba(176,208,255,0.12)">
-                  <div class="flex items-center gap-2.5">
-                    <div class="w-5 h-5 shrink-0">${renderGlyphSVG("ov_cm_navy")}</div>
-                    <span class="text-[15px] font-semibold tracking-[-0.02em]" style="font-family:${f.title}">SteaMetal</span>
-                  </div>
-                  <span class="text-[12.5px] font-semibold tabular-nums" style="font-family:${f.num};color:rgba(216,232,255,0.72)">12:30</span>
-                </div>
+          // 02 · INLINE TUNING ICON: [M]enu directly over 4 rows; row 0 pairs silhouette + name with polished battery + tuning glyph
+          menuInnerBodyHTML = `
+            ${menuWordmarkHTML}
 
-                <div class="my-auto">
-                  ${renderGlidingMenuRows("#112138")}
-                </div>
-
-                <div class="flex items-center justify-between px-2 pt-4 text-[11.5px]" style="border-top:1px solid rgba(176,208,255,0.12);color:rgba(216,232,255,0.62)">
-                  <span class="inline-flex items-center gap-1.5">${capSlot("a", false, 16, "con")} Select</span>
-                  <span class="inline-flex items-center gap-1.5">${capSlot("b", false, 16, "con")} Close</span>
-                </div>
-              </div>
+            <div id="ovCmList" class="relative space-y-1" style="--pop-cut:#090b10">
+              <div id="ovCmFocusBar" class="ov-cm-focus-bar" style="background:#f5f7fb;height:48px"></div>
+              <button type="button" data-cm-idx="0" onclick="actOvConMenu(0,true)" class="${itemCls}" style="color:${onCol(0)}">
+                <span class="flex items-center gap-3 min-w-0">
+                  <span id="ovConDrawerCtrlSvg" data-sz="24" data-cm-inv class="w-6 flex items-center justify-center shrink-0" style="${ovConMenuFocusIdx === 0 ? "filter:invert(1)" : ""}">${renderHwControllerSVG(hwCtrl, 24)}</span>
+                  <span id="ovConDrawerCtrlName" class="text-[14.5px] font-semibold truncate" style="font-family:${f.title}">${hwCtrl.name}</span>
+                </span>
+                <span class="inline-flex items-center gap-2.5 shrink-0">
+                  <span class="inline-flex items-center gap-1.5 text-[12px] tabular-nums" data-cm-sub style="color:${subCol(0)}">
+                    <span id="ovConDrawerBattSvg" data-cm-inv class="inline-flex items-center" style="${ovConMenuFocusIdx === 0 ? "filter:invert(1)" : ""}">${renderPolishedBatterySVG(hwCtrl.batt)}</span>
+                    <span id="ovConDrawerCtrlBatt">${hwCtrl.batt}%</span>
+                  </span>
+                  <span class="inline-flex items-center">${renderTuneGlyphSVG(15, 1.9)}</span>
+                </span>
+              </button>
+              ${sharedControlsHTML}
             </div>`;
         } else {
-          // 03 · CENTER FOCUS (Minimal Centered Living-Room Command Stack, Zero Outer Box, Gliding Silk-White Focus Pill)
-          consoleMenuOverlayHTML = `
-            <div id="ovConDrawerWrap" class="ov-con-center-wrap ${ovNavDrawerOpen ? "is-open" : ""}" onclick="if(event.target===this)sendOvNavCmd('b')">
-              <div class="ov-con-center-body w-full max-w-[392px] px-4 flex flex-col gap-6" style="color:${conInk}">
-                <div class="flex items-center justify-center">
-                  <span class="inline-flex items-baseline select-none" aria-label="Menu">
-                    <span class="inline-block w-[25px] h-[22.5px] shrink-0 translate-y-[1.2px] mr-[0.5px]">${renderGlyphSVG("ov_cm_ctr")}</span>
-                    <span class="text-[26px] font-semibold leading-none tracking-[-0.025em]" style="color:${conInk};font-family:${f.title}">enu</span>
+          // 03 · SEPARATED CONTROLLER: Dedicated hardware controller row with circular tuning button separated by hairline from 3 live controls
+          menuInnerBodyHTML = `
+            ${menuWordmarkHTML}
+
+            <div id="ovCmList" class="relative" style="--pop-cut:#090b10">
+              <div id="ovCmFocusBar" class="ov-cm-focus-bar" style="background:#f5f7fb;height:56px"></div>
+
+              <button type="button" data-cm-idx="0" onclick="actOvConMenu(0,true)" class="ov-cm-item relative z-10 w-full px-4 h-[56px] rounded-[14px] flex items-center justify-between gap-3 text-left cursor-pointer" style="color:${onCol(0)}">
+                <span class="flex items-center gap-3 min-w-0">
+                  <span id="ovConDrawerCtrlSvg" data-sz="28" data-cm-inv class="w-8 flex items-center justify-center shrink-0" style="${ovConMenuFocusIdx === 0 ? "filter:invert(1)" : ""}">${renderHwControllerSVG(hwCtrl, 28)}</span>
+                  <span class="min-w-0 block">
+                    <span id="ovConDrawerCtrlName" class="block text-[14.5px] font-semibold leading-tight truncate" style="font-family:${f.title}">${hwCtrl.name}</span>
+                    <span data-cm-sub class="inline-flex items-center gap-1.5 text-[11px] tabular-nums mt-0.5" style="color:${subCol(0)}">
+                      <span id="ovConDrawerBattSvg" data-cm-inv class="inline-flex items-center" style="${ovConMenuFocusIdx === 0 ? "filter:invert(1)" : ""}">${renderPolishedBatterySVG(hwCtrl.batt)}</span>
+                      <span id="ovConDrawerCtrlBatt">${hwCtrl.batt}%</span>
+                      <span data-cm-inv class="inline-flex items-center opacity-80" style="${ovConMenuFocusIdx === 0 ? "filter:invert(1)" : ""}">${renderConnSymbolSVG(false, 0.78)}</span>
+                    </span>
                   </span>
-                </div>
+                </span>
+                <span data-cm-pill class="w-8 h-8 rounded-full inline-flex items-center justify-center shrink-0 transition-colors" style="background:${ovConMenuFocusIdx === 0 ? "rgba(8,11,16,0.10)" : "rgba(255,255,255,0.08)"};color:${ovConMenuFocusIdx === 0 ? "#080b10" : "#f5f7fb"}">${renderTuneGlyphSVG(14, 1.9)}</span>
+              </button>
 
-                ${renderGlidingMenuRows("#090b10")}
+              <div class="h-px my-2.5 mx-2" style="background:rgba(255,255,255,0.10)"></div>
 
-                <div class="flex items-center justify-center gap-6 text-[11.5px] pt-1" style="color:rgba(245,247,251,0.48)">
-                  <span class="inline-flex items-center gap-1.5">${capSlot("a", false, 16, "con")} Select</span>
-                  <span class="inline-flex items-center gap-1.5">${capSlot("b", false, 16, "con")} Close</span>
-                </div>
+              <div class="space-y-1">
+                ${sharedControlsHTML}
               </div>
             </div>`;
         }
+
+        const consoleMenuOverlayHTML = `
+          <div id="ovConDrawerWrap" class="ov-con-center-wrap ${ovNavDrawerOpen ? "is-open" : ""}" onclick="if(event.target===this)sendOvNavCmd('b')">
+            <div class="ov-con-center-body w-full max-w-[392px] px-4 flex flex-col gap-6" style="color:${conInk}">
+              ${menuInnerBodyHTML}
+              ${compactMenuFooterHTML}
+            </div>
+          </div>`;
 
         // Persistent Dual-Layer Shell (Desktop Entry + Full-Screen Console Mode both mounted for seamless 480ms spatial morph!)
         stage.innerHTML = `
@@ -12600,8 +12592,10 @@
               <div class="glass p-1 rounded-full flex items-center gap-1 font-medium">
                 <button onclick="sendOvNavCmd('home')" class="tactile cta-solid pl-2 pr-2.5 py-1 rounded-full cursor-pointer inline-flex items-center gap-1.5">${capSlot("home", true, 18, "desk")} <span class="text-[11px] font-semibold" data-ov-home-name>${homeBtnName}</span></button>
                 <button onclick="sendOvNavCmd('lb')" class="tactile px-1.5 py-1 rounded-full cursor-pointer inline-flex items-center">${capSlot("lb", false, 18, "desk")}</button>
-                <button onclick="sendOvNavCmd('left')" class="tactile px-2.5 py-1 rounded-full bg-[var(--drawer-soft-bg)] cursor-pointer">◀</button>
-                <button onclick="sendOvNavCmd('right')" class="tactile px-2.5 py-1 rounded-full bg-[var(--drawer-soft-bg)] cursor-pointer">▶</button>
+                <button onclick="sendOvNavCmd('left')" title="D-Pad Left" class="tactile px-2 py-1 rounded-full bg-[var(--drawer-soft-bg)] cursor-pointer">◀</button>
+                <button onclick="sendOvNavCmd('up')" title="D-Pad Up" class="tactile px-2 py-1 rounded-full bg-[var(--drawer-soft-bg)] cursor-pointer">▲</button>
+                <button onclick="sendOvNavCmd('down')" title="D-Pad Down" class="tactile px-2 py-1 rounded-full bg-[var(--drawer-soft-bg)] cursor-pointer">▼</button>
+                <button onclick="sendOvNavCmd('right')" title="D-Pad Right" class="tactile px-2 py-1 rounded-full bg-[var(--drawer-soft-bg)] cursor-pointer">▶</button>
                 <button onclick="sendOvNavCmd('rb')" class="tactile px-1.5 py-1 rounded-full cursor-pointer inline-flex items-center">${capSlot("rb", false, 18, "desk")}</button>
                 <button onclick="sendOvNavCmd('a')" class="tactile px-1.5 py-1 rounded-full cursor-pointer inline-flex items-center">${capSlot("a", false, 19, "desk")}</button>
                 <button onclick="sendOvNavCmd('x')" class="tactile px-1.5 py-1 rounded-full cursor-pointer inline-flex items-center">${capSlot("x", false, 19, "desk")}</button>
