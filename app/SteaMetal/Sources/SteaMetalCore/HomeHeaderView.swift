@@ -25,6 +25,9 @@ public struct HomeHeaderView: View {
     public let isAllGamesOpen: Bool
     public let isControllersPanelOpen: Bool
     public let gameCount: Int
+    public let isControllerConnected: Bool
+    public let controllerPromptStyle: ControllerPromptStyle
+    public let onEnterConsoleMode: () -> Void
     public let onSelectLibraryCarousel: () -> Void
     public let onToggleControllers: () -> Void
     public let onOpenAllGames: () -> Void
@@ -37,6 +40,9 @@ public struct HomeHeaderView: View {
         isAllGamesOpen: Bool,
         isControllersPanelOpen: Bool = false,
         gameCount: Int = 1,
+        isControllerConnected: Bool = false,
+        controllerPromptStyle: ControllerPromptStyle = .xbox,
+        onEnterConsoleMode: @escaping () -> Void = {},
         onSelectLibraryCarousel: @escaping () -> Void,
         onToggleControllers: @escaping () -> Void = {},
         onOpenAllGames: @escaping () -> Void
@@ -45,6 +51,9 @@ public struct HomeHeaderView: View {
         self.isAllGamesOpen = isAllGamesOpen
         self.isControllersPanelOpen = isControllersPanelOpen
         self.gameCount = gameCount
+        self.isControllerConnected = isControllerConnected
+        self.controllerPromptStyle = controllerPromptStyle
+        self.onEnterConsoleMode = onEnterConsoleMode
         self.onSelectLibraryCarousel = onSelectLibraryCarousel
         self.onToggleControllers = onToggleControllers
         self.onOpenAllGames = onOpenAllGames
@@ -134,6 +143,7 @@ public struct HomeHeaderView: View {
         )
 
         return HStack(spacing: 8) {
+            consoleModeEntryPill
             controllerIconCircleButton
 
             if showAllGames {
@@ -162,6 +172,41 @@ public struct HomeHeaderView: View {
             }
         }
         .animation(isSnapshot ? nil : SteaMetalTheme.Motion.glide, value: showAllGames)
+    }
+
+    private var consoleModeEntryPill: some View {
+        Button(action: onEnterConsoleMode) {
+            HStack(spacing: 6) {
+                Text("Console")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(theme.primaryInk)
+
+                if isControllerConnected {
+                    GamepadGlyphView(
+                        glyph: .home,
+                        style: controllerPromptStyle,
+                        size: 15,
+                        onLightSurface: !theme.isDark,
+                        lightSurfaceTint: theme.primaryInk,
+                        darkSurfaceTint: theme.primaryInk
+                    )
+                }
+            }
+            .padding(.leading, 14)
+            .padding(.trailing, isControllerConnected ? 11 : 14)
+            .frame(height: 36)
+            .background(
+                Capsule()
+                    .fill(theme.pillSurfaceFill)
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(theme.pillSurfaceBorder, lineWidth: 1)
+                    )
+            )
+        }
+        .buttonStyle(FlatTactileButtonStyle(pressedScale: 0.95))
+        .accessibilityLabel("Enter Console Mode")
+        .help("Enter Console Mode (Shift+Cmd+C)")
     }
 
     private var controllerIconCircleButton: some View {
