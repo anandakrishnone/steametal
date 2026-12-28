@@ -1376,6 +1376,295 @@ private struct SnapshotRunner {
 
         print("[ok] \(filename) (\(cgImage.width)x\(cgImage.height))")
     }
+
+    /// Renders real live-mode (`isSnapshot = false`) screens inside a real macOS `NSWindow` + `NSHostingView`
+    /// using actual local Steam artwork (1920x620 JPEGs, logos, headers) to verify live window layout fidelity.
+    func renderLiveAudit() throws {
+        try FileManager.default.createDirectory(at: outputDir, withIntermediateDirectories: true)
+
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let hw = MacHardwareSpec.detectCurrent()
+        let identity = MacDeviceIdentity.detectCurrent(hardware: hw)
+        let paths = SteaMetalRuntimePaths.discover(homeDirectory: home)
+        let macSteamapps = home.appendingPathComponent("Library/Application Support/Steam/steamapps")
+
+        let winManifests = SteamVDFParser.scanManifests(in: paths.sharedSteamapps)
+        let macManifests = SteamVDFParser.scanManifests(in: macSteamapps)
+        var liveGames = LiveSteamLibrarySyncService.mergeAndSort(
+            windowsManifests: winManifests,
+            macManifests: macManifests,
+            cloudGames: [],
+            hardware: hw,
+            homeDirectory: home
+        )
+        if liveGames.isEmpty {
+            liveGames = GameLibraryCatalog.defaultGames(resolveLocalArt: true)
+        }
+
+        let focusGame = liveGames[0]
+        let report = PlayabilityEngine.evaluate(game: focusGame, hardware: hw)
+        let dualSense = ConnectedControllerDevice(
+            id: "audit-ds",
+            kind: .dualsense,
+            name: "DualSense",
+            connection: .bluetooth,
+            batteryPercent: 86
+        )
+        let logs = SteaMetalLogStore()
+        logs.seedInitialRuntimeEntries(chipName: hw.chipName, memoryGB: hw.unifiedMemoryGB)
+        let sampleTelemetry = AppleSiliconTelemetrySampler().sample(includeWineProcessScan: false)
+        let sampleFrames: [Double] = (0..<60).map { i in 14.0 + sin(Double(i) * 0.25) * 1.1 }
+        let profiler = FrametimeRingProfiler()
+        for f in sampleFrames { profiler.record(frametimeMs: f, width: 1920, height: 1080) }
+        let metrics = profiler.computeMetrics()
+
+        // 01: Desktop Home Carousel (1200x780, live Steam artwork)
+        try renderLiveWindow(
+            HomeStageView(
+                games: liveGames,
+                activeGameIndex: .constant(0),
+                connectedDevices: [dualSense],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                signedInAccountName: "anandakrishnone"
+            ),
+            theme: .dark,
+            size: CGSize(width: 1200, height: 780),
+            filename: "live_01_home_carousel.png"
+        )
+
+        // 02: Playability Expected Sheet (exact modal that broke with 1920x620 art)
+        try renderLiveWindow(
+            HomeStageView(
+                games: liveGames,
+                activeGameIndex: .constant(0),
+                connectedDevices: [dualSense],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                playabilitySheetGame: focusGame,
+                playabilitySheetReport: report,
+                initialPlayabilityTab: .expected,
+                signedInAccountName: "anandakrishnone"
+            ),
+            theme: .dark,
+            size: CGSize(width: 1200, height: 780),
+            filename: "live_02_playability_expected.png"
+        )
+
+        // 03: Playability Benchmark Sheet
+        try renderLiveWindow(
+            HomeStageView(
+                games: liveGames,
+                activeGameIndex: .constant(0),
+                connectedDevices: [dualSense],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                playabilitySheetGame: focusGame,
+                playabilitySheetReport: report,
+                initialPlayabilityTab: .benchmark,
+                signedInAccountName: "anandakrishnone"
+            ),
+            theme: .dark,
+            size: CGSize(width: 1200, height: 780),
+            filename: "live_03_playability_benchmark.png"
+        )
+
+        // 04: Desktop All Games Grid (live Steam artwork)
+        try renderLiveWindow(
+            HomeStageView(
+                games: liveGames,
+                activeGameIndex: .constant(0),
+                isAllGamesOpen: .constant(true),
+                connectedDevices: [dualSense],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                signedInAccountName: "anandakrishnone"
+            ),
+            theme: .dark,
+            size: CGSize(width: 1200, height: 780),
+            filename: "live_04_all_games.png"
+        )
+
+        // 05: Desktop Performance Live (with active game artwork thumbnail)
+        try renderLiveWindow(
+            HomeStageView(
+                games: liveGames,
+                activeGameIndex: .constant(0),
+                activeTab: .constant(.performance),
+                connectedDevices: [dualSense],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                telemetrySnapshot: sampleTelemetry,
+                frametimesMs: sampleFrames,
+                frametimeMetrics: metrics,
+                logStore: logs,
+                signedInAccountName: "anandakrishnone"
+            ),
+            theme: .dark,
+            size: CGSize(width: 1200, height: 780),
+            filename: "live_05_performance_live.png"
+        )
+
+        // 06: Desktop System Tab
+        try renderLiveWindow(
+            HomeStageView(
+                games: liveGames,
+                activeGameIndex: .constant(0),
+                activeTab: .constant(.system),
+                connectedDevices: [dualSense],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                signedInAccountName: "anandakrishnone"
+            ),
+            theme: .dark,
+            size: CGSize(width: 1200, height: 780),
+            filename: "live_06_system.png"
+        )
+
+        // 07: Console Mode Cinema Shelf (1440x900, real local library, real hero/logo/header art)
+        try renderLiveWindow(
+            HomeStageView(
+                games: liveGames,
+                activeGameIndex: .constant(0),
+                consoleMode: .constant(ConsoleModeState(isActive: true, activeTab: .library, isMenuOpen: false)),
+                connectedDevices: [dualSense],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                controllerPromptStyle: .playstation
+            ),
+            theme: .dark,
+            size: CGSize(width: 1440, height: 900),
+            filename: "live_07_console_library.png"
+        )
+
+        // 08: Console Mode System Tab (1440x900)
+        try renderLiveWindow(
+            HomeStageView(
+                games: liveGames,
+                activeGameIndex: .constant(0),
+                consoleMode: .constant(ConsoleModeState(isActive: true, activeTab: .system, isMenuOpen: false)),
+                connectedDevices: [dualSense],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                controllerPromptStyle: .playstation
+            ),
+            theme: .dark,
+            size: CGSize(width: 1440, height: 900),
+            filename: "live_08_console_system.png"
+        )
+
+        // 09: Controllers Side Drawer (1200x780)
+        try renderLiveWindow(
+            HomeStageView(
+                games: liveGames,
+                activeGameIndex: .constant(0),
+                isControllersPanelOpen: .constant(true),
+                connectedDevices: [dualSense],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                signedInAccountName: "anandakrishnone"
+            ),
+            theme: .dark,
+            size: CGSize(width: 1200, height: 780),
+            filename: "live_09_controller_drawer.png"
+        )
+
+        // 10: Controller Tester Window - Test Tab (1200x780)
+        try renderLiveWindow(
+            HomeStageView(
+                games: liveGames,
+                activeGameIndex: .constant(0),
+                connectedDevices: [dualSense],
+                testerDevice: dualSense,
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                signedInAccountName: "anandakrishnone",
+                initialTesterTab: .test
+            ),
+            theme: .dark,
+            size: CGSize(width: 1200, height: 780),
+            filename: "live_10_controller_tester.png"
+        )
+
+        // 11: Controller Tester Window - Tune Tab (1200x780)
+        try renderLiveWindow(
+            HomeStageView(
+                games: liveGames,
+                activeGameIndex: .constant(0),
+                connectedDevices: [dualSense],
+                testerDevice: dualSense,
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                signedInAccountName: "anandakrishnone",
+                initialTesterTab: .tune
+            ),
+            theme: .dark,
+            size: CGSize(width: 1200, height: 780),
+            filename: "live_11_controller_tune.png"
+        )
+
+        // 12: Console Mode [M]enu Overlay (1440x900)
+        try renderLiveWindow(
+            HomeStageView(
+                games: liveGames,
+                activeGameIndex: .constant(0),
+                consoleMode: .constant(ConsoleModeState(isActive: true, activeTab: .library, isMenuOpen: true)),
+                connectedDevices: [dualSense],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                controllerPromptStyle: .playstation
+            ),
+            theme: .dark,
+            size: CGSize(width: 1440, height: 900),
+            filename: "live_12_console_menu.png"
+        )
+
+        print("Live audit rendered 12 screens (\(liveGames.count) real local games) -> \(outputDir.path)")
+    }
+
+    private func renderLiveWindow<V: View>(_ view: V, theme: SteaMetalTheme, size: CGSize, filename: String) throws {
+        let root = view
+            .frame(width: size.width, height: size.height)
+            .environment(\.steametalTheme, theme)
+            .environment(\.steametalSnapshotMode, false)
+            .environment(\.colorScheme, theme.isDark ? .dark : .light)
+
+        let hosting = NSHostingView(rootView: root)
+        hosting.frame = NSRect(origin: .zero, size: size)
+        hosting.appearance = NSAppearance(named: theme.isDark ? .darkAqua : .aqua)
+
+        let window = NSWindow(
+            contentRect: NSRect(origin: .zero, size: size),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.appearance = hosting.appearance
+        window.contentView = hosting
+        hosting.layoutSubtreeIfNeeded()
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.08))
+        hosting.layoutSubtreeIfNeeded()
+
+        guard let rep = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else {
+            throw NSError(domain: "SteaMetalSnapshots", code: 4, userInfo: [NSLocalizedDescriptionKey: "Failed bitmap cache for \(filename)"])
+        }
+        hosting.cacheDisplay(in: hosting.bounds, to: rep)
+        guard let pngData = rep.representation(using: .png, properties: [:]) else {
+            throw NSError(domain: "SteaMetalSnapshots", code: 5, userInfo: [NSLocalizedDescriptionKey: "Failed PNG encode for \(filename)"])
+        }
+        try pngData.write(to: outputDir.appendingPathComponent(filename))
+    }
 }
 
 private struct ControllerVectorContactSheet: View {
@@ -1856,7 +2145,11 @@ struct SteaMetalSnapshotsMain {
             let outDir = parseOutputDirectory(from: CommandLine.arguments)
             let runner = SnapshotRunner(outputDir: outDir)
             do {
-                try runner.renderAll()
+                if CommandLine.arguments.contains("--live-audit") {
+                    try runner.renderLiveAudit()
+                } else {
+                    try runner.renderAll()
+                }
             } catch {
                 fputs("Snapshot error: \(error.localizedDescription)\n", stderr)
                 exit(1)
