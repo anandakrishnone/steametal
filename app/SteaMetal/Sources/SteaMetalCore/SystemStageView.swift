@@ -5,6 +5,7 @@ import SwiftUI
 public struct SystemStageView: View {
     @Environment(\.steametalTheme) private var theme
     @Environment(\.steametalSnapshotMode) private var isSnapshot
+    @Environment(\.steametalViewport) private var viewport
 
     public let hardware: MacHardwareSpec
     public let deviceIdentity: MacDeviceIdentity
@@ -86,16 +87,18 @@ public struct SystemStageView: View {
         let portrait = MacHardwareArtwork.shared.portrait(forModelIdentifier: deviceIdentity.modelIdentifier)
         let storageFreeGB = Int(hardware.availableStorageGB.rounded())
         let updateStage = resolvedUpdateStage
+        let s = viewport.scale
+        let rowHeight = (44.0 * SteaMetalViewport.clamp(s, 0.90, 1.14)).rounded()
 
         let content = VStack(spacing: 0) {
             Spacer(minLength: 4)
 
-            // Centered Narrow Apple About-This-Mac Vertical Stack (maxWidth: 540, zero card boxes)
+            // Centered Apple About-This-Mac Vertical Stack (scales smoothly with viewport.editorialMaxWidth)
             VStack(spacing: 0) {
                 Image(nsImage: portrait)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
-                    .frame(width: 156)
+                    .frame(width: (156.0 * SteaMetalViewport.clamp(s, 0.86, 1.24)).rounded())
                     .shadow(
                         color: Color.black.opacity(isDark ? 0.58 : 0.20),
                         radius: isDark ? 18 : 14,
@@ -105,34 +108,34 @@ public struct SystemStageView: View {
                     .accessibilityLabel(deviceIdentity.displayName)
 
                 Text(deviceIdentity.displayName)
-                    .font(.system(size: 21, weight: .semibold, design: .rounded))
+                    .font(.system(size: 21 * SteaMetalViewport.clamp(s, 0.92, 1.16), weight: .semibold, design: .rounded))
                     .tracking(-0.52)
                     .foregroundStyle(ink)
-                    .padding(.top, 12)
+                    .padding(.top, (12.0 * s).rounded())
 
                 Text(deviceIdentity.macOSDisplayVersion)
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.system(size: 12.5 * SteaMetalViewport.clamp(s, 0.92, 1.10), weight: .medium))
                     .foregroundStyle(ink.opacity(0.72))
                     .padding(.top, 2)
 
                 Text("\(hardware.gpuCores)-Core GPU · \(hardware.unifiedMemoryGB) GB Unified · \(storageFreeGB) GB Free")
-                    .font(.system(size: 11, weight: .regular).monospacedDigit())
+                    .font(.system(size: 11 * SteaMetalViewport.clamp(s, 0.92, 1.10), weight: .regular).monospacedDigit())
                     .foregroundStyle(mutedInk)
                     .padding(.top, 4)
 
                 Rectangle()
                     .fill(hairlineColor)
                     .frame(height: 1)
-                    .padding(.top, 16)
+                    .padding(.top, (16.0 * s).rounded())
                     .padding(.bottom, 2)
 
                 // 6 Clean Box-Free Hairline Rows (zero nested cards, zero iOS switch pills)
                 VStack(spacing: 0) {
-                    steamAccountRow
+                    steamAccountRow(height: rowHeight)
 
                     rowDivider
 
-                    updatesRow(stage: updateStage)
+                    updatesRow(stage: updateStage, height: rowHeight)
 
                     rowDivider
 
@@ -140,6 +143,7 @@ public struct SystemStageView: View {
                         title: "GPU Guard",
                         value: isGpuGuardEnabled ? "On" : "Off",
                         valueColor: isGpuGuardEnabled ? emeraldColor : mutedInk,
+                        height: rowHeight,
                         action: onToggleGpuGuard
                     )
 
@@ -149,6 +153,7 @@ public struct SystemStageView: View {
                         title: "Graphics Engine",
                         value: graphicsEngine.rawValue,
                         valueColor: ink.opacity(0.74),
+                        height: rowHeight,
                         action: onCycleGraphicsEngine
                     )
 
@@ -158,6 +163,7 @@ public struct SystemStageView: View {
                         title: "Shader Cache",
                         value: shaderCacheLabel,
                         valueColor: ink.opacity(0.74),
+                        height: rowHeight,
                         action: onClearShaderCache
                     )
 
@@ -167,11 +173,12 @@ public struct SystemStageView: View {
                         title: "Appearance",
                         value: appearance == .dark ? "Obsidian Dark" : "Ceramic Light",
                         valueColor: ink.opacity(0.74),
+                        height: rowHeight,
                         action: onToggleAppearance
                     )
                 }
             }
-            .frame(maxWidth: 540)
+            .frame(maxWidth: viewport.editorialMaxWidth)
             .frame(maxWidth: .infinity)
 
             Spacer(minLength: 16)
@@ -183,9 +190,11 @@ public struct SystemStageView: View {
                 content
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             } else {
-                ScrollView(.vertical, showsIndicators: false) {
-                    content
-                        .frame(minHeight: 580)
+                GeometryReader { proxy in
+                    ScrollView(.vertical, showsIndicators: false) {
+                        content
+                            .frame(maxWidth: .infinity, minHeight: max(0, proxy.size.height))
+                    }
                 }
             }
         }
@@ -197,7 +206,7 @@ public struct SystemStageView: View {
             .frame(height: 1)
     }
 
-    private var steamAccountRow: some View {
+    private func steamAccountRow(height: CGFloat) -> some View {
         HStack(spacing: 14) {
             Text("Steam Account")
                 .font(.system(size: 14, weight: .semibold, design: .rounded))
@@ -244,11 +253,11 @@ public struct SystemStageView: View {
                 .buttonStyle(.plain)
             }
         }
-        .frame(height: 44)
+        .frame(height: height)
         .padding(.horizontal, 4)
     }
 
-    private func updatesRow(stage: ConsoleSystemUpdateStage) -> some View {
+    private func updatesRow(stage: ConsoleSystemUpdateStage, height: CGFloat) -> some View {
         let resolvedLabel: String = {
             switch updateChecker.status {
             case .downloading(_, let progress):
@@ -290,7 +299,7 @@ public struct SystemStageView: View {
             }
             .buttonStyle(.plain)
         }
-        .frame(height: 44)
+        .frame(height: height)
         .padding(.horizontal, 4)
     }
 
@@ -298,6 +307,7 @@ public struct SystemStageView: View {
         title: String,
         value: String,
         valueColor: Color,
+        height: CGFloat,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
@@ -313,7 +323,7 @@ public struct SystemStageView: View {
                     .font(.system(size: 13.5, weight: .semibold).monospacedDigit())
                     .foregroundStyle(valueColor)
             }
-            .frame(height: 44)
+            .frame(height: height)
             .padding(.horizontal, 4)
             .contentShape(Rectangle())
         }
