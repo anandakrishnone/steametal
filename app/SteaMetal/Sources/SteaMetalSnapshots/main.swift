@@ -971,6 +971,110 @@ private struct SnapshotRunner {
             theme: .dark,
             filename: "system_updater_dark.png"
         )
+
+        // Locked Console Mode (`Cinema Shelf` + Desktop Entry + `[M]enu` 03 Split Header + Real Open-Source SVGs)
+        let psDualSense = ConnectedControllerDevice(
+            id: "snap-ps-dualsense",
+            kind: .dualsense,
+            name: "DualSense",
+            connection: .bluetooth,
+            batteryPercent: 84
+        )
+        let xboxWireless = ConnectedControllerDevice(
+            id: "snap-xbox-wireless",
+            kind: .xbox,
+            name: "Xbox Wireless",
+            connection: .bluetooth,
+            batteryPercent: 84
+        )
+
+        // 1. Console Cinema Shelf (PlayStation real AL2009man Matte + Kenney Outline + Simple Icons SVGs)
+        try render(
+            HomeStageView(
+                games: snapshotGames,
+                activeGameIndex: .constant(0),
+                consoleMode: .constant(ConsoleModeState(isActive: true, activeTab: .library, isMenuOpen: false)),
+                connectedDevices: [psDualSense],
+                hardwareSpec: m4Spec,
+                telemetrySnapshot: sampleTelemetry,
+                frametimesMs: perfProfiler.recentFrametimesMs(maxPoints: 90),
+                frametimeMetrics: perfProfiler.computeMetrics(),
+                backgroundTasks: sampleBgTasks,
+                logStore: perfLogs,
+                updateChecker: sysUpdater,
+                showControllerNavHint: false,
+                controllerPromptStyle: .playstation
+            ),
+            theme: .dark,
+            filename: "console_cinema_shelf_ps_dark.png"
+        )
+
+        // 2. Console Cinema Shelf (Xbox Wireless real Kenney Outline SVGs)
+        try render(
+            HomeStageView(
+                games: snapshotGames,
+                activeGameIndex: .constant(2),
+                consoleMode: .constant(ConsoleModeState(isActive: true, activeTab: .library, isMenuOpen: false)),
+                connectedDevices: [xboxWireless],
+                hardwareSpec: m4Spec,
+                telemetrySnapshot: sampleTelemetry,
+                frametimesMs: perfProfiler.recentFrametimesMs(maxPoints: 90),
+                frametimeMetrics: perfProfiler.computeMetrics(),
+                backgroundTasks: sampleBgTasks,
+                logStore: perfLogs,
+                updateChecker: sysUpdater,
+                showControllerNavHint: false,
+                controllerPromptStyle: .xbox
+            ),
+            theme: .dark,
+            filename: "console_cinema_shelf_xbox_dark.png"
+        )
+
+        // 3. Console [M]enu Overlay (`03 Split Header` Center Focus, Row 0 focused, DualSense 84% BT)
+        try render(
+            HomeStageView(
+                games: snapshotGames,
+                activeGameIndex: .constant(0),
+                consoleMode: .constant(
+                    ConsoleModeState(
+                        isActive: true,
+                        activeTab: .library,
+                        isMenuOpen: true,
+                        menuFocusIndex: 0,
+                        isPerformanceHUDEnabled: true,
+                        frameLimit: .fps60,
+                        volumePercent: 78
+                    )
+                ),
+                connectedDevices: [psDualSense],
+                hardwareSpec: m4Spec,
+                telemetrySnapshot: sampleTelemetry,
+                frametimesMs: perfProfiler.recentFrametimesMs(maxPoints: 90),
+                frametimeMetrics: perfProfiler.computeMetrics(),
+                backgroundTasks: sampleBgTasks,
+                logStore: perfLogs,
+                updateChecker: sysUpdater,
+                showControllerNavHint: false,
+                controllerPromptStyle: .playstation
+            ),
+            theme: .dark,
+            filename: "console_menu_center_dark.png"
+        )
+
+        // 4. Desktop Mode with DualSense Connected: clean top-right `Console [PS]` pill, zero bottom banner
+        try render(
+            HomeStageView(
+                games: snapshotGames,
+                activeGameIndex: .constant(0),
+                consoleMode: .constant(ConsoleModeState(isActive: false)),
+                connectedDevices: [psDualSense],
+                hardwareSpec: m4Spec,
+                showControllerNavHint: false,
+                controllerPromptStyle: .playstation
+            ),
+            theme: .dark,
+            filename: "desktop_console_entry_dark.png"
+        )
     }
 
     private func render<V: View>(_ view: V, theme: SteaMetalTheme, filename: String) throws {
