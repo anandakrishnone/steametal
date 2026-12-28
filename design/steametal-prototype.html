@@ -6873,7 +6873,7 @@
     // =========================================================================
     // SCENE 6: OVERNIGHT MORNING SELECTION STUDIOS (5 AREAS x 6 ITERATIONS)
     // =========================================================================
-    let ovActiveTab = 2; // 0: Splash (Locked 02), 1: Tester (Locked 02), 2: Playability (Active), 3: Performance, 4: Gamepad Nav
+    let ovActiveTab = 3; // 0: Splash (Locked 02), 1: Tester (Locked 02), 2: Playability (Locked 01), 3: Performance (Active), 4: Gamepad Nav
     let ovVarIdx = [1, 1, 0, 0, 0];
 
     // Splash animation state
@@ -6929,8 +6929,11 @@
     let ovBenchRecorded = true; // true: Recorded after playing | false: Before first play empty state
 
     // Performance & Logs Studio state
+    let ovPerfMode = "playing"; // "playing" | "heavy" | "idle"
+    let ovPerfSubTab = "logs"; // "logs" | "bg" (used by 02 Editorial Hairline & 03 Live Rail + Console)
     let ovPerfLogFilter = "All";
     let ovPerfLogQuery = "";
+    let ovPerfCopied = false;
     let ovPerfFrames = Array.from({ length: 48 }, (_, i) => (i === 18 || i === 37) ? 21.4 : +(16.45 + ((i * 19) % 9) * 0.08).toFixed(2));
 
     // Gamepad Navigation Studio state
@@ -6958,12 +6961,9 @@
     ];
 
     const OV_PERF_VARS = [
-      { id: "bento-grid", idx: "01", name: "Bento Telemetry", short: "Bento Grid", desc: "Matched to our native SwiftUI Performance tab: staggered flat bento pairing Frame Pacing & FPS + Current Usage above Background Activity + Filterable Logs." },
-      { id: "oscilloscope", idx: "02", name: "Timeline First", short: "Timeline First", desc: "Full-width high-precision frametime oscilloscope across the top with 16.67ms 60 FPS reference line, 3 clean hardware columns below, and quiet log drawer." },
-      { id: "hud-split", idx: "03", name: "HUD + Stream", short: "HUD + Stream", desc: "Pairs a live compact FPS + thermal telemetry card on the left with a continuous real-time structured log stream and background task list on the right." },
-      { id: "editorial-flat", idx: "04", name: "Editorial Hairline", short: "Editorial Flat", desc: "Radical borderless minimalism: zero nested boxes, separating FPS, GPU/CPU/UMA usage, background tasks, and logs purely by crisp 1px hairlines." },
-      { id: "corner-hud", idx: "05", name: "In-Game Overlay", short: "Overlay HUD", desc: "Live preview of the compact flat 2D in-game corner HUD (FPS, 16.6ms sparkline, GPU %, Unified Memory, Thermal) fed via lock-free m4bench mmap shared memory." },
-      { id: "activity-table", idx: "06", name: "Activity Bench", short: "Activity Bench", desc: "Clean macOS Activity Monitor clarity: focuses on active SteaMetal & Wine processes, resident MB, CPU %, and instant one-click log bundle copy." }
+      { id: "instrument-split", idx: "01", name: "Instrument Split", short: "Instrument Split", desc: "Matches the locked Tick Dial + smooth fade-gradient FPS wave and 3 Current Usage hairline meters across top, above Background Activity and filterable Logs." },
+      { id: "editorial-hairline", idx: "02", name: "Editorial Hairline", short: "Editorial Hairline", desc: "Leads with a full-width live FPS timeline and 3 borderless hardware columns above a spring-sliding Logs / Background switcher with zero nested boxes." },
+      { id: "live-rail-console", idx: "03", name: "Live Rail + Console", short: "Rail + Console", desc: "Pairs a sleek left hardware telemetry rail (live FPS wave, GPU, CPU, memory, thermal) beside a full-height dedicated Activity Logs & Background console." }
     ];
 
     const OV_NAV_VARS = [
@@ -7679,15 +7679,228 @@
       }
     }
 
+    const OV_PERF_SCENARIOS = {
+      playing: {
+        label: "Playing",
+        game: "It Takes Two",
+        preset: "1080p · High · Apple M4",
+        fps: 74,
+        avgFps: 74,
+        low1: 61,
+        peak: 87,
+        frameMs: "13.5 ms",
+        stutters: 0,
+        stutterLabel: "0 hitches",
+        gpuPct: 68,
+        gpuSub: "10-Core M4",
+        cpuPct: 24,
+        cpuSub: "4P + 6E Cores",
+        memGB: 7.8,
+        memTotal: 16,
+        memWarn: false,
+        thermal: "Cool",
+        thermalSub: "Quiet fans",
+        score: 79,
+        color: "#34d399",
+        lightColor: "#159365",
+        samples: [72, 74, 76, 75, 73, 74, 77, 75, 71, 70, 72, 75, 76, 77, 75, 76, 74, 72, 71, 73, 75, 74],
+        bg: [
+          { name: "It Takes Two", detail: "Active game session · 1080p", status: "Running", active: true, stats: "21.4% · 7.4 GB" },
+          { name: "SteaMetal Core", detail: "Display, audio & overlay", status: "Active", active: true, stats: "1.2% · 62 MB" },
+          { name: "Controllers", detail: "Xbox Wireless · Bluetooth", status: "Connected", active: true, stats: "0.2% · 6 MB" },
+          { name: "Auto-Update", detail: "v0.4.0 · Up to date", status: "Idle", active: false, stats: "0.0% · 2 MB" }
+        ]
+      },
+      heavy: {
+        label: "Heavy Load",
+        game: "Cyberpunk 2077",
+        preset: "900p · Medium · Apple M4",
+        fps: 43,
+        avgFps: 43,
+        low1: 32,
+        peak: 51,
+        frameMs: "23.2 ms",
+        stutters: 3,
+        stutterLabel: "3 hitches",
+        gpuPct: 96,
+        gpuSub: "10-Core M4",
+        cpuPct: 48,
+        cpuSub: "4P + 6E Cores",
+        memGB: 12.2,
+        memTotal: 16,
+        memWarn: true,
+        thermal: "Warm",
+        thermalSub: "Active fans",
+        score: 48,
+        color: "#3b8bf6",
+        lightColor: "#1c72e2",
+        samples: [46, 45, 44, 43, 44, 43, 42, 43, 35, 42, 45, 46, 45, 44, 42, 36, 43, 44, 43, 43, 44, 45],
+        bg: [
+          { name: "Cyberpunk 2077", detail: "Active game session · MetalFX", status: "Running", active: true, stats: "44.2% · 11.8 GB" },
+          { name: "GPU Guard", detail: "Paused background web tabs", status: "Active", active: true, stats: "0.1% · 8 MB" },
+          { name: "Controllers", detail: "DualSense · USB-C", status: "Connected", active: true, stats: "0.2% · 6 MB" },
+          { name: "Auto-Update", detail: "Paused during gameplay", status: "Standby", active: false, stats: "0.0% · 2 MB" }
+        ]
+      },
+      idle: {
+        label: "Idle",
+        game: "No Game Running",
+        preset: "Apple M4 · 16 GB Unified",
+        fps: 0,
+        avgFps: 0,
+        low1: 0,
+        peak: 0,
+        frameMs: "0.0 ms",
+        stutters: 0,
+        stutterLabel: "0 hitches",
+        gpuPct: 3,
+        gpuSub: "10-Core M4",
+        cpuPct: 2,
+        cpuSub: "4P + 6E Cores",
+        memGB: 5.4,
+        memTotal: 16,
+        memWarn: false,
+        thermal: "Cool",
+        thermalSub: "Fans off",
+        score: 0,
+        color: "#34d399",
+        lightColor: "#159365",
+        samples: Array(22).fill(0),
+        bg: [
+          { name: "SteaMetal Core", detail: "Library & menu ready", status: "Active", active: true, stats: "0.8% · 58 MB" },
+          { name: "Controllers", detail: "Listening for Bluetooth & USB-C", status: "Ready", active: true, stats: "0.1% · 5 MB" },
+          { name: "Steam Sync", detail: "Cloud saves up to date", status: "Idle", active: false, stats: "0.0% · 4 MB" },
+          { name: "Auto-Update", detail: "v0.4.0 · Checked 12m ago", status: "Idle", active: false, stats: "0.0% · 2 MB" }
+        ]
+      }
+    };
+
     const OV_SAMPLE_LOGS = [
-      { cat: "Metal", level: "info", msg: "DXMT shader cache warmed (142 pipelines, 0 compilation hitches)." },
-      { cat: "Spec Check", level: "notice", msg: "Verified It Takes Two: Runs Great (60 FPS, DXMT + MSync)." },
-      { cat: "Updates", level: "info", msg: "Background update check hit 304 ETag cache (v0.4.0 current)." },
-      { cat: "Controller", level: "notice", msg: "Connected Xbox Wireless via Bluetooth (250 Hz polling active)." },
-      { cat: "Engine", level: "info", msg: "Direct Darwin posix_spawn launcher ready (P-core User Interactive QoS)." },
-      { cat: "Metal", level: "info", msg: "Cached IOAccelerator handle reading GPU counters in 15.7 us." },
-      { cat: "Steam", level: "info", msg: "Linked shared steamapps library with zero duplicated game bytes." }
+      { time: "11:08:42", cat: "Metal", level: "info", msg: "Pre-warmed 142 graphics shaders before launch with zero hitches." },
+      { time: "11:08:39", cat: "System", level: "notice", msg: "Checked It Takes Two for Apple M4: Optimal at 1080p High." },
+      { time: "11:08:14", cat: "Controllers", level: "notice", msg: "Xbox Wireless connected over Bluetooth (84% battery)." },
+      { time: "11:07:58", cat: "Updates", level: "info", msg: "SteaMetal v0.4.0 is up to date." },
+      { time: "11:07:52", cat: "Metal", level: "info", msg: "GPU Guard active with 10.7 GB available for games." },
+      { time: "11:07:45", cat: "System", level: "info", msg: "Steam library synced across 12 installed and cloud titles." }
     ];
+
+    function setOvPerfMode(mode) {
+      ovPerfMode = mode;
+      renderOvernightStudio();
+    }
+
+    function setOvPerfSubTab(tab) {
+      ovPerfSubTab = tab;
+      const pLogs = document.getElementById("ovPerfPaneLogs");
+      const pBg = document.getElementById("ovPerfPaneBg");
+      if (pLogs && pBg) {
+        const isBg = ovPerfSubTab === "bg";
+        pLogs.style.opacity = isBg ? "0" : "1";
+        pLogs.style.transform = isBg ? "translateY(4px)" : "translateY(0)";
+        pLogs.style.pointerEvents = isBg ? "none" : "auto";
+        pBg.style.opacity = isBg ? "1" : "0";
+        pBg.style.transform = isBg ? "translateY(0)" : "translateY(4px)";
+        pBg.style.pointerEvents = isBg ? "auto" : "none";
+        const seg = document.getElementById("ovPerfSegWrap");
+        if (seg) {
+          const surfInk = isDark ? "#f2f4f8" : "#12151c";
+          const mutedInk = isDark ? "rgba(242,244,248,0.56)" : "rgba(18,21,28,0.56)";
+          seg.querySelectorAll("button").forEach(b => {
+            const on = b.dataset.val === ovPerfSubTab;
+            b.style.color = on ? surfInk : mutedInk;
+            b.style.fontWeight = on ? "600" : "500";
+          });
+          positionSegThumb("ovPerfSegWrap", "ovPerfSegThumb", ovPerfSubTab);
+        }
+        return;
+      }
+      renderOvernightStudio();
+    }
+
+    function copyOvPerfLogs() {
+      ovPerfCopied = true;
+      const btn = document.getElementById("ovPerfCopyBtn");
+      if (btn) btn.textContent = "Copied";
+      setTimeout(() => {
+        ovPerfCopied = false;
+        const b2 = document.getElementById("ovPerfCopyBtn");
+        if (b2) b2.textContent = "Copy";
+      }, 1500);
+    }
+
+    function renderOvPerfMiniThumb(idx) {
+      if (idx === 0) {
+        // 01 Instrument Split: Dial + wave + bars top; two-column bottom
+        return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="46" height="30" viewBox="0 0 46 30" fill="none">
+          <rect x="4" y="3" width="38" height="24" rx="5" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.2"/>
+          <circle cx="11.5" cy="10" r="3.6" stroke="#34d399" stroke-width="1.4" stroke-dasharray="14 8" stroke-linecap="round" transform="rotate(135 11.5 10)"/>
+          <path d="M 18 11.5 C 21 8.5, 24 12, 27 9.5 C 29 8, 30 10.5, 31 9.5" stroke="#34d399" stroke-width="1.3" stroke-linecap="round"/>
+          <line x1="34" y1="8.5" x2="39.5" y2="8.5" stroke="currentColor" stroke-opacity="0.32" stroke-width="1.4" stroke-linecap="round"/>
+          <line x1="34" y1="12" x2="38.5" y2="12" stroke="currentColor" stroke-opacity="0.24" stroke-width="1.4" stroke-linecap="round"/>
+          <line x1="6.5" y1="16" x2="39.5" y2="16" stroke="currentColor" stroke-opacity="0.18" stroke-width="1"/>
+          <line x1="20.5" y1="16" x2="20.5" y2="24.5" stroke="currentColor" stroke-opacity="0.18" stroke-width="1"/>
+          <line x1="8" y1="20" x2="17.5" y2="20" stroke="currentColor" stroke-opacity="0.26" stroke-width="1"/>
+          <line x1="23.5" y1="20" x2="38.5" y2="20" stroke="currentColor" stroke-opacity="0.26" stroke-width="1"/>
+          <line x1="23.5" y1="23" x2="35.5" y2="23" stroke="currentColor" stroke-opacity="0.20" stroke-width="1"/>
+        </svg></div>`;
+      }
+      if (idx === 1) {
+        // 02 Editorial Hairline: Full-width wave top + 3-col middle + tabbed bottom
+        return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="46" height="30" viewBox="0 0 46 30" fill="none">
+          <rect x="4" y="3" width="38" height="24" rx="5" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.2"/>
+          <path d="M 7.5 11.5 C 13 8, 19 12, 25 9.5 C 31 7.5, 35 10.5, 38.5 9" stroke="#34d399" stroke-width="1.4" stroke-linecap="round"/>
+          <line x1="6.5" y1="14.5" x2="39.5" y2="14.5" stroke="currentColor" stroke-opacity="0.18" stroke-width="1"/>
+          <line x1="17.5" y1="14.5" x2="17.5" y2="19" stroke="currentColor" stroke-opacity="0.18" stroke-width="1"/>
+          <line x1="28.5" y1="14.5" x2="28.5" y2="19" stroke="currentColor" stroke-opacity="0.18" stroke-width="1"/>
+          <line x1="6.5" y1="19" x2="39.5" y2="19" stroke="currentColor" stroke-opacity="0.18" stroke-width="1"/>
+          <line x1="8" y1="22.5" x2="38" y2="22.5" stroke="currentColor" stroke-opacity="0.24" stroke-width="1"/>
+        </svg></div>`;
+      }
+      // 03 Live Rail + Console: Vertical left rail + full-height right console
+      return `<div class="w-full h-12 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center"><svg width="46" height="30" viewBox="0 0 46 30" fill="none">
+        <rect x="4" y="3" width="38" height="24" rx="5" stroke="currentColor" stroke-opacity="0.34" stroke-width="1.2"/>
+        <line x1="18.5" y1="5.5" x2="18.5" y2="24.5" stroke="currentColor" stroke-opacity="0.22" stroke-width="1"/>
+        <path d="M 7.5 11.5 C 10 8.5, 13 11.5, 16 9.5" stroke="#34d399" stroke-width="1.4" stroke-linecap="round"/>
+        <line x1="7.5" y1="16" x2="15.5" y2="16" stroke="currentColor" stroke-opacity="0.30" stroke-width="1.3" stroke-linecap="round"/>
+        <line x1="7.5" y1="19.5" x2="14" y2="19.5" stroke="currentColor" stroke-opacity="0.24" stroke-width="1.3" stroke-linecap="round"/>
+        <line x1="7.5" y1="23" x2="15" y2="23" stroke="currentColor" stroke-opacity="0.24" stroke-width="1.3" stroke-linecap="round"/>
+        <line x1="21.5" y1="9" x2="38.5" y2="9" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.1"/>
+        <line x1="21.5" y1="13" x2="36" y2="13" stroke="currentColor" stroke-opacity="0.24" stroke-width="1.1"/>
+        <line x1="21.5" y1="17" x2="38" y2="17" stroke="currentColor" stroke-opacity="0.24" stroke-width="1.1"/>
+        <line x1="21.5" y1="21" x2="34" y2="21" stroke="currentColor" stroke-opacity="0.20" stroke-width="1.1"/>
+      </svg></div>`;
+    }
+
+    function renderOvPerfDialSVG(sc, accent, barTrack) {
+      const f = OV_PLAY_FONTS[0];
+      const active = sc.fps > 0;
+      const fillFrac = active ? Math.max(0.12, sc.score / 100) : 0;
+      const cx = 66, cy = 62, rad = 50;
+      const circ = +(2 * Math.PI * rad).toFixed(2);
+      const arcLen = +(circ * 0.75).toFixed(2);
+      const arcOff = +(arcLen * (1 - fillFrac)).toFixed(2);
+      const ticks = [];
+      for (let i = 0; i <= 18; i++) {
+        const frac = i / 18;
+        const deg = 135 + frac * 270;
+        const radA = (deg * Math.PI) / 180;
+        const r1 = i % 6 === 0 ? 37.5 : 39.2, r2 = 43.0;
+        const lit = active && frac <= fillFrac + 0.001;
+        ticks.push(`<line x1="${(cx + r1 * Math.cos(radA)).toFixed(2)}" y1="${(cy + r1 * Math.sin(radA)).toFixed(2)}" x2="${(cx + r2 * Math.cos(radA)).toFixed(2)}" y2="${(cy + r2 * Math.sin(radA)).toFixed(2)}" stroke="${lit ? accent : barTrack}" stroke-opacity="${lit ? (i % 6 === 0 ? 0.85 : 0.56) : 1}" stroke-width="${i % 6 === 0 ? "1.6" : "1.2"}" stroke-linecap="round"/>`);
+      }
+      return `
+        <div class="relative w-[124px] h-[104px] flex items-center justify-center">
+          <svg width="124" height="106" viewBox="0 0 132 114" fill="none">
+            <circle cx="${cx}" cy="${cy}" r="${rad}" stroke="${barTrack}" stroke-width="5.2" stroke-linecap="round" stroke-dasharray="${arcLen} ${circ}" transform="rotate(135 ${cx} ${cy})"/>
+            ${active ? `<circle cx="${cx}" cy="${cy}" r="${rad}" stroke="${accent}" stroke-width="5.2" stroke-linecap="round" stroke-dasharray="${arcLen} ${circ}" stroke-dashoffset="${arcOff}" transform="rotate(135 ${cx} ${cy})"/>` : ""}
+            ${ticks.join("")}
+          </svg>
+          <div class="absolute inset-0 flex flex-col items-center justify-center pt-1.5">
+            <span class="font-semibold leading-none tabular-nums ${active ? "" : "muted"}" style="font-family:${f.num};font-size:34px;letter-spacing:-0.04em">${active ? sc.fps : "00"}</span>
+            <span class="text-[9px] font-semibold uppercase muted mt-1" style="font-family:${f.kicker};letter-spacing:0.12em">${active ? "FPS" : "IDLE"}</span>
+          </div>
+        </div>`;
+    }
 
     function ovEaseOutQuint(x) { return 1 - Math.pow(1 - Math.max(0, Math.min(1, x)), 5); }
     function ovEaseOutExpo(x) { const c = Math.max(0, Math.min(1, x)); return c >= 1 ? 1 : 1 - Math.pow(2, -9 * c); }
@@ -10869,58 +11082,335 @@
 
         requestAnimationFrame(() => positionSegThumb("ovPlaySegWrap", "ovPlaySegThumb", ovPlaySubTab));
       } else if (ovActiveTab === 3) {
+        const sc = OV_PERF_SCENARIOS[ovPerfMode] || OV_PERF_SCENARIOS.playing;
+        const f = OV_PLAY_FONTS[0];
+        const surfBg = isDark ? "#13151b" : "#ffffff";
+        const surfBorder = isDark ? "rgba(255,255,255,0.10)" : "rgba(18,21,28,0.10)";
+        const surfLine = isDark ? "rgba(255,255,255,0.09)" : "rgba(18,21,28,0.09)";
+        const surfInk = isDark ? "#f2f4f8" : "#12151c";
+        const mutedInk = isDark ? "rgba(242,244,248,0.56)" : "rgba(18,21,28,0.56)";
+        const barTrack = isDark ? "rgba(255,255,255,0.10)" : "rgba(18,21,28,0.09)";
+        const pillTrack = isDark ? "rgba(255,255,255,0.06)" : "rgba(18,21,28,0.05)";
+        const pillActiveBg = isDark ? "rgba(255,255,255,0.14)" : "#ffffff";
+        const okCol = isDark ? "#34d399" : "#159365";
+        const blueCol = isDark ? "#3b8bf6" : "#1c72e2";
+        const amberCol = isDark ? "#f5a623" : "#c97b0c";
+        const accent = isDark ? sc.color : sc.lightColor;
+        const thermCol = sc.thermal === "Cool" ? okCol : amberCol;
+        const memPct = Math.min(100, Math.round((sc.memGB / sc.memTotal) * 100));
+        const memCol = sc.memWarn ? amberCol : surfInk;
+        const gpuBarCol = sc.gpuPct >= 90 ? amberCol : blueCol;
+        const cats = ["All", "Metal", "Controllers", "Updates", "System"];
         const filteredLogs = OV_SAMPLE_LOGS.filter(l => (ovPerfLogFilter === "All" || l.cat === ovPerfLogFilter) && (!ovPerfLogQuery || l.msg.toLowerCase().includes(ovPerfLogQuery.toLowerCase())));
-        stage.innerHTML = `
-          <div class="space-y-4">
-            <div class="flex flex-wrap items-baseline justify-between gap-2">
-              <div>
-                <p class="text-xs font-medium uppercase tracking-[0.16em] muted">Performance ${spec.idx} of 06 · Live FPS, Usage, Background &amp; Logs</p>
-                <h2 class="text-[28px] font-semibold tracking-[-0.03em]">${spec.name}</h2>
+
+        const renderPerfWave = (vw, vh, showRefLbl = true) => {
+          if (sc.fps === 0) {
+            return `<svg width="${vw}" height="${vh}" viewBox="0 0 ${vw} ${vh}" class="block w-full" style="height:${vh}px" fill="none" preserveAspectRatio="none">
+              <line x1="0" y1="${(vh * 0.55).toFixed(1)}" x2="${vw}" y2="${(vh * 0.55).toFixed(1)}" stroke="currentColor" stroke-opacity="0.14" stroke-dasharray="3 4" stroke-width="1"/>
+              <text x="${(vw / 2).toFixed(1)}" y="${(vh * 0.55 - 8).toFixed(1)}" text-anchor="middle" fill="currentColor" fill-opacity="0.38" font-size="11" font-weight="500" style="font-family:${f.ui}">Launch any game to record live frame pacing</text>
+            </svg>`;
+          }
+          const wp = buildOvBenchWavePaths(sc.samples, vw, vh);
+          return `<svg width="${vw}" height="${vh}" viewBox="0 0 ${vw} ${vh}" class="block w-full" style="height:${vh}px" fill="none" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="ovPerfWaveGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="${accent}" stop-opacity="0.24"/>
+                <stop offset="100%" stop-color="${accent}" stop-opacity="0"/>
+              </linearGradient>
+            </defs>
+            <line x1="0" y1="${wp.ref60Y}" x2="${vw}" y2="${wp.ref60Y}" stroke="currentColor" stroke-opacity="0.16" stroke-dasharray="3 4" stroke-width="1"/>
+            ${showRefLbl ? `<text x="${vw - 2}" y="${(sc.fps >= 60 ? wp.ref60Y + 11 : wp.ref60Y - 4).toFixed(1)}" text-anchor="end" fill="currentColor" fill-opacity="0.44" font-size="9.5" font-weight="500" style="font-family:${f.ui}">60 FPS</text>` : ""}
+            <path d="${wp.area}" fill="url(#ovPerfWaveGrad)"/>
+            <path d="${wp.line}" stroke="${accent}" stroke-width="2" stroke-linecap="round"/>
+          </svg>`;
+        };
+
+        const renderUsageBar = (label, valText, pct, barColor, subText, valColor = surfInk) => `
+          <div class="space-y-1.5">
+            <div class="flex items-baseline justify-between gap-2 text-[12px]">
+              <span class="muted">${label}</span>
+              <div class="flex items-baseline gap-2">
+                <span class="text-[10.5px] muted">${subText}</span>
+                <span class="font-semibold tabular-nums" style="font-family:${f.num};color:${valColor}">${valText}</span>
               </div>
-              <p class="text-xs muted max-w-md">${spec.desc}</p>
             </div>
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-              <div class="lg:col-span-7 rounded-[24px] border border-[var(--drawer-hairline)] p-5 space-y-3" style="background:var(--drawer-bg-cut)">
-                <div class="flex items-baseline justify-between">
-                  <div><p class="text-[14px] font-semibold">Frame Pacing &amp; FPS</p><p class="text-[11px] muted">Apple M4 · 1920x1080 · L1 Ring Quickselect (18.4 us)</p></div>
-                  <div class="flex items-baseline gap-1"><span class="text-[30px] font-semibold tabular-nums tracking-tight">60</span><span class="text-xs muted font-semibold">FPS</span></div>
-                </div>
-                <div class="rounded-[16px] bg-[var(--drawer-soft-bg)] px-3 py-2">${renderOvSparklineSVG(ovPerfFrames, 88)}</div>
-                <div class="grid grid-cols-5 gap-2 text-[11px]">
-                  <div class="rounded-xl bg-[var(--drawer-soft-bg)] p-2"><p class="muted">Avg FPS</p><p class="font-semibold tabular-nums">59.6</p></div>
-                  <div class="rounded-xl bg-[var(--drawer-soft-bg)] p-2"><p class="muted">1% Low</p><p class="font-semibold tabular-nums">46.7</p></div>
-                  <div class="rounded-xl bg-[var(--drawer-soft-bg)] p-2"><p class="muted">p50</p><p class="font-semibold tabular-nums">16.72 ms</p></div>
-                  <div class="rounded-xl bg-[var(--drawer-soft-bg)] p-2"><p class="muted">p99</p><p class="font-semibold tabular-nums">21.40 ms</p></div>
-                  <div class="rounded-xl bg-[var(--drawer-soft-bg)] p-2"><p class="muted">Stutters</p><p class="font-semibold tabular-nums">0</p></div>
-                </div>
-              </div>
-              <div class="lg:col-span-5 rounded-[24px] border border-[var(--drawer-hairline)] p-5 space-y-3.5" style="background:var(--drawer-bg-cut)">
-                <div class="flex items-center justify-between"><p class="text-[14px] font-semibold">Current Usage</p><span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold" style="background:#30c48d22;color:#30c48d">Cool</span></div>
-                <div class="space-y-1"><div class="flex justify-between text-xs"><span>Apple Silicon GPU</span><span class="font-semibold tabular-nums">68%</span></div><div class="h-1.5 rounded-full bg-current/10 overflow-hidden"><div class="h-full bg-[#1c72e2]" style="width:68%"></div></div><p class="text-[10.5px] muted">Renderer 64% · Tiler 28% · 2140 MB active (15.7 us poll)</p></div>
-                <div class="space-y-1"><div class="flex justify-between text-xs"><span>CPU Utilization</span><span class="font-semibold tabular-nums">24%</span></div><div class="h-1.5 rounded-full bg-current/10 overflow-hidden"><div class="h-full bg-[#1c72e2]" style="width:24%"></div></div><p class="text-[10.5px] muted">4P + 6E cores · Mach delta ticks (4.6 us)</p></div>
-                <div class="space-y-1"><div class="flex justify-between text-xs"><span>Unified Memory</span><span class="font-semibold tabular-nums">9.4 / 16 GB</span></div><div class="h-1.5 rounded-full bg-current/10 overflow-hidden"><div class="h-full bg-[#1c72e2]" style="width:58%"></div></div><p class="text-[10.5px] muted">Compressed 1.2 GB · App 62 MB · Metal Limit 10.7 GB</p></div>
-              </div>
-              <div class="lg:col-span-5 rounded-[24px] border border-[var(--drawer-hairline)] p-5 space-y-2.5" style="background:var(--drawer-bg-cut)">
-                <div class="flex justify-between items-center"><p class="text-[14px] font-semibold">Background Activity</p><span class="text-[11px] muted">2 active</span></div>
-                <div class="space-y-2 text-xs">
-                  <div class="rounded-xl bg-[var(--drawer-soft-bg)] px-3 py-2 flex justify-between"><div><p class="font-medium">SteaMetal Native Core</p><p class="text-[10.5px] muted">Metal UI, telemetry &amp; launcher</p></div><div class="text-right"><p class="text-[#1c72e2] font-semibold">Active</p><p class="text-[10.5px] muted tabular-nums">1.4% · 62 MB</p></div></div>
-                  <div class="rounded-xl bg-[var(--drawer-soft-bg)] px-3 py-2 flex justify-between"><div><p class="font-medium">GameController Hub</p><p class="text-[10.5px] muted">2 controllers · 250 Hz</p></div><div class="text-right"><p class="text-[#1c72e2] font-semibold">Connected</p><p class="text-[10.5px] muted tabular-nums">0.2% · 6 MB</p></div></div>
-                  <div class="rounded-xl bg-[var(--drawer-soft-bg)] px-3 py-2 flex justify-between"><div><p class="font-medium">Background Auto-Update</p><p class="text-[10.5px] muted">v0.4.0 · ETag 304 cached</p></div><div class="text-right"><p class="muted font-semibold">Standby</p><p class="text-[10.5px] muted tabular-nums">0.0% · 2 MB</p></div></div>
-                </div>
-              </div>
-              <div class="lg:col-span-7 rounded-[24px] border border-[var(--drawer-hairline)] p-5 space-y-3" style="background:var(--drawer-bg-cut)">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <div class="flex flex-wrap items-center gap-1.5">
-                    ${["All", "Engine", "Metal", "Controller", "Updates", "Spec Check"].map(c => `<button onclick="setOvPerfFilter('${c}')" class="px-2.5 py-1 rounded-full text-[11px] font-medium cursor-pointer ${ovPerfLogFilter === c ? "cta-solid" : "bg-[var(--drawer-soft-bg)] muted"}">${c}</button>`).join("")}
-                  </div>
-                  <input type="text" value="${ovPerfLogQuery}" oninput="setOvPerfQuery(this.value)" placeholder="Filter logs..." class="px-3 py-1 rounded-full text-[11px] bg-[var(--drawer-soft-bg)] outline-none w-36"/>
-                </div>
-                <div class="space-y-1.5 text-[11.5px]">
-                  ${filteredLogs.map(l => `<div class="rounded-lg bg-[var(--drawer-soft-bg)] px-3 py-1.5 flex gap-3"><span class="w-16 shrink-0 font-semibold ${l.level === "notice" ? "text-[#1c72e2]" : "muted"}">${l.cat}</span><span class="opacity-90 truncate">${l.msg}</span></div>`).join("")}
-                </div>
-              </div>
+            <div class="h-[4px] rounded-full overflow-hidden" style="background:${barTrack}">
+              <div class="h-full rounded-full" style="width:${pct}%;background:${barColor};transition:width 360ms cubic-bezier(.22,1,.36,1)"></div>
             </div>
           </div>`;
+
+        const renderLogToolbar = () => `
+          <div class="flex items-center justify-between gap-2 shrink-0">
+            <div class="flex items-center gap-1 flex-wrap">
+              ${cats.map(c => `<button type="button" onclick="setOvPerfFilter('${c}')" class="px-2.5 py-1 rounded-full text-[11px] font-medium cursor-pointer transition-colors" style="${ovPerfLogFilter === c ? `background:${pillActiveBg};color:${surfInk};font-weight:600` : `color:${mutedInk}`}">${c}</button>`).join("")}
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <input type="text" value="${ovPerfLogQuery}" oninput="setOvPerfQuery(this.value)" placeholder="Filter..." class="px-2.5 py-1 rounded-full text-[11px] outline-none w-28" style="background:${pillTrack};border:1px solid ${surfLine};color:${surfInk}"/>
+              <button id="ovPerfCopyBtn" type="button" onclick="copyOvPerfLogs()" class="tactile px-2.5 py-1 rounded-full text-[11px] font-medium cursor-pointer" style="background:${pillTrack};color:${surfInk}">${ovPerfCopied ? "Copied" : "Copy"}</button>
+            </div>
+          </div>`;
+
+        const renderLogRows = (maxRows = 5) => {
+          const rows = filteredLogs.slice(0, maxRows);
+          if (!rows.length) {
+            return `<div class="py-8 text-center text-[12px] muted">No matching activity logs</div>`;
+          }
+          return rows.map((l, idx) => `
+            <div class="py-2 flex items-baseline gap-3 text-[11.5px]" style="${idx > 0 ? `border-top:1px solid ${surfLine}` : ""}">
+              <span class="text-[10.5px] tabular-nums muted shrink-0 w-[52px]">${l.time}</span>
+              <span class="font-semibold shrink-0 w-[68px]" style="color:${l.level === "notice" ? blueCol : mutedInk}">${l.cat}</span>
+              <span class="truncate" style="opacity:0.88">${l.msg}</span>
+            </div>`).join("");
+        };
+
+        const renderBgRows = () => sc.bg.map((item, idx) => `
+          <div class="py-2.5 flex items-center justify-between gap-3" style="${idx > 0 ? `border-top:1px solid ${surfLine}` : ""}">
+            <div class="min-w-0">
+              <p class="text-[12.5px] font-semibold truncate" style="font-family:${f.title}">${item.name}</p>
+              <p class="text-[11px] muted truncate">${item.detail}</p>
+            </div>
+            <div class="text-right shrink-0">
+              <p class="text-[11px] font-semibold uppercase tracking-[0.06em]" style="font-family:${f.kicker};color:${item.active ? okCol : mutedInk}">${item.status}</p>
+              <p class="text-[11px] muted tabular-nums">${item.stats}</p>
+            </div>
+          </div>`).join("");
+
+        let perfBodyHTML = "";
+        if (vIdx === 0) {
+          // 01 · Instrument Split: Tick Dial + Wave + Current Usage top; Background + Logs bottom (pure hairlines)
+          perfBodyHTML = `
+            <div class="h-full flex flex-col min-h-0">
+              <!-- Top Half: Telemetry Instruments -->
+              <div class="grid grid-cols-12 px-6 py-4 shrink-0" style="border-bottom:1px solid ${surfLine}">
+                <div class="col-span-3 pr-4 flex flex-col items-center justify-center text-center gap-1" style="border-right:1px solid ${surfLine}">
+                  ${renderOvPerfDialSVG(sc, accent, barTrack)}
+                  <p class="text-[10.5px] font-semibold uppercase tracking-[0.14em]" style="font-family:${f.kicker};color:${thermCol}">${sc.thermal}</p>
+                  <p class="text-[11px] muted tabular-nums">${sc.fps > 0 ? `1% Low ${sc.low1} · ${sc.frameMs}` : sc.thermalSub}</p>
+                </div>
+
+                <div class="col-span-5 px-5 flex flex-col justify-between" style="border-right:1px solid ${surfLine}">
+                  <div class="flex items-center justify-between text-[10.5px] muted">
+                    <span class="uppercase tracking-[0.10em] font-semibold">Live Frame Pacing</span>
+                    <span class="tabular-nums">${sc.fps > 0 ? `Peak ${sc.peak} FPS` : "Standby"}</span>
+                  </div>
+                  <div class="my-1.5">${renderPerfWave(340, 82, true)}</div>
+                  <div class="flex items-center justify-between text-[11px] pt-2" style="border-top:1px solid ${surfLine}">
+                    <span class="muted">Avg <strong class="font-semibold tabular-nums" style="color:${surfInk};font-family:${f.num}">${sc.fps > 0 ? sc.avgFps : "0"} FPS</strong></span>
+                    <span class="muted">Stutters <strong class="font-semibold tabular-nums" style="color:${sc.stutters === 0 ? okCol : amberCol};font-family:${f.num}">${sc.stutterLabel}</strong></span>
+                    <span class="muted">${sc.thermalSub}</span>
+                  </div>
+                </div>
+
+                <div class="col-span-4 pl-5 flex flex-col justify-between py-0.5">
+                  <p class="text-[10.5px] uppercase tracking-[0.10em] font-semibold muted">Current Usage</p>
+                  <div class="space-y-3 my-auto">
+                    ${renderUsageBar("GPU", `${sc.gpuPct}%`, sc.gpuPct, gpuBarCol, sc.gpuSub)}
+                    ${renderUsageBar("CPU", `${sc.cpuPct}%`, sc.cpuPct, blueCol, sc.cpuSub)}
+                    ${renderUsageBar("Memory", `${sc.memGB} / ${sc.memTotal} GB`, memPct, sc.memWarn ? amberCol : blueCol, "Unified", memCol)}
+                  </div>
+                </div>
+              </div>
+
+              <!-- Bottom Half: Background Activity + Filterable Logs -->
+              <div class="grid grid-cols-12 flex-1 min-h-0 px-6 py-4 overflow-hidden">
+                <div class="col-span-5 pr-5 flex flex-col min-h-0" style="border-right:1px solid ${surfLine}">
+                  <div class="flex items-center justify-between mb-2 shrink-0">
+                    <span class="text-[11px] font-semibold uppercase tracking-[0.10em] muted">Background</span>
+                    <span class="text-[11px] muted tabular-nums">${sc.bg.filter(x => x.active).length} active</span>
+                  </div>
+                  <div class="flex-1 overflow-hidden">${renderBgRows()}</div>
+                </div>
+
+                <div class="col-span-7 pl-5 flex flex-col min-h-0 gap-2">
+                  ${renderLogToolbar()}
+                  <div class="flex-1 overflow-hidden pt-1">${renderLogRows(5)}</div>
+                </div>
+              </div>
+            </div>`;
+        } else if (vIdx === 1) {
+          // 02 · Editorial Hairline: Full-width live FPS wave + 3 hardware columns + spring-sliding Logs / Background bottom
+          const isBg = ovPerfSubTab === "bg";
+          perfBodyHTML = `
+            <div class="h-full px-6 py-4 flex flex-col justify-between min-h-0 overflow-hidden">
+              <!-- Full-Width Wave Hero -->
+              <div class="space-y-2 shrink-0">
+                <div class="flex items-end justify-between gap-4">
+                  <div class="flex items-baseline gap-3">
+                    <div class="flex items-baseline gap-1.5">
+                      <span class="text-[36px] font-semibold tracking-[-0.04em] leading-none tabular-nums ${sc.fps > 0 ? "" : "muted"}" style="font-family:${f.num}">${sc.fps > 0 ? sc.fps : "00"}</span>
+                      <span class="text-[11.5px] font-semibold uppercase tracking-[0.08em] muted" style="font-family:${f.kicker}">FPS</span>
+                    </div>
+                    <span class="text-[11px] font-semibold uppercase tracking-[0.12em]" style="font-family:${f.kicker};color:${thermCol}">${sc.thermal}</span>
+                  </div>
+                  <div class="text-right text-[11.5px] muted tabular-nums">
+                    ${sc.fps > 0 ? `1% Low ${sc.low1} · Peak ${sc.peak} · <span style="color:${sc.stutters === 0 ? okCol : amberCol};font-weight:600">${sc.stutterLabel}</span>` : sc.thermalSub}
+                  </div>
+                </div>
+                ${renderPerfWave(912, 96, true)}
+              </div>
+
+              <!-- 3-Column Borderless Hardware Strip -->
+              <div class="grid grid-cols-3 py-3.5 shrink-0" style="border-top:1px solid ${surfLine};border-bottom:1px solid ${surfLine}">
+                <div class="pr-6 space-y-1.5" style="border-right:1px solid ${surfLine}">
+                  <div class="flex items-baseline justify-between">
+                    <span class="text-[10.5px] uppercase tracking-[0.08em] muted">GPU</span>
+                    <span class="text-[10.5px] muted">${sc.gpuSub}</span>
+                  </div>
+                  <div class="flex items-baseline justify-between gap-3">
+                    <span class="text-[16px] font-semibold tabular-nums" style="font-family:${f.num}">${sc.gpuPct}%</span>
+                    <div class="flex-1 h-[4px] rounded-full overflow-hidden" style="background:${barTrack}"><div class="h-full rounded-full" style="width:${sc.gpuPct}%;background:${gpuBarCol}"></div></div>
+                  </div>
+                </div>
+                <div class="px-6 space-y-1.5" style="border-right:1px solid ${surfLine}">
+                  <div class="flex items-baseline justify-between">
+                    <span class="text-[10.5px] uppercase tracking-[0.08em] muted">CPU</span>
+                    <span class="text-[10.5px] muted">${sc.cpuSub}</span>
+                  </div>
+                  <div class="flex items-baseline justify-between gap-3">
+                    <span class="text-[16px] font-semibold tabular-nums" style="font-family:${f.num}">${sc.cpuPct}%</span>
+                    <div class="flex-1 h-[4px] rounded-full overflow-hidden" style="background:${barTrack}"><div class="h-full rounded-full" style="width:${sc.cpuPct}%;background:${blueCol}"></div></div>
+                  </div>
+                </div>
+                <div class="pl-6 space-y-1.5">
+                  <div class="flex items-baseline justify-between">
+                    <span class="text-[10.5px] uppercase tracking-[0.08em] muted">Memory</span>
+                    <span class="text-[10.5px] muted">of ${sc.memTotal} GB</span>
+                  </div>
+                  <div class="flex items-baseline justify-between gap-3">
+                    <span class="text-[16px] font-semibold tabular-nums" style="font-family:${f.num};color:${memCol}">${sc.memGB} GB</span>
+                    <div class="flex-1 h-[4px] rounded-full overflow-hidden" style="background:${barTrack}"><div class="h-full rounded-full" style="width:${memPct}%;background:${sc.memWarn ? amberCol : blueCol}"></div></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Bottom Tabbed Console (Logs | Background) -->
+              <div class="flex-1 min-h-0 pt-3 flex flex-col gap-2.5 overflow-hidden">
+                <div class="flex items-center justify-between gap-3 shrink-0">
+                  <div id="ovPerfSegWrap" class="relative inline-flex items-center p-[3px] rounded-full text-[11px]" style="background:${pillTrack};border:1px solid ${surfLine}">
+                    <div id="ovPerfSegThumb" class="absolute top-[3px] bottom-[3px] left-0 rounded-full pointer-events-none" style="background:${pillActiveBg};transition:transform 300ms cubic-bezier(0.34,1.35,0.64,1),width 260ms ease"></div>
+                    <button data-val="logs" type="button" onclick="setOvPerfSubTab('logs')" class="relative z-10 px-3 py-1 rounded-full cursor-pointer" style="color:${!isBg ? surfInk : mutedInk};font-weight:${!isBg ? "600" : "500"}">Activity Logs</button>
+                    <button data-val="bg" type="button" onclick="setOvPerfSubTab('bg')" class="relative z-10 px-3 py-1 rounded-full cursor-pointer" style="color:${isBg ? surfInk : mutedInk};font-weight:${isBg ? "600" : "500"}">Background (${sc.bg.filter(x => x.active).length})</button>
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    ${cats.map(c => `<button type="button" onclick="setOvPerfFilter('${c}')" class="px-2 py-0.5 rounded-full text-[10.5px] font-medium cursor-pointer" style="${ovPerfLogFilter === c ? `background:${pillActiveBg};color:${surfInk};font-weight:600` : `color:${mutedInk}`}">${c}</button>`).join("")}
+                    <button id="ovPerfCopyBtn" type="button" onclick="copyOvPerfLogs()" class="tactile ml-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-medium cursor-pointer" style="background:${pillTrack};color:${surfInk}">${ovPerfCopied ? "Copied" : "Copy"}</button>
+                  </div>
+                </div>
+
+                <div class="relative flex-1 min-h-0 overflow-hidden">
+                  <div id="ovPerfPaneLogs" class="absolute inset-0 overflow-hidden" style="opacity:${isBg ? "0" : "1"};transform:${isBg ? "translateY(4px)" : "translateY(0)"};pointer-events:${isBg ? "none" : "auto"};transition:opacity 240ms ease,transform 260ms ease">
+                    ${renderLogRows(4)}
+                  </div>
+                  <div id="ovPerfPaneBg" class="absolute inset-0 grid grid-cols-2 gap-x-8 overflow-hidden" style="opacity:${isBg ? "1" : "0"};transform:${isBg ? "translateY(0)" : "translateY(4px)"};pointer-events:${isBg ? "auto" : "none"};transition:opacity 240ms ease,transform 260ms ease">
+                    ${sc.bg.map(item => `
+                      <div class="py-2 flex items-center justify-between gap-2" style="border-top:1px solid ${surfLine}">
+                        <div class="min-w-0">
+                          <p class="text-[12.5px] font-semibold truncate" style="font-family:${f.title}">${item.name}</p>
+                          <p class="text-[11px] muted truncate">${item.detail}</p>
+                        </div>
+                        <div class="text-right shrink-0">
+                          <p class="text-[10.5px] font-semibold uppercase tracking-[0.06em]" style="font-family:${f.kicker};color:${item.active ? okCol : mutedInk}">${item.status}</p>
+                          <p class="text-[11px] muted tabular-nums">${item.stats}</p>
+                        </div>
+                      </div>`).join("")}
+                  </div>
+                </div>
+              </div>
+            </div>`;
+        } else {
+          // 03 · Live Rail + Console: Left hardware telemetry rail + Right full-height dedicated console
+          const isBg = ovPerfSubTab === "bg";
+          perfBodyHTML = `
+            <div class="h-full grid grid-cols-12 min-h-0 overflow-hidden">
+              <!-- Left 4 cols: Vertical Hardware Telemetry Rail -->
+              <div class="col-span-4 px-6 py-5 flex flex-col justify-between" style="border-right:1px solid ${surfLine}">
+                <div class="space-y-2.5">
+                  <div class="flex items-baseline justify-between">
+                    <div class="flex items-baseline gap-1.5">
+                      <span class="text-[38px] font-semibold tracking-[-0.04em] leading-none tabular-nums ${sc.fps > 0 ? "" : "muted"}" style="font-family:${f.num}">${sc.fps > 0 ? sc.fps : "00"}</span>
+                      <span class="text-[11px] font-semibold uppercase tracking-[0.10em] muted" style="font-family:${f.kicker}">FPS</span>
+                    </div>
+                    <span class="text-[11px] font-semibold uppercase tracking-[0.12em]" style="font-family:${f.kicker};color:${thermCol}">${sc.thermal}</span>
+                  </div>
+                  ${renderPerfWave(268, 76, true)}
+                  <div class="flex items-center justify-between text-[11px] muted tabular-nums">
+                    <span>${sc.fps > 0 ? `1% Low ${sc.low1} · Peak ${sc.peak}` : sc.thermalSub}</span>
+                    <span style="color:${sc.stutters === 0 ? okCol : amberCol};font-weight:600">${sc.stutterLabel}</span>
+                  </div>
+                </div>
+
+                <div class="space-y-3.5 pt-4" style="border-top:1px solid ${surfLine}">
+                  ${renderUsageBar("GPU", `${sc.gpuPct}%`, sc.gpuPct, gpuBarCol, sc.gpuSub)}
+                  ${renderUsageBar("CPU", `${sc.cpuPct}%`, sc.cpuPct, blueCol, sc.cpuSub)}
+                  ${renderUsageBar("Memory", `${sc.memGB} / ${sc.memTotal} GB`, memPct, sc.memWarn ? amberCol : blueCol, "Unified", memCol)}
+                </div>
+
+                <div class="pt-3 flex items-center justify-between text-[11.5px]" style="border-top:1px solid ${surfLine}">
+                  <span class="muted">Thermal</span>
+                  <span class="font-semibold" style="font-family:${f.val};color:${thermCol}">${sc.thermal} · ${sc.thermalSub}</span>
+                </div>
+              </div>
+
+              <!-- Right 8 cols: Tall Dedicated Console (Activity Logs | Background) -->
+              <div class="col-span-8 px-6 py-5 flex flex-col min-h-0 gap-3.5 overflow-hidden">
+                <div class="flex items-center justify-between gap-3 shrink-0">
+                  <div id="ovPerfSegWrap" class="relative inline-flex items-center p-[3px] rounded-full text-[11.5px]" style="background:${pillTrack};border:1px solid ${surfLine}">
+                    <div id="ovPerfSegThumb" class="absolute top-[3px] bottom-[3px] left-0 rounded-full pointer-events-none" style="background:${pillActiveBg};transition:transform 300ms cubic-bezier(0.34,1.35,0.64,1),width 260ms ease"></div>
+                    <button data-val="logs" type="button" onclick="setOvPerfSubTab('logs')" class="relative z-10 px-3 py-1 rounded-full cursor-pointer" style="color:${!isBg ? surfInk : mutedInk};font-weight:${!isBg ? "600" : "500"}">Activity Logs</button>
+                    <button data-val="bg" type="button" onclick="setOvPerfSubTab('bg')" class="relative z-10 px-3 py-1 rounded-full cursor-pointer" style="color:${isBg ? surfInk : mutedInk};font-weight:${isBg ? "600" : "500"}">Background (${sc.bg.filter(x => x.active).length})</button>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <input type="text" value="${ovPerfLogQuery}" oninput="setOvPerfQuery(this.value)" placeholder="Search logs..." class="px-3 py-1 rounded-full text-[11px] outline-none w-36" style="background:${pillTrack};border:1px solid ${surfLine};color:${surfInk}"/>
+                    <button id="ovPerfCopyBtn" type="button" onclick="copyOvPerfLogs()" class="tactile px-3 py-1 rounded-full text-[11px] font-medium cursor-pointer" style="background:${pillTrack};color:${surfInk}">${ovPerfCopied ? "Copied" : "Copy"}</button>
+                  </div>
+                </div>
+
+                <div class="relative flex-1 min-h-0 overflow-hidden">
+                  <div id="ovPerfPaneLogs" class="absolute inset-0 flex flex-col gap-2.5 overflow-hidden" style="opacity:${isBg ? "0" : "1"};transform:${isBg ? "translateY(4px)" : "translateY(0)"};pointer-events:${isBg ? "none" : "auto"};transition:opacity 240ms ease,transform 260ms ease">
+                    <div class="flex items-center gap-1 shrink-0 pb-2" style="border-bottom:1px solid ${surfLine}">
+                      ${cats.map(c => `<button type="button" onclick="setOvPerfFilter('${c}')" class="px-2.5 py-1 rounded-full text-[11px] font-medium cursor-pointer" style="${ovPerfLogFilter === c ? `background:${pillActiveBg};color:${surfInk};font-weight:600` : `color:${mutedInk}`}">${c}</button>`).join("")}
+                    </div>
+                    <div class="flex-1 overflow-hidden">${renderLogRows(6)}</div>
+                  </div>
+                  <div id="ovPerfPaneBg" class="absolute inset-0 overflow-hidden" style="opacity:${isBg ? "1" : "0"};transform:${isBg ? "translateY(0)" : "translateY(4px)"};pointer-events:${isBg ? "auto" : "none"};transition:opacity 240ms ease,transform 260ms ease">
+                    ${renderBgRows()}
+                  </div>
+                </div>
+              </div>
+            </div>`;
+        }
+
+        stage.innerHTML = `
+          <div class="space-y-4">
+            <div id="ovPerfShell" class="w-full max-w-[960px] h-[540px] mx-auto rounded-[28px] overflow-hidden flex flex-col" style="background:${surfBg};border:1px solid ${surfBorder};color:${surfInk};font-family:${f.ui}">
+              <!-- Top App Telemetry Header -->
+              <div class="px-6 py-4 flex items-center justify-between gap-4 shrink-0" style="border-bottom:1px solid ${surfLine}">
+                <div class="min-w-0">
+                  <h3 class="text-[16.5px] font-semibold tracking-[-0.025em] truncate" style="font-family:${f.title}">${sc.game}</h3>
+                  <p class="text-[11.5px] muted truncate">${sc.preset}</p>
+                </div>
+                <div class="flex items-center gap-3 text-[11.5px] shrink-0">
+                  <span class="font-semibold uppercase tracking-[0.10em]" style="font-family:${f.kicker};color:${sc.fps > 0 ? okCol : mutedInk}">${sc.fps > 0 ? "Live Session" : "Standby"}</span>
+                </div>
+              </div>
+
+              <div class="flex-1 min-h-0 overflow-hidden">${perfBodyHTML}</div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-center gap-2 text-[11.5px]">
+              <span class="font-semibold tracking-tight mr-1">${spec.idx} · ${spec.name}</span>
+              <div class="glass p-1 rounded-full flex items-center gap-0.5 font-medium">
+                <button onclick="setOvPerfMode('playing')" class="pill-toggle ${ovPerfMode === "playing" ? "is-on" : "muted"} px-2.5 py-1 rounded-full cursor-pointer">Playing · 74 FPS</button>
+                <button onclick="setOvPerfMode('heavy')" class="pill-toggle ${ovPerfMode === "heavy" ? "is-on" : "muted"} px-2.5 py-1 rounded-full cursor-pointer">Heavy · 43 FPS</button>
+                <button onclick="setOvPerfMode('idle')" class="pill-toggle ${ovPerfMode === "idle" ? "is-on" : "muted"} px-2.5 py-1 rounded-full cursor-pointer">Idle</button>
+              </div>
+              <button onclick="toggleTheme()" class="tactile glass px-3 py-1.5 rounded-full cursor-pointer">Dark / Light</button>
+            </div>
+          </div>`;
+
+        if (vIdx === 1 || vIdx === 2) {
+          requestAnimationFrame(() => positionSegThumb("ovPerfSegWrap", "ovPerfSegThumb", ovPerfSubTab));
+        }
       } else {
         const glyphs = ovNavPrompt === "PS"
           ? { a: "×", b: "○", x: "□", y: "△", lb: "L1", rb: "R1" }
@@ -10989,9 +11479,11 @@
             ? renderOvTesterMiniThumb(idx)
             : (ovActiveTab === 2
               ? renderOvPlayMiniThumb(idx)
-              : `<div class="w-full h-11 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center text-[11px] font-semibold ${idx === vIdx ? "text-[#1c72e2]" : "muted"}">
-                  ${ovActiveTab === 0 ? `<div class="scale-[0.30] origin-center">${renderChoreographedSplashSVG(idx, 0.56, "ovth_" + idx)}</div>` : item.idx}
-                </div>`)}
+              : (ovActiveTab === 3
+                ? renderOvPerfMiniThumb(idx)
+                : `<div class="w-full h-11 rounded-xl bg-[var(--drawer-soft-bg)] flex items-center justify-center text-[11px] font-semibold ${idx === vIdx ? "text-[#1c72e2]" : "muted"}">
+                    ${ovActiveTab === 0 ? `<div class="scale-[0.30] origin-center">${renderChoreographedSplashSVG(idx, 0.56, "ovth_" + idx)}</div>` : item.idx}
+                  </div>`))}
           <div class="min-w-0 w-full">
             <p class="text-[11px] muted leading-none mb-1">${item.idx}</p>
             <p class="text-xs font-semibold tracking-tight truncate">${item.short}</p>
