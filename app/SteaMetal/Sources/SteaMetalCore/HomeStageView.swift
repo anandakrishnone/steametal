@@ -38,6 +38,7 @@ public struct HomeStageView: View {
     public let initialPlayabilityTab: PlayabilitySheetTab
     public let initialPerformanceSubTab: PerformanceSubTab
     public let isGpuGuardEnabled: Bool
+    public let signedInAccountName: String?
     public let showControllerNavHint: Bool
     public let controllerPromptStyle: ControllerPromptStyle
     public var onPlayGame: ((GameLibraryItem) -> Void)?
@@ -62,6 +63,7 @@ public struct HomeStageView: View {
     public var onToggleGpuGuard: (() -> Void)?
     public var onToggleAppearance: (() -> Void)?
     public var onActivateConsoleSystemRow: ((ConsoleSystemRow) -> Void)?
+    public var onSignOutOrSignIn: (() -> Void)?
     public var externalTabBinding: Binding<HomeNavTab>?
     public var externalConsoleModeBinding: Binding<ConsoleModeState>?
 
@@ -99,6 +101,7 @@ public struct HomeStageView: View {
         initialPlayabilityTab: PlayabilitySheetTab = .expected,
         initialPerformanceSubTab: PerformanceSubTab = .live,
         isGpuGuardEnabled: Bool = true,
+        signedInAccountName: String? = nil,
         showControllerNavHint: Bool = false,
         controllerPromptStyle: ControllerPromptStyle = .xbox,
         onPlayGame: ((GameLibraryItem) -> Void)? = nil,
@@ -122,7 +125,8 @@ public struct HomeStageView: View {
         onToggleAutoUpdate: (() -> Void)? = nil,
         onToggleGpuGuard: (() -> Void)? = nil,
         onToggleAppearance: (() -> Void)? = nil,
-        onActivateConsoleSystemRow: ((ConsoleSystemRow) -> Void)? = nil
+        onActivateConsoleSystemRow: ((ConsoleSystemRow) -> Void)? = nil,
+        onSignOutOrSignIn: (() -> Void)? = nil
     ) {
         self.games = games
         self._activeGameIndex = activeGameIndex
@@ -152,6 +156,7 @@ public struct HomeStageView: View {
         self.initialPlayabilityTab = initialPlayabilityTab
         self.initialPerformanceSubTab = initialPerformanceSubTab
         self.isGpuGuardEnabled = isGpuGuardEnabled
+        self.signedInAccountName = signedInAccountName
         self.showControllerNavHint = showControllerNavHint
         self.controllerPromptStyle = controllerPromptStyle
         self.onPlayGame = onPlayGame
@@ -176,6 +181,7 @@ public struct HomeStageView: View {
         self.onToggleGpuGuard = onToggleGpuGuard
         self.onToggleAppearance = onToggleAppearance
         self.onActivateConsoleSystemRow = onActivateConsoleSystemRow
+        self.onSignOutOrSignIn = onSignOutOrSignIn
     }
 
     private var activeTabBinding: Binding<HomeNavTab> {
@@ -495,17 +501,44 @@ public struct HomeStageView: View {
                 case .system:
                     SystemStageView(
                         hardware: hardwareSpec,
+                        deviceIdentity: deviceIdentity,
                         updateChecker: updateChecker ?? AutoUpdateChecker(),
+                        updateStageOverride: consoleModeBinding.wrappedValue.systemUpdateStage,
                         appearance: theme.appearance,
                         isGpuGuardEnabled: isGpuGuardEnabled,
-                        onCheckUpdatesNow: { onCheckUpdatesNow?() },
+                        graphicsEngine: consoleModeBinding.wrappedValue.graphicsEngine,
+                        shaderCacheLabel: consoleModeBinding.wrappedValue.displayShaderCacheLabel,
+                        signedInAccountName: signedInAccountName,
+                        onResyncLibrary: { onSyncLibrary?() },
+                        onSignOutOrSignIn: { onSignOutOrSignIn?() },
+                        onCheckUpdatesNow: {
+                            if let onActivateConsoleSystemRow {
+                                onActivateConsoleSystemRow(.updates)
+                            } else {
+                                onCheckUpdatesNow?()
+                            }
+                        },
                         onToggleAutoUpdate: { onToggleAutoUpdate?() },
                         onToggleGpuGuard: { onToggleGpuGuard?() },
+                        onCycleGraphicsEngine: {
+                            if let onActivateConsoleSystemRow {
+                                onActivateConsoleSystemRow(.graphicsEngine)
+                            } else {
+                                activateConsoleSystemRowLocally(.graphicsEngine)
+                            }
+                        },
+                        onClearShaderCache: {
+                            if let onActivateConsoleSystemRow {
+                                onActivateConsoleSystemRow(.shaderCache)
+                            } else {
+                                activateConsoleSystemRowLocally(.shaderCache)
+                            }
+                        },
                         onToggleAppearance: { onToggleAppearance?() }
                     )
-                    .frame(maxWidth: 920)
+                    .frame(maxWidth: 760)
                     .padding(.horizontal, 44)
-                    .padding(.top, 22)
+                    .padding(.top, 14)
                     .transition(.opacity)
                 }
             }
