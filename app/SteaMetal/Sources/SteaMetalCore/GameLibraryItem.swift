@@ -482,10 +482,34 @@ public enum GameLibraryCatalog {
     }
 }
 
-// MARK: - Native 16:9 Game Cover Artwork Renderer
+// MARK: - In-Memory Decoded Artwork Cache & Native 16:9 Game Cover Renderer
+
+/// Thread-safe decoded `NSImage` cache so SwiftUI hover/carousel animations never re-decode
+/// high-resolution Steam JPEGs/PNGs from disk on every frame.
+public final class SteamImageCache: @unchecked Sendable {
+    public static let shared = SteamImageCache()
+    private let cache: NSCache<NSString, NSImage>
+
+    private init() {
+        let c = NSCache<NSString, NSImage>()
+        c.countLimit = 128
+        self.cache = c
+    }
+
+    public func image(for url: URL) -> NSImage? {
+        let key = url.path as NSString
+        if let cached = cache.object(forKey: key) {
+            return cached
+        }
+        guard let loaded = NSImage(contentsOf: url) else { return nil }
+        cache.setObject(loaded, forKey: key)
+        return loaded
+    }
+}
 
 /// Renders local cached Steam artwork when present (outside deterministic snapshots),
-/// or crisp native Retina vector artwork matching the SteaMetal art system.
+/// strictly contained inside the parent's proposed bounds via `Color.clear.overlay(...).clipped()`
+/// so wide 1920x620 Steam hero banners never blow out `HStack` or `LazyVGrid` siblings.
 public struct GameCoverArtView: View {
     @Environment(\.steametalSnapshotMode) private var isSnapshot
     public let cover: GameCoverSpec
@@ -502,10 +526,14 @@ public struct GameCoverArtView: View {
     }
 
     public var body: some View {
-        if !isSnapshot, let url = localArtworkURL, let nsImage = NSImage(contentsOf: url) {
-            Image(nsImage: nsImage)
-                .resizable()
-                .aspectRatio(contentMode: .fill)
+        if !isSnapshot, let url = localArtworkURL, let nsImage = SteamImageCache.shared.image(for: url) {
+            Color.clear
+                .overlay {
+                    Image(nsImage: nsImage)
+                        .resizable()
+                        .scaledToFill()
+                }
+                .clipped()
         } else {
             ProceduralCoverCanvas(spec: cover)
         }
