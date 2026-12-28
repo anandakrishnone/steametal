@@ -1482,8 +1482,9 @@ public struct SteamNavyPopupCardView: View {
     public let cardWidth: CGFloat
     public let cardCornerRadius: CGFloat
     public let contentPadding: EdgeInsets
-    /// Non-nil in Console Mode: embeds active controller button prompts inside CTA pills and omits mouse-only close X.
+    /// Non-nil in Console Mode: embeds active controller or keyboard prompts inside CTA pills and omits mouse-only close X.
     public let consolePromptStyle: ControllerPromptStyle?
+    public let consoleInputMode: ConsolePromptInputMode?
     public let onHoverChanged: (Bool) -> Void
     public let onAction: () -> Void
     public let onDismiss: () -> Void
@@ -1497,6 +1498,7 @@ public struct SteamNavyPopupCardView: View {
         cardCornerRadius: CGFloat = SteamNavyPopupSpec.cardCornerRadius,
         contentPadding: EdgeInsets = SteamNavyPopupSpec.contentPadding,
         consolePromptStyle: ControllerPromptStyle? = nil,
+        consoleInputMode: ConsolePromptInputMode? = nil,
         onHoverChanged: @escaping (Bool) -> Void = { _ in },
         onAction: @escaping () -> Void = {},
         onDismiss: @escaping () -> Void = {}
@@ -1506,6 +1508,7 @@ public struct SteamNavyPopupCardView: View {
         self.cardCornerRadius = cardCornerRadius
         self.contentPadding = contentPadding
         self.consolePromptStyle = consolePromptStyle
+        self.consoleInputMode = consoleInputMode ?? consolePromptStyle.map { .gamepad($0) }
         self.onHoverChanged = onHoverChanged
         self.onAction = onAction
         self.onDismiss = onDismiss
@@ -2039,12 +2042,13 @@ public struct SteamNavyPopupCardView: View {
             } else {
                 Button(action: onAction) {
                     HStack(spacing: SteamNavyPopupSpec.consoleActionSpacing) {
-                        if let promptStyle = consolePromptStyle {
-                            GamepadGlyphView(
+                        if let inputMode = consoleInputMode {
+                            ConsoleInputPromptView(
                                 glyph: .a,
-                                style: promptStyle,
+                                inputMode: inputMode,
                                 size: SteamNavyPopupSpec.consoleActionGlyphSize,
                                 onLightSurface: false,
+                                compactKeyboard: true,
                                 darkSurfaceTint: SteamNavyPopupSpec.primaryInk
                             )
                         }
@@ -2052,8 +2056,8 @@ public struct SteamNavyPopupCardView: View {
                             .font(.system(size: SteamNavyPopupSpec.actionFontSize, weight: .semibold))
                             .foregroundStyle(SteamNavyPopupSpec.primaryInk)
                     }
-                    .padding(.leading, consolePromptStyle != nil ? SteamNavyPopupSpec.consoleActionLeadingPadding : 12)
-                    .padding(.trailing, consolePromptStyle != nil ? SteamNavyPopupSpec.consoleActionTrailingPadding : 12)
+                    .padding(.leading, consoleInputMode != nil ? SteamNavyPopupSpec.consoleActionLeadingPadding : 12)
+                    .padding(.trailing, consoleInputMode != nil ? SteamNavyPopupSpec.consoleActionTrailingPadding : 12)
                     .padding(.vertical, 6)
                     .background(
                         Capsule()
@@ -2072,7 +2076,7 @@ public struct SteamNavyPopupCardView: View {
                     }
                 }
             }
-        } else if consolePromptStyle != nil {
+        } else if consoleInputMode != nil {
             // Console Mode passive cards omit mouse-only X close icons and auto-dismiss via the 360-degree ring timer
             EmptyView()
         } else {
@@ -2111,12 +2115,13 @@ public struct SteamNavyPopupCardView: View {
     private func softRetryCTAButton(label: String) -> some View {
         Button(action: onAction) {
             HStack(spacing: SteamNavyPopupSpec.consoleActionSpacing) {
-                if let promptStyle = consolePromptStyle {
-                    GamepadGlyphView(
+                if let inputMode = consoleInputMode {
+                    ConsoleInputPromptView(
                         glyph: .a,
-                        style: promptStyle,
+                        inputMode: inputMode,
                         size: SteamNavyPopupSpec.consoleActionGlyphSize,
                         onLightSurface: false,
+                        compactKeyboard: true,
                         darkSurfaceTint: SteamNavyPopupSpec.primaryInk
                     )
                 }
@@ -2124,8 +2129,8 @@ public struct SteamNavyPopupCardView: View {
                     .font(.system(size: SteamNavyPopupSpec.actionFontSize, weight: .semibold))
                     .foregroundStyle(SteamNavyPopupSpec.primaryInk)
             }
-            .padding(.leading, consolePromptStyle != nil ? SteamNavyPopupSpec.consoleActionLeadingPadding : SteamNavyPopupSpec.softRetryCTAHorizontalPadding)
-            .padding(.trailing, consolePromptStyle != nil ? SteamNavyPopupSpec.consoleActionTrailingPadding : SteamNavyPopupSpec.softRetryCTAHorizontalPadding)
+            .padding(.leading, consoleInputMode != nil ? SteamNavyPopupSpec.consoleActionLeadingPadding : SteamNavyPopupSpec.softRetryCTAHorizontalPadding)
+            .padding(.trailing, consoleInputMode != nil ? SteamNavyPopupSpec.consoleActionTrailingPadding : SteamNavyPopupSpec.softRetryCTAHorizontalPadding)
             .frame(height: SteamNavyPopupSpec.softRetryCTAHeight)
             .background(
                 Capsule()
@@ -2148,12 +2153,13 @@ public struct SteamNavyPopupCardView: View {
     private func coralStopCTAButton(label: String) -> some View {
         Button(action: onAction) {
             HStack(spacing: SteamNavyPopupSpec.consoleActionSpacing) {
-                if let promptStyle = consolePromptStyle {
-                    GamepadGlyphView(
+                if let inputMode = consoleInputMode {
+                    ConsoleInputPromptView(
                         glyph: .b,
-                        style: promptStyle,
+                        inputMode: inputMode,
                         size: SteamNavyPopupSpec.consoleActionGlyphSize,
                         onLightSurface: false,
+                        compactKeyboard: true,
                         darkSurfaceTint: SteamNavyPopupSpec.coralStopInk
                     )
                 }
@@ -2161,8 +2167,8 @@ public struct SteamNavyPopupCardView: View {
                     .font(.system(size: SteamNavyPopupSpec.actionFontSize, weight: .semibold))
                     .foregroundStyle(SteamNavyPopupSpec.coralStopInk)
             }
-            .padding(.leading, consolePromptStyle != nil ? SteamNavyPopupSpec.consoleActionLeadingPadding : SteamNavyPopupSpec.launchCTAHorizontalPadding)
-            .padding(.trailing, consolePromptStyle != nil ? SteamNavyPopupSpec.consoleActionTrailingPadding : SteamNavyPopupSpec.launchCTAHorizontalPadding)
+            .padding(.leading, consoleInputMode != nil ? SteamNavyPopupSpec.consoleActionLeadingPadding : SteamNavyPopupSpec.launchCTAHorizontalPadding)
+            .padding(.trailing, consoleInputMode != nil ? SteamNavyPopupSpec.consoleActionTrailingPadding : SteamNavyPopupSpec.launchCTAHorizontalPadding)
             .frame(height: SteamNavyPopupSpec.launchCTAHeight)
             .background(
                 Capsule()
@@ -2185,12 +2191,13 @@ public struct SteamNavyPopupCardView: View {
     private func solidWhiteCTAButton(label: String) -> some View {
         Button(action: onAction) {
             HStack(spacing: SteamNavyPopupSpec.consoleActionSpacing) {
-                if let promptStyle = consolePromptStyle {
-                    GamepadGlyphView(
+                if let inputMode = consoleInputMode {
+                    ConsoleInputPromptView(
                         glyph: .a,
-                        style: promptStyle,
+                        inputMode: inputMode,
                         size: SteamNavyPopupSpec.consoleActionGlyphSize,
                         onLightSurface: true,
+                        compactKeyboard: true,
                         lightSurfaceTint: SteamNavyPopupSpec.setupCTAInk
                     )
                 }
@@ -2198,8 +2205,8 @@ public struct SteamNavyPopupCardView: View {
                     .font(.system(size: SteamNavyPopupSpec.actionFontSize, weight: .semibold))
                     .foregroundStyle(SteamNavyPopupSpec.setupCTAInk)
             }
-            .padding(.leading, consolePromptStyle != nil ? SteamNavyPopupSpec.consoleActionLeadingPadding : SteamNavyPopupSpec.setupCTAHorizontalPadding)
-            .padding(.trailing, consolePromptStyle != nil ? SteamNavyPopupSpec.consoleActionTrailingPadding : SteamNavyPopupSpec.setupCTAHorizontalPadding)
+            .padding(.leading, consoleInputMode != nil ? SteamNavyPopupSpec.consoleActionLeadingPadding : SteamNavyPopupSpec.setupCTAHorizontalPadding)
+            .padding(.trailing, consoleInputMode != nil ? SteamNavyPopupSpec.consoleActionTrailingPadding : SteamNavyPopupSpec.setupCTAHorizontalPadding)
             .frame(height: SteamNavyPopupSpec.setupCTAHeight)
             .background(
                 Capsule()
