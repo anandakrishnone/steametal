@@ -283,25 +283,12 @@ public struct SystemStageView: View {
 
             Spacer(minLength: 12)
 
-            HStack(spacing: 8) {
-                Button(action: onCheckUpdatesNow) {
-                    Text(resolvedLabel)
-                        .font(.system(size: 13.5, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(statusColor)
-                }
-                .buttonStyle(.plain)
-
-                Text("·")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(mutedInk.opacity(0.55))
-
-                Button(action: onToggleAutoUpdate) {
-                    Text(updateChecker.isAutoCheckEnabled ? "Auto-Update On" : "Auto-Update Off")
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(mutedInk)
-                }
-                .buttonStyle(.plain)
+            Button(action: onCheckUpdatesNow) {
+                Text(resolvedLabel)
+                    .font(.system(size: 13.5, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(statusColor)
             }
+            .buttonStyle(.plain)
         }
         .frame(height: 44)
         .padding(.horizontal, 4)
