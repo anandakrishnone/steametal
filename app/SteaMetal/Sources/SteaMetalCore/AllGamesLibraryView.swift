@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Scrollable & searchable All Games library view paired with the locked `Left Back` flow:
 /// - Left toolbar: pure flat `[< Back]` 40pt pill right beside instant Search pill (`Search N Steam games...`)
-/// - Right toolbar: flat segmented filter (`All` | `Installed` | `Cloud`) + quiet tabular game count
+/// - Right toolbar: flat segmented filter (`All` | `Installed` | `Owned`) + quiet tabular game count
 /// - Responsive 4-column scrollable grid of 16:10 rounded-22 cover cards with bottom scrim & hover/selected CTA
 public struct AllGamesLibraryView: View {
     @Environment(\.steametalTheme) private var theme
