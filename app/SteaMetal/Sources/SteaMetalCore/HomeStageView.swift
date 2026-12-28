@@ -521,8 +521,8 @@ public struct HomeStageView: View {
                 return .handled
             }
             if press.characters.lowercased() == "i" && press.modifiers.isEmpty {
-                withAnimation(SteaMetalTheme.Motion.glide) {
-                    isInfoExpanded.toggle()
+                if let game = activeGame {
+                    onTuneGame?(game)
                 }
                 return .handled
             }
