@@ -73,12 +73,12 @@ public struct PlayabilityReportSheetView: View {
     }
 
     private var ctaTitle: String {
-        if recordedBenchmark != nil { return "Play" }
+        if game.installed || recordedBenchmark != nil { return "Play" }
         return report.primaryActionTitle
     }
 
     private var ctaEnabled: Bool {
-        recordedBenchmark != nil || report.verdict.isInstallRecommended
+        game.installed || recordedBenchmark != nil || report.verdict.isInstallRecommended
     }
 
     public var body: some View {
@@ -194,7 +194,7 @@ public struct PlayabilityReportSheetView: View {
         let expectedFill: Double = report.score == 0 ? 1.0 : max(0.10, Double(report.score) / 100.0)
 
         return HStack(spacing: 24) {
-            // Left Half: Pure full-height rounded artwork (no text below, no center divider)
+            // Left Half: Strictly bounded 50% rounded artwork (never expands into right column)
             GameCoverArtView(game: game)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -202,6 +202,7 @@ public struct PlayabilityReportSheetView: View {
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
                         .strokeBorder(surfLine, lineWidth: 1)
                 )
+                .layoutPriority(0)
 
             // Right Half: Centered Tick Dial + Tracked Verdict Kicker + 3 Hairline Rows
             VStack(spacing: 0) {
