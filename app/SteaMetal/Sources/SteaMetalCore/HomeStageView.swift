@@ -61,8 +61,10 @@ public struct HomeStageView: View {
     public var onToggleGpuGuard: (() -> Void)?
     public var onToggleAppearance: (() -> Void)?
     public var externalTabBinding: Binding<HomeNavTab>?
+    public var externalConsoleModeBinding: Binding<ConsoleModeState>?
 
     @State private var internalActiveTab: HomeNavTab = .library
+    @State private var internalConsoleMode = ConsoleModeState()
     @State private var stageBounceOffset: CGFloat = 0
     @State private var stageBounceResetTask: Task<Void, Never>?
 
@@ -77,6 +79,7 @@ public struct HomeStageView: View {
         isLibrarySyncing: Bool = false,
         toastCenter: PopupToastCenter? = nil,
         activeTab: Binding<HomeNavTab>? = nil,
+        consoleMode: Binding<ConsoleModeState>? = nil,
         connectedDevices: [ConnectedControllerDevice] = [],
         testerDevice: ConnectedControllerDevice? = nil,
         gamepadDiagnostics: LiveGamepadDiagnosticState = .init(),
@@ -127,6 +130,7 @@ public struct HomeStageView: View {
         self.isLibrarySyncing = isLibrarySyncing
         self.toastCenter = toastCenter
         self.externalTabBinding = activeTab
+        self.externalConsoleModeBinding = consoleMode
         self.connectedDevices = connectedDevices
         self.testerDevice = testerDevice
         self.gamepadDiagnostics = gamepadDiagnostics
@@ -172,6 +176,14 @@ public struct HomeStageView: View {
         externalTabBinding ?? $internalActiveTab
     }
 
+    private var consoleModeBinding: Binding<ConsoleModeState> {
+        externalConsoleModeBinding ?? $internalConsoleMode
+    }
+
+    private var isConsoleModeActive: Bool {
+        consoleModeBinding.wrappedValue.isActive
+    }
+
     private var currentTab: HomeNavTab {
         activeTabBinding.wrappedValue
     }
@@ -196,84 +208,43 @@ public struct HomeStageView: View {
                 theme.canvasBackground
                     .ignoresSafeArea()
 
-                VStack(spacing: 0) {
-                    // Element 03 (LOCKED): Open Editorial Top Header Bar + Bootstrap Sculpt Controller Circle
-                    HomeHeaderView(
-                        activeTab: activeTabBinding,
-                        isAllGamesOpen: effectiveAllGamesOpen,
-                        isControllersPanelOpen: isControllersPanelOpen,
-                        gameCount: currentTab == .library ? games.count : 0,
-                        onSelectLibraryCarousel: { setAllGamesOpen(false) },
-                        onToggleControllers: { toggleControllersPanel() },
-                        onOpenAllGames: { setAllGamesOpen(true) }
-                    )
-                    .frame(maxWidth: 1152)
-                    .padding(.horizontal, 44)
-                    .padding(.top, 26)
-
-                    // Main Viewport Stage: Library Carousel / All Games / Performance & Logs / System
-                    ZStack {
-                        switch currentTab {
-                        case .library:
-                            if !effectiveAllGamesOpen {
-                                carouselStage(windowWidth: windowProxy.size.width)
-                                    .transition(.opacity)
+                if !isConsoleModeActive {
+                    desktopModeLayer(windowWidth: windowProxy.size.width)
+                        .transition(Self.desktopModeTransition)
+                } else {
+                    ConsoleModeView(
+                        games: games,
+                        activeGameIndex: $activeGameIndex,
+                        state: consoleModeBinding,
+                        promptStyle: connectedDevices.first?.effectivePromptStyle ?? controllerPromptStyle,
+                        activeDevice: connectedDevices.first,
+                        hardware: hardwareSpec,
+                        telemetry: telemetrySnapshot,
+                        frametimesMs: frametimesMs,
+                        frametimeMetrics: frametimeMetrics,
+                        backgroundTasks: backgroundTasks,
+                        logStore: logStore ?? SteaMetalLogStore(),
+                        updateChecker: updateChecker ?? AutoUpdateChecker(),
+                        isGpuGuardEnabled: isGpuGuardEnabled,
+                        onPlayGame: { game in onPlayGame?(game) },
+                        onCheckGame: { game in onTuneGame?(game) },
+                        onOpenControllerTune: {
+                            if let dev = connectedDevices.first {
+                                onConfigureController?(dev)
                             } else {
-                                AllGamesLibraryView(
-                                    games: games,
-                                    activeGameIndex: clampedActiveIndex,
-                                    filter: $libraryFilter,
-                                    searchQuery: $librarySearchQuery,
-                                    onBack: { setAllGamesOpen(false) },
-                                    onPickGame: { pickedIndex in
-                                        pickGameFromLibrary(pickedIndex)
-                                    }
-                                )
-                                .frame(maxWidth: 1152)
-                                .padding(.horizontal, 44)
-                                .padding(.top, 20)
-                                .transition(.opacity)
+                                setConsoleModeActive(false)
+                                setControllersPanelOpen(true)
                             }
-
-                        case .performance:
-                            PerformanceStageView(
-                                hardware: hardwareSpec,
-                                telemetry: telemetrySnapshot,
-                                frametimesMs: frametimesMs,
-                                frametimeMetrics: frametimeMetrics,
-                                backgroundTasks: backgroundTasks,
-                                logStore: logStore ?? SteaMetalLogStore(),
-                                activeGame: games.indices.contains(clampedActiveIndex) ? games[clampedActiveIndex] : nil,
-                                initialSubTab: initialPerformanceSubTab
-                            )
-                            .frame(maxWidth: 1080)
-                            .padding(.horizontal, 44)
-                            .padding(.top, 16)
-                            .transition(.opacity)
-
-                        case .system:
-                            SystemStageView(
-                                hardware: hardwareSpec,
-                                updateChecker: updateChecker ?? AutoUpdateChecker(),
-                                appearance: theme.appearance,
-                                isGpuGuardEnabled: isGpuGuardEnabled,
-                                onCheckUpdatesNow: { onCheckUpdatesNow?() },
-                                onToggleAutoUpdate: { onToggleAutoUpdate?() },
-                                onToggleGpuGuard: { onToggleGpuGuard?() },
-                                onToggleAppearance: { onToggleAppearance?() }
-                            )
-                            .frame(maxWidth: 920)
-                            .padding(.horizontal, 44)
-                            .padding(.top, 22)
-                            .transition(.opacity)
+                        },
+                        onExitConsoleMode: {
+                            setConsoleModeActive(false)
                         }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .animation(isSnapshot ? nil : SteaMetalTheme.Motion.glide, value: effectiveAllGamesOpen)
-                    .animation(isSnapshot ? nil : SteaMetalTheme.Motion.glide, value: currentTab)
+                    )
+                    .transition(Self.consoleModeTransition)
+                    .zIndex(40)
                 }
 
-                if isControllersPanelOpen {
+                if isControllersPanelOpen && !isConsoleModeActive {
                     // Dismissible soft scrim behind the floating right Controllers Side Drawer
                     ControllersDrawerSpec.scrimFill(isDark: theme.isDark)
                         .ignoresSafeArea()
@@ -364,7 +335,7 @@ public struct HomeStageView: View {
                     .zIndex(70)
                 }
 
-                if showControllerNavHint {
+                if showControllerNavHint && !isConsoleModeActive {
                     VStack {
                         Spacer()
                         HStack {
@@ -388,10 +359,23 @@ public struct HomeStageView: View {
                 }
             }
             .animation(isSnapshot ? nil : SteaMetalTheme.Motion.glide, value: isControllersPanelOpen)
+            .animation(isSnapshot ? nil : .spring(response: 0.42, dampingFraction: 0.86), value: isConsoleModeActive)
         }
         .focusable()
         .focusEffectDisabled()
         .onKeyPress(phases: .down) { press in
+            // Silent global shortcut Shift+Cmd+C toggles Console Mode seamlessly
+            if press.characters.lowercased() == "c"
+                && press.modifiers.contains(.command)
+                && press.modifiers.contains(.shift) {
+                setConsoleModeActive(!isConsoleModeActive)
+                return .handled
+            }
+
+            if isConsoleModeActive {
+                return handleConsoleKeyPress(press)
+            }
+
             if press.key == .escape {
                 if isControllersPanelOpen {
                     setControllersPanelOpen(false)
@@ -431,6 +415,178 @@ public struct HomeStageView: View {
             }
             return .ignored
         }
+    }
+
+    // MARK: - Desktop Mode Shell & Console Mode Key Routing
+
+    private func desktopModeLayer(windowWidth: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            // Element 03 (LOCKED): Open Editorial Top Header Bar + Console Entry Pill + Bootstrap Sculpt Circle
+            HomeHeaderView(
+                activeTab: activeTabBinding,
+                isAllGamesOpen: effectiveAllGamesOpen,
+                isControllersPanelOpen: isControllersPanelOpen,
+                gameCount: currentTab == .library ? games.count : 0,
+                isControllerConnected: !connectedDevices.isEmpty,
+                controllerPromptStyle: connectedDevices.first?.effectivePromptStyle ?? controllerPromptStyle,
+                onEnterConsoleMode: { setConsoleModeActive(true) },
+                onSelectLibraryCarousel: { setAllGamesOpen(false) },
+                onToggleControllers: { toggleControllersPanel() },
+                onOpenAllGames: { setAllGamesOpen(true) }
+            )
+            .frame(maxWidth: 1152)
+            .padding(.horizontal, 44)
+            .padding(.top, 26)
+
+            // Main Viewport Stage: Library Carousel / All Games / Performance & Logs / System
+            ZStack {
+                switch currentTab {
+                case .library:
+                    if !effectiveAllGamesOpen {
+                        carouselStage(windowWidth: windowWidth)
+                            .transition(.opacity)
+                    } else {
+                        AllGamesLibraryView(
+                            games: games,
+                            activeGameIndex: clampedActiveIndex,
+                            filter: $libraryFilter,
+                            searchQuery: $librarySearchQuery,
+                            onBack: { setAllGamesOpen(false) },
+                            onPickGame: { pickedIndex in
+                                pickGameFromLibrary(pickedIndex)
+                            }
+                        )
+                        .frame(maxWidth: 1152)
+                        .padding(.horizontal, 44)
+                        .padding(.top, 20)
+                        .transition(.opacity)
+                    }
+
+                case .performance:
+                    PerformanceStageView(
+                        hardware: hardwareSpec,
+                        telemetry: telemetrySnapshot,
+                        frametimesMs: frametimesMs,
+                        frametimeMetrics: frametimeMetrics,
+                        backgroundTasks: backgroundTasks,
+                        logStore: logStore ?? SteaMetalLogStore(),
+                        activeGame: games.indices.contains(clampedActiveIndex) ? games[clampedActiveIndex] : nil,
+                        initialSubTab: initialPerformanceSubTab
+                    )
+                    .frame(maxWidth: 1080)
+                    .padding(.horizontal, 44)
+                    .padding(.top, 16)
+                    .transition(.opacity)
+
+                case .system:
+                    SystemStageView(
+                        hardware: hardwareSpec,
+                        updateChecker: updateChecker ?? AutoUpdateChecker(),
+                        appearance: theme.appearance,
+                        isGpuGuardEnabled: isGpuGuardEnabled,
+                        onCheckUpdatesNow: { onCheckUpdatesNow?() },
+                        onToggleAutoUpdate: { onToggleAutoUpdate?() },
+                        onToggleGpuGuard: { onToggleGpuGuard?() },
+                        onToggleAppearance: { onToggleAppearance?() }
+                    )
+                    .frame(maxWidth: 920)
+                    .padding(.horizontal, 44)
+                    .padding(.top, 22)
+                    .transition(.opacity)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .animation(isSnapshot ? nil : SteaMetalTheme.Motion.glide, value: effectiveAllGamesOpen)
+            .animation(isSnapshot ? nil : SteaMetalTheme.Motion.glide, value: currentTab)
+        }
+    }
+
+    private func setConsoleModeActive(_ active: Bool) {
+        let apply = {
+            var next = consoleModeBinding.wrappedValue
+            next.isActive = active
+            if !active {
+                next.isMenuOpen = false
+            } else {
+                isControllersPanelOpen = false
+                isAllGamesOpen = false
+            }
+            consoleModeBinding.wrappedValue = next
+        }
+        if isSnapshot {
+            apply()
+        } else {
+            withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
+                apply()
+            }
+        }
+    }
+
+    private func handleConsoleKeyPress(_ press: KeyPress) -> KeyPress.Result {
+        var cur = consoleModeBinding.wrappedValue
+        if press.key == .escape {
+            if cur.isMenuOpen {
+                cur.isMenuOpen = false
+                consoleModeBinding.wrappedValue = cur
+            } else {
+                setConsoleModeActive(false)
+            }
+            return .handled
+        }
+        if cur.isMenuOpen {
+            if press.key == .upArrow {
+                cur.moveMenuFocus(delta: -1)
+                consoleModeBinding.wrappedValue = cur
+                return .handled
+            }
+            if press.key == .downArrow {
+                cur.moveMenuFocus(delta: 1)
+                consoleModeBinding.wrappedValue = cur
+                return .handled
+            }
+            if press.key == .leftArrow {
+                cur.stepFocusedMenuSetting(delta: -1)
+                consoleModeBinding.wrappedValue = cur
+                return .handled
+            }
+            if press.key == .rightArrow {
+                cur.stepFocusedMenuSetting(delta: 1)
+                consoleModeBinding.wrappedValue = cur
+                return .handled
+            }
+            if press.key == .return {
+                let outcome = cur.activateFocusedMenuRow()
+                consoleModeBinding.wrappedValue = cur
+                if outcome == .openControllerTune, let dev = connectedDevices.first {
+                    onConfigureController?(dev)
+                }
+                return .handled
+            }
+            return .ignored
+        }
+
+        if press.key == .leftArrow && cur.activeTab == .library {
+            let count = min(games.count, ConsoleModeSpec.shelfVisibleCount)
+            guard count > 0 else { return .handled }
+            cur.heroDirection = -1
+            consoleModeBinding.wrappedValue = cur
+            activeGameIndex = (clampedActiveIndex - 1 + count) % count
+            return .handled
+        }
+        if press.key == .rightArrow && cur.activeTab == .library {
+            let count = min(games.count, ConsoleModeSpec.shelfVisibleCount)
+            guard count > 0 else { return .handled }
+            cur.heroDirection = 1
+            consoleModeBinding.wrappedValue = cur
+            activeGameIndex = (clampedActiveIndex + 1) % count
+            return .handled
+        }
+        if press.characters.lowercased() == "m" && press.modifiers.isEmpty {
+            cur.isMenuOpen = true
+            consoleModeBinding.wrappedValue = cur
+            return .handled
+        }
+        return .ignored
     }
 
     // MARK: - View A: Locked Center Stage Carousel + Symmetric Hero Bar + Adaptive Bottom Hairline
@@ -592,6 +748,14 @@ public struct HomeStageView: View {
                 stageBounceOffset = 0
             }
         }
+    }
+
+    private static var desktopModeTransition: AnyTransition {
+        .opacity.combined(with: .scale(scale: 0.96))
+    }
+
+    private static var consoleModeTransition: AnyTransition {
+        .opacity.combined(with: .scale(scale: 1.03))
     }
 
     private static var drawerTransition: AnyTransition {
