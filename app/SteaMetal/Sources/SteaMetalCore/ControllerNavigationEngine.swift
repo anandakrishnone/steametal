@@ -385,6 +385,7 @@ public enum ControllerNavCommand: String, Sendable, Equatable {
     case tune
     case controllers
     case info
+    case toggleConsoleMode
 }
 
 /// Real-time Apple `GameController.framework` hub powering:
@@ -780,6 +781,7 @@ public final class ControllerHubModel {
         if newlyPressed.contains(.west) { dispatchNav(.tune) }
         if newlyPressed.contains(.north) { dispatchNav(.controllers) }
         if newlyPressed.contains(.menu) { dispatchNav(.info) }
+        if newlyPressed.contains(.home) { dispatchNav(.toggleConsoleMode) }
 
         handleAnalogStickNavigation(leftStick: leftStick, deviceID: deviceID)
     }
