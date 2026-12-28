@@ -21,6 +21,7 @@ public enum MinimalSymmetricHeroBarSpec {
 public struct MinimalSymmetricHeroBarView: View {
     @Environment(\.steametalTheme) private var theme
     @Environment(\.steametalSnapshotMode) private var isSnapshot
+    @Environment(\.steametalViewport) private var viewport
 
     public let game: GameLibraryItem
     public let activeIndex: Int
@@ -58,52 +59,59 @@ public struct MinimalSymmetricHeroBarView: View {
 
     public var body: some View {
         let state = stepState
+        let s = viewport.scale
+        let wingWidth = (MinimalSymmetricHeroBarSpec.wingWidth * s).rounded()
+        let wingSpacing = (MinimalSymmetricHeroBarSpec.wingSpacing * s).rounded()
+        let rightWingGap = (MinimalSymmetricHeroBarSpec.rightWingInnerSpacing * s).rounded()
+        let titleMaxWidth = min(viewport.contentMaxWidth, (980.0 * s).rounded())
 
-        VStack(spacing: 16) {
+        VStack(spacing: (16.0 * s).rounded()) {
             Text(game.title)
-                .font(.system(size: MinimalSymmetricHeroBarSpec.titleFontSize, weight: .semibold))
-                .tracking(MinimalSymmetricHeroBarSpec.titleTracking)
+                .font(.system(size: MinimalSymmetricHeroBarSpec.titleFontSize * s, weight: .semibold))
+                .tracking(MinimalSymmetricHeroBarSpec.titleTracking * s)
                 .foregroundStyle(theme.primaryInk)
                 .lineLimit(1)
                 .minimumScaleFactor(MinimalSymmetricHeroBarSpec.titleMinimumScaleFactor)
                 .truncationMode(.tail)
-                .frame(maxWidth: MinimalSymmetricHeroBarSpec.titleMaxWidth)
-                .padding(.horizontal, MinimalSymmetricHeroBarSpec.titleHorizontalPadding)
+                .frame(maxWidth: titleMaxWidth)
+                .padding(.horizontal, viewport.horizontalPadding)
 
             // Grid-Locked Dead-Center Primary CTA (`x = 50%`):
-            // Left 112pt wing (trailing): [<] when 2+ games
+            // Left proportional wing (trailing): [<] when 2+ games
             // Center: [ Play / Install ] primary pill
-            // Right 112pt wing (leading): [Tune] (42x42) + 10pt + [>] (38x38) when 2+ games
-            HStack(spacing: MinimalSymmetricHeroBarSpec.wingSpacing) {
+            // Right proportional wing (leading): [Tune] + [>] when 2+ games
+            HStack(spacing: wingSpacing) {
                 HStack(spacing: 0) {
                     if state.showStepButtons {
                         stepCircleButton(
                             pointsRight: false,
                             isDimmed: state.isPreviousDimmed,
+                            scale: s,
                             accessibilityLabel: "Previous game",
                             action: onStepPrevious
                         )
                         .transition(.opacity.combined(with: .scale(scale: 0.72)))
                     }
                 }
-                .frame(width: MinimalSymmetricHeroBarSpec.wingWidth, alignment: .trailing)
+                .frame(width: wingWidth, alignment: .trailing)
 
-                playPillButton
+                playPillButton(scale: s)
 
-                HStack(spacing: MinimalSymmetricHeroBarSpec.rightWingInnerSpacing) {
-                    tuneIconButton
+                HStack(spacing: rightWingGap) {
+                    tuneIconButton(scale: s)
 
                     if state.showStepButtons {
                         stepCircleButton(
                             pointsRight: true,
                             isDimmed: state.isNextDimmed,
+                            scale: s,
                             accessibilityLabel: "Next game",
                             action: onStepNext
                         )
                         .transition(.opacity.combined(with: .scale(scale: 0.72)))
                     }
                 }
-                .frame(width: MinimalSymmetricHeroBarSpec.wingWidth, alignment: .leading)
+                .frame(width: wingWidth, alignment: .leading)
             }
             .animation(isSnapshot ? nil : SteaMetalTheme.Motion.glide, value: state)
         }
@@ -116,17 +124,20 @@ public struct MinimalSymmetricHeroBarView: View {
     private func stepCircleButton(
         pointsRight: Bool,
         isDimmed: Bool,
+        scale s: CGFloat,
         accessibilityLabel: String,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
+        let diameter = (38.0 * s).rounded()
+        let glyphSize = (15.0 * s).rounded()
+        return Button(action: action) {
             HeroChevronGlyph(pointsRight: pointsRight)
                 .stroke(
                     theme.primaryInk,
-                    style: StrokeStyle(lineWidth: 1.9, lineCap: .round, lineJoin: .round)
+                    style: StrokeStyle(lineWidth: 1.9 * min(1.15, max(0.92, s)), lineCap: .round, lineJoin: .round)
                 )
-                .frame(width: 15, height: 15)
-                .frame(width: 38, height: 38)
+                .frame(width: glyphSize, height: glyphSize)
+                .frame(width: diameter, height: diameter)
                 .background(Circle().fill(theme.softActionFill))
         }
         .buttonStyle(FlatTactileButtonStyle(pressedScale: 0.92))
@@ -137,14 +148,16 @@ public struct MinimalSymmetricHeroBarView: View {
         .accessibilityValue(isDimmed ? "Boundary reached" : "Available")
     }
 
-    private var tuneIconButton: some View {
-        Button {
+    private func tuneIconButton(scale s: CGFloat) -> some View {
+        let diameter = (42.0 * s).rounded()
+        let glyphSize = (16.0 * s).rounded()
+        return Button {
             onTune?()
         } label: {
             HeroSlidersGlyph()
-                .frame(width: 16, height: 16)
+                .frame(width: glyphSize, height: glyphSize)
                 .foregroundStyle(theme.primaryInk)
-                .frame(width: 42, height: 42)
+                .frame(width: diameter, height: diameter)
                 .background(Circle().fill(theme.softActionFill))
         }
         .buttonStyle(FlatTactileButtonStyle(pressedScale: 0.92))
@@ -152,29 +165,31 @@ public struct MinimalSymmetricHeroBarView: View {
         .help("Check & Tune (I)")
     }
 
-    private var playPillButton: some View {
-        Button {
+    private func playPillButton(scale s: CGFloat) -> some View {
+        let playGlyph = (13.0 * s).rounded()
+        let downloadGlyph = (15.0 * s).rounded()
+        return Button {
             onPlay?()
         } label: {
-            HStack(spacing: 10) {
+            HStack(spacing: (10.0 * s).rounded()) {
                 if game.installed {
                     HeroPlayTriangleGlyph()
                         .fill(theme.ctaForeground)
-                        .frame(width: 13, height: 13)
+                        .frame(width: playGlyph, height: playGlyph)
                 } else {
                     HeroDownloadGlyph()
                         .stroke(
                             theme.ctaForeground,
-                            style: StrokeStyle(lineWidth: 2.0, lineCap: .round, lineJoin: .round)
+                            style: StrokeStyle(lineWidth: 2.0 * min(1.15, max(0.92, s)), lineCap: .round, lineJoin: .round)
                         )
-                        .frame(width: 15, height: 15)
+                        .frame(width: downloadGlyph, height: downloadGlyph)
                 }
                 Text(game.primaryActionLabel)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 15.0 * s, weight: .semibold))
                     .foregroundStyle(theme.ctaForeground)
             }
-            .padding(.horizontal, 36)
-            .padding(.vertical, 12)
+            .padding(.horizontal, (36.0 * s).rounded())
+            .padding(.vertical, (12.0 * s).rounded())
             .background(Capsule().fill(theme.ctaBackground))
         }
         .buttonStyle(FlatTactileButtonStyle(pressedScale: 0.97))
