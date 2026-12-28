@@ -90,6 +90,19 @@ public enum SteamNavyPopupSpec {
     public static let contentPadding = EdgeInsets(top: 13, leading: 13, bottom: 13, trailing: 15)
     public static let contentSpacing: CGFloat = 12.0
 
+    // Locked Console Mode Flush Action Column geometry (`is-flush-width`)
+    public static let consoleFlushWidth: CGFloat = 326.0
+    public static let consoleFlushCornerRadius: CGFloat = 20.0
+    public static let consoleFlushPadding = EdgeInsets(top: 11, leading: 12, bottom: 11, trailing: 13)
+    public static let consoleFlushEdgeInset: CGFloat = 36.0
+    public static let consoleFlushLibraryGapAboveActions: CGFloat = 10.0
+    public static let consoleFlushPerfTopInset: CGFloat = 66.0
+    public static let consoleFlushSystemBottomInset: CGFloat = 64.0
+    public static let consoleActionGlyphSize: CGFloat = 14.0
+    public static let consoleActionLeadingPadding: CGFloat = 9.0
+    public static let consoleActionTrailingPadding: CGFloat = 12.0
+    public static let consoleActionSpacing: CGFloat = 6.0
+
     public static let ringVesselSize: CGFloat = 38.0
     public static let ringDiameter: CGFloat = 33.0
     public static let ringStrokeWidth: CGFloat = 1.75
@@ -1467,6 +1480,10 @@ public struct SteamNavyPopupCardView: View {
 
     public let item: PopupToastItem
     public let cardWidth: CGFloat
+    public let cardCornerRadius: CGFloat
+    public let contentPadding: EdgeInsets
+    /// Non-nil in Console Mode: embeds active controller button prompts inside CTA pills and omits mouse-only close X.
+    public let consolePromptStyle: ControllerPromptStyle?
     public let onHoverChanged: (Bool) -> Void
     public let onAction: () -> Void
     public let onDismiss: () -> Void
@@ -1477,12 +1494,18 @@ public struct SteamNavyPopupCardView: View {
     public init(
         item: PopupToastItem,
         cardWidth: CGFloat = SteamNavyPopupSpec.cardWidth,
+        cardCornerRadius: CGFloat = SteamNavyPopupSpec.cardCornerRadius,
+        contentPadding: EdgeInsets = SteamNavyPopupSpec.contentPadding,
+        consolePromptStyle: ControllerPromptStyle? = nil,
         onHoverChanged: @escaping (Bool) -> Void = { _ in },
         onAction: @escaping () -> Void = {},
         onDismiss: @escaping () -> Void = {}
     ) {
         self.item = item
         self.cardWidth = cardWidth
+        self.cardCornerRadius = cardCornerRadius
+        self.contentPadding = contentPadding
+        self.consolePromptStyle = consolePromptStyle
         self.onHoverChanged = onHoverChanged
         self.onAction = onAction
         self.onDismiss = onDismiss
@@ -1504,7 +1527,7 @@ public struct SteamNavyPopupCardView: View {
     }
 
     public var body: some View {
-        let shape = RoundedRectangle(cornerRadius: SteamNavyPopupSpec.cardCornerRadius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: cardCornerRadius, style: .continuous)
 
         HStack(spacing: SteamNavyPopupSpec.contentSpacing) {
             ringTimerVessel
@@ -1531,7 +1554,7 @@ public struct SteamNavyPopupCardView: View {
 
             trailingControl
         }
-        .padding(SteamNavyPopupSpec.contentPadding)
+        .padding(contentPadding)
         .frame(width: cardWidth)
         .background(shape.fill(SteamNavyPopupSpec.surfaceFill))
         .clipShape(shape)
@@ -2015,19 +2038,31 @@ public struct SteamNavyPopupCardView: View {
                 solidWhiteCTAButton(label: actionLabel)
             } else {
                 Button(action: onAction) {
-                    Text(actionLabel)
-                        .font(.system(size: SteamNavyPopupSpec.actionFontSize, weight: .semibold))
-                        .foregroundStyle(SteamNavyPopupSpec.primaryInk)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(
-                            Capsule()
-                                .fill(
-                                    isActionHovered
-                                        ? SteamNavyPopupSpec.actionPillHoverFill
-                                        : SteamNavyPopupSpec.actionPillFill
-                                )
-                        )
+                    HStack(spacing: SteamNavyPopupSpec.consoleActionSpacing) {
+                        if let promptStyle = consolePromptStyle {
+                            GamepadGlyphView(
+                                glyph: .a,
+                                style: promptStyle,
+                                size: SteamNavyPopupSpec.consoleActionGlyphSize,
+                                onLightSurface: false,
+                                darkSurfaceTint: SteamNavyPopupSpec.primaryInk
+                            )
+                        }
+                        Text(actionLabel)
+                            .font(.system(size: SteamNavyPopupSpec.actionFontSize, weight: .semibold))
+                            .foregroundStyle(SteamNavyPopupSpec.primaryInk)
+                    }
+                    .padding(.leading, consolePromptStyle != nil ? SteamNavyPopupSpec.consoleActionLeadingPadding : 12)
+                    .padding(.trailing, consolePromptStyle != nil ? SteamNavyPopupSpec.consoleActionTrailingPadding : 12)
+                    .padding(.vertical, 6)
+                    .background(
+                        Capsule()
+                            .fill(
+                                isActionHovered
+                                    ? SteamNavyPopupSpec.actionPillHoverFill
+                                    : SteamNavyPopupSpec.actionPillFill
+                            )
+                    )
                 }
                 .buttonStyle(FlatTactileButtonStyle(pressedScale: 0.94))
                 .onHover { hovering in
@@ -2037,6 +2072,9 @@ public struct SteamNavyPopupCardView: View {
                     }
                 }
             }
+        } else if consolePromptStyle != nil {
+            // Console Mode passive cards omit mouse-only X close icons and auto-dismiss via the 360-degree ring timer
+            EmptyView()
         } else {
             let usesQuietDismiss = item.syncMetadata != nil || item.batteryLowMetadata != nil
             let baseDismissOpacity = usesQuietDismiss
@@ -2072,19 +2110,31 @@ public struct SteamNavyPopupCardView: View {
 
     private func softRetryCTAButton(label: String) -> some View {
         Button(action: onAction) {
-            Text(label)
-                .font(.system(size: SteamNavyPopupSpec.actionFontSize, weight: .semibold))
-                .foregroundStyle(SteamNavyPopupSpec.primaryInk)
-                .padding(.horizontal, SteamNavyPopupSpec.softRetryCTAHorizontalPadding)
-                .frame(height: SteamNavyPopupSpec.softRetryCTAHeight)
-                .background(
-                    Capsule()
-                        .fill(
-                            isActionHovered
-                                ? SteamNavyPopupSpec.softRetryHoverFill
-                                : SteamNavyPopupSpec.softRetryFill
-                        )
-                )
+            HStack(spacing: SteamNavyPopupSpec.consoleActionSpacing) {
+                if let promptStyle = consolePromptStyle {
+                    GamepadGlyphView(
+                        glyph: .a,
+                        style: promptStyle,
+                        size: SteamNavyPopupSpec.consoleActionGlyphSize,
+                        onLightSurface: false,
+                        darkSurfaceTint: SteamNavyPopupSpec.primaryInk
+                    )
+                }
+                Text(label)
+                    .font(.system(size: SteamNavyPopupSpec.actionFontSize, weight: .semibold))
+                    .foregroundStyle(SteamNavyPopupSpec.primaryInk)
+            }
+            .padding(.leading, consolePromptStyle != nil ? SteamNavyPopupSpec.consoleActionLeadingPadding : SteamNavyPopupSpec.softRetryCTAHorizontalPadding)
+            .padding(.trailing, consolePromptStyle != nil ? SteamNavyPopupSpec.consoleActionTrailingPadding : SteamNavyPopupSpec.softRetryCTAHorizontalPadding)
+            .frame(height: SteamNavyPopupSpec.softRetryCTAHeight)
+            .background(
+                Capsule()
+                    .fill(
+                        isActionHovered
+                            ? SteamNavyPopupSpec.softRetryHoverFill
+                            : SteamNavyPopupSpec.softRetryFill
+                    )
+            )
         }
         .buttonStyle(FlatTactileButtonStyle(pressedScale: 0.94))
         .onHover { hovering in
@@ -2097,19 +2147,31 @@ public struct SteamNavyPopupCardView: View {
 
     private func coralStopCTAButton(label: String) -> some View {
         Button(action: onAction) {
-            Text(label)
-                .font(.system(size: SteamNavyPopupSpec.actionFontSize, weight: .semibold))
-                .foregroundStyle(SteamNavyPopupSpec.coralStopInk)
-                .padding(.horizontal, SteamNavyPopupSpec.launchCTAHorizontalPadding)
-                .frame(height: SteamNavyPopupSpec.launchCTAHeight)
-                .background(
-                    Capsule()
-                        .fill(
-                            isActionHovered
-                                ? SteamNavyPopupSpec.coralStopHoverFill
-                                : SteamNavyPopupSpec.coralStopFill
-                        )
-                )
+            HStack(spacing: SteamNavyPopupSpec.consoleActionSpacing) {
+                if let promptStyle = consolePromptStyle {
+                    GamepadGlyphView(
+                        glyph: .b,
+                        style: promptStyle,
+                        size: SteamNavyPopupSpec.consoleActionGlyphSize,
+                        onLightSurface: false,
+                        darkSurfaceTint: SteamNavyPopupSpec.coralStopInk
+                    )
+                }
+                Text(label)
+                    .font(.system(size: SteamNavyPopupSpec.actionFontSize, weight: .semibold))
+                    .foregroundStyle(SteamNavyPopupSpec.coralStopInk)
+            }
+            .padding(.leading, consolePromptStyle != nil ? SteamNavyPopupSpec.consoleActionLeadingPadding : SteamNavyPopupSpec.launchCTAHorizontalPadding)
+            .padding(.trailing, consolePromptStyle != nil ? SteamNavyPopupSpec.consoleActionTrailingPadding : SteamNavyPopupSpec.launchCTAHorizontalPadding)
+            .frame(height: SteamNavyPopupSpec.launchCTAHeight)
+            .background(
+                Capsule()
+                    .fill(
+                        isActionHovered
+                            ? SteamNavyPopupSpec.coralStopHoverFill
+                            : SteamNavyPopupSpec.coralStopFill
+                    )
+            )
         }
         .buttonStyle(FlatTactileButtonStyle(pressedScale: 0.94))
         .onHover { hovering in
@@ -2122,19 +2184,31 @@ public struct SteamNavyPopupCardView: View {
 
     private func solidWhiteCTAButton(label: String) -> some View {
         Button(action: onAction) {
-            Text(label)
-                .font(.system(size: SteamNavyPopupSpec.actionFontSize, weight: .semibold))
-                .foregroundStyle(SteamNavyPopupSpec.setupCTAInk)
-                .padding(.horizontal, SteamNavyPopupSpec.setupCTAHorizontalPadding)
-                .frame(height: SteamNavyPopupSpec.setupCTAHeight)
-                .background(
-                    Capsule()
-                        .fill(
-                            isActionHovered
-                                ? SteamNavyPopupSpec.setupCTAHoverFill
-                                : SteamNavyPopupSpec.setupCTAFill
-                        )
-                )
+            HStack(spacing: SteamNavyPopupSpec.consoleActionSpacing) {
+                if let promptStyle = consolePromptStyle {
+                    GamepadGlyphView(
+                        glyph: .a,
+                        style: promptStyle,
+                        size: SteamNavyPopupSpec.consoleActionGlyphSize,
+                        onLightSurface: true,
+                        lightSurfaceTint: SteamNavyPopupSpec.setupCTAInk
+                    )
+                }
+                Text(label)
+                    .font(.system(size: SteamNavyPopupSpec.actionFontSize, weight: .semibold))
+                    .foregroundStyle(SteamNavyPopupSpec.setupCTAInk)
+            }
+            .padding(.leading, consolePromptStyle != nil ? SteamNavyPopupSpec.consoleActionLeadingPadding : SteamNavyPopupSpec.setupCTAHorizontalPadding)
+            .padding(.trailing, consolePromptStyle != nil ? SteamNavyPopupSpec.consoleActionTrailingPadding : SteamNavyPopupSpec.setupCTAHorizontalPadding)
+            .frame(height: SteamNavyPopupSpec.setupCTAHeight)
+            .background(
+                Capsule()
+                    .fill(
+                        isActionHovered
+                            ? SteamNavyPopupSpec.setupCTAHoverFill
+                            : SteamNavyPopupSpec.setupCTAFill
+                    )
+            )
         }
         .buttonStyle(FlatTactileButtonStyle(pressedScale: 0.94))
         .onHover { hovering in
