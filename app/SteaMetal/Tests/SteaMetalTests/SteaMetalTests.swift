@@ -4304,4 +4304,87 @@ final class SteaMetalTests: XCTestCase {
             XCTAssertFalse(contents.contains("\u{2014}"), "\(rel) must not contain em dashes")
         }
     }
+
+    // MARK: - 47. Locked 01 Expected FPS 3D Flip Preset Matrix (Ghost Reset + Matte Done)
+
+    func testPlayabilityPresetMatrixMonotonicZeroDotAndZeroEmDashes() throws {
+        // 1. Canonical 4-stop Resolution & Quality tube labels and dimensions
+        XCTAssertEqual(PlayabilityResolutionTarget.allCases.map(\.tubeLabel), ["720p", "HD", "2K", "4K"])
+        XCTAssertEqual(PlayabilityResolutionTarget.allCases.map(\.dimensionsLabel), ["1280x720", "1920x1080", "2560x1440", "3840x2160"])
+        XCTAssertEqual(PlayabilityQualityTarget.allCases.map(\.tubeLabel), ["Low", "Med", "High", "Ultra"])
+
+        let m4 = MacHardwareSpec.presetM4Base16GB()
+        let m1 = MacHardwareSpec.presetM1Base8GB()
+        let games = GameLibraryCatalog.defaultGames(resolveLocalArt: false)
+        let itTakesTwo = try XCTUnwrap(games.first(where: { $0.id == "1426210" }))
+        let cyberpunk = try XCTUnwrap(games.first(where: { $0.id == "1091500" }))
+
+        // 2. Strict monotonicity across all 16 (Resolution x Quality) presets on M4 & M1
+        for hw in [m4, m1] {
+            for game in [itTakesTwo, cyberpunk] {
+                for qual in PlayabilityQualityTarget.allCases {
+                    var prevAvg = Int.max
+                    var prevLow1 = Int.max
+                    for res in PlayabilityResolutionTarget.allCases {
+                        let rep = PlayabilityEngine.evaluate(game: game, hardware: hw, resolution: res, quality: qual)
+                        XCTAssertLessThanOrEqual(rep.predictedAvgFPS, prevAvg, "\(game.title) \(hw.chipName) \(qual) \(res) avgFPS must not increase with resolution")
+                        XCTAssertLessThanOrEqual(rep.predictedLow1PctFPS, prevLow1, "\(game.title) \(hw.chipName) \(qual) \(res) low1 must not increase with resolution")
+                        XCTAssertFalse(rep.graphicsPresetLabel.contains("·"), "graphicsPresetLabel must not contain a middot")
+                        XCTAssertEqual(rep.graphicsPresetLabel, "\(res.shortLabel) \(qual.displayLabel)")
+                        prevAvg = rep.predictedAvgFPS
+                        prevLow1 = rep.predictedLow1PctFPS
+                    }
+                }
+
+                for res in PlayabilityResolutionTarget.allCases {
+                    var prevAvg = Int.max
+                    var prevLow1 = Int.max
+                    for qual in PlayabilityQualityTarget.allCases {
+                        let rep = PlayabilityEngine.evaluate(game: game, hardware: hw, resolution: res, quality: qual)
+                        XCTAssertLessThanOrEqual(rep.predictedAvgFPS, prevAvg, "\(game.title) \(hw.chipName) \(res) \(qual) avgFPS must not increase with quality")
+                        XCTAssertLessThanOrEqual(rep.predictedLow1PctFPS, prevLow1, "\(game.title) \(hw.chipName) \(res) \(qual) low1 must not increase with quality")
+                        prevAvg = rep.predictedAvgFPS
+                        prevLow1 = rep.predictedLow1PctFPS
+                    }
+                }
+            }
+        }
+
+        // 3. Meaningful headroom spread across 720p Low vs 1080p High vs 4K Ultra on M4 Base
+        let itt720Low = PlayabilityEngine.evaluate(game: itTakesTwo, hardware: m4, resolution: .hd720, quality: .low)
+        let itt1080High = PlayabilityEngine.evaluate(game: itTakesTwo, hardware: m4, resolution: .hd1080, quality: .high)
+        let itt4kUltra = PlayabilityEngine.evaluate(game: itTakesTwo, hardware: m4, resolution: .uhd4k, quality: .ultra)
+        XCTAssertGreaterThan(itt720Low.predictedAvgFPS, itt1080High.predictedAvgFPS)
+        XCTAssertGreaterThan(itt1080High.predictedAvgFPS, itt4kUltra.predictedAvgFPS)
+        XCTAssertEqual(itt1080High.graphicsPresetLabel, "1080p High")
+        XCTAssertEqual(itt4kUltra.graphicsPresetLabel, "4K Ultra")
+
+        // 4. Default auto-recommended evaluation also emits clean dot-free preset label
+        let defaultReport = PlayabilityEngine.evaluate(game: itTakesTwo, hardware: m4)
+        XCTAssertFalse(defaultReport.graphicsPresetLabel.contains("·"))
+
+        // 5. Kernel anti-cheat games remain blocked across preset selections
+        let apexProfile = try XCTUnwrap(PlayabilityEngine.knownProfile(for: "1172470"))
+        let apexBlocked = PlayabilityEngine.evaluate(profile: apexProfile, hardware: m4, resolution: .hd720, quality: .low)
+        XCTAssertEqual(apexBlocked.verdict, .unsupported)
+        XCTAssertEqual(apexBlocked.predictedAvgFPS, 0)
+        XCTAssertEqual(apexBlocked.graphicsPresetLabel, "Unavailable")
+
+        // 6. Lucide sliders icon geometry is non-empty and zero em dashes exist in touched files
+        let unitRect = CGRect(x: 0, y: 0, width: 24, height: 24)
+        XCTAssertFalse(LucideSlidersHorizontalShape().path(in: unitRect).isEmpty)
+
+        let packageRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        for rel in [
+            "Sources/SteaMetalCore/PlayabilityEngine.swift",
+            "Sources/SteaMetalCore/PlayabilityReportSheetView.swift",
+            "Tests/SteaMetalTests/SteaMetalTests.swift"
+        ] {
+            let contents = try String(contentsOf: packageRoot.appendingPathComponent(rel), encoding: .utf8)
+            XCTAssertFalse(contents.contains("\u{2014}"), "\(rel) must not contain em dashes")
+        }
+    }
 }
