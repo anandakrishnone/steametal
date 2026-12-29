@@ -387,6 +387,9 @@ public enum ControllerNavCommand: String, Sendable, Equatable {
     case controllers
     case info
     case toggleConsoleMode
+    case testerToggleTab
+    case testerClose
+    case testerResetCircularity
 }
 
 /// Real-time Apple `GameController.framework` hub powering:
@@ -399,16 +402,21 @@ public final class ControllerHubModel {
     public var devices: [ConnectedControllerDevice] = []
     public var selectedDeviceID: String?
     public var isTesterWindowOpen: Bool = false
+    public var isTesterOnTestTab: Bool = true
+    public var isContinuousHorizontalSliderActive: Bool = false
     public var isControllerNavigating: Bool = false
     public var diagnostics: LiveGamepadDiagnosticState = LiveGamepadDiagnosticState()
 
     public var onNavCommand: (@MainActor (ControllerNavCommand) -> Void)?
+    public var onContinuousHorizontalSlide: (@MainActor (Double) -> Void)?
     public var onDeviceConnected: (@MainActor (ConnectedControllerDevice) -> Void)?
 
     private var activeControllers: [String: GCController] = [:]
     private var lastEventNs: UInt64 = 0
     private var smoothedIntervalMs: Double = 0
     private var stickRepeatTask: Task<Void, Never>?
+    private var continuousSlideTask: Task<Void, Never>?
+    private var continuousSlideRate: Double = 0
     private var batteryRefreshTask: Task<Void, Never>?
     private var activeStickDirection: ControllerNavCommand?
     private var isMonitoringHardware = false
@@ -835,16 +843,40 @@ public final class ControllerHubModel {
             diagnostics.lastInputLabel = ""
         }
 
-        // Route buttons into full Controller UI Navigation unless the live hardware tester is capturing inputs
-        guard !isTesterWindowOpen else { return }
+        // When the Hardware Tester is open on the live Test tab, keep ALL solo buttons free for testing
+        // and only respond to explicit 2-button chords (LB+RB = Switch to Tune, LB+B = Close, LB+X = Reset Trace).
+        if isTesterWindowOpen && isTesterOnTestTab {
+            stopContinuousSlide()
+            let isLB = pressed.contains(.leftShoulder)
+            if isLB && pressed.contains(.rightShoulder) && (newlyPressed.contains(.leftShoulder) || newlyPressed.contains(.rightShoulder)) {
+                dispatchNav(.testerToggleTab)
+            } else if isLB && pressed.contains(.east) && (newlyPressed.contains(.leftShoulder) || newlyPressed.contains(.east)) {
+                dispatchNav(.testerClose)
+            } else if isLB && pressed.contains(.west) && (newlyPressed.contains(.leftShoulder) || newlyPressed.contains(.west)) {
+                dispatchNav(.testerResetCircularity)
+            }
+            return
+        }
+
+        // Smooth 60Hz continuous horizontal slider glide (e.g. Console Menu Volume or Tune Sliders)
+        if isContinuousHorizontalSliderActive {
+            let dpadHoriz: Double = pressed.contains(.dpadRight) ? 1.0 : (pressed.contains(.dpadLeft) ? -1.0 : 0.0)
+            let stickHoriz: Double = abs(leftStick.x) >= 0.22 ? leftStick.x : 0.0
+            let combinedRate = dpadHoriz != 0 ? dpadHoriz : stickHoriz
+            updateContinuousSlide(rate: combinedRate)
+        } else {
+            stopContinuousSlide()
+        }
 
         // Universal never-hijacked Console Mode chord: Select + Start (View + Menu)
         let isSelectStartCombo = pressed.contains(.options)
             && pressed.contains(.menu)
             && (newlyPressed.contains(.options) || newlyPressed.contains(.menu))
 
-        if newlyPressed.contains(.dpadLeft) { dispatchNav(.moveLeft) }
-        if newlyPressed.contains(.dpadRight) { dispatchNav(.moveRight) }
+        if !isContinuousHorizontalSliderActive {
+            if newlyPressed.contains(.dpadLeft) { dispatchNav(.moveLeft) }
+            if newlyPressed.contains(.dpadRight) { dispatchNav(.moveRight) }
+        }
         if newlyPressed.contains(.dpadUp) { dispatchNav(.moveUp) }
         if newlyPressed.contains(.dpadDown) { dispatchNav(.moveDown) }
         if newlyPressed.contains(.leftShoulder) { dispatchNav(.previousTab) }
@@ -863,11 +895,40 @@ public final class ControllerHubModel {
         handleAnalogStickNavigation(leftStick: leftStick, deviceID: deviceID)
     }
 
+    private func updateContinuousSlide(rate: Double) {
+        continuousSlideRate = rate
+        guard abs(rate) >= 0.15 else {
+            stopContinuousSlide()
+            return
+        }
+        if continuousSlideTask == nil {
+            onContinuousHorizontalSlide?(rate * 0.018)
+            continuousSlideTask = Task { @MainActor [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(16))
+                    guard let self, self.isContinuousHorizontalSliderActive, abs(self.continuousSlideRate) >= 0.15 else {
+                        self?.continuousSlideTask = nil
+                        return
+                    }
+                    self.onContinuousHorizontalSlide?(self.continuousSlideRate * 0.016)
+                }
+            }
+        }
+    }
+
+    private func stopContinuousSlide() {
+        continuousSlideRate = 0
+        continuousSlideTask?.cancel()
+        continuousSlideTask = nil
+    }
+
     private func handleAnalogStickNavigation(leftStick: StickAxisVector, deviceID: String) {
         let deadzone = max(0.38, Double(devices.first(where: { $0.id == deviceID })?.deadzonePercent ?? 8) / 100.0 + 0.35)
         let dir: ControllerNavCommand?
         if abs(leftStick.x) >= abs(leftStick.y) {
-            if leftStick.x <= -deadzone { dir = .moveLeft }
+            if isContinuousHorizontalSliderActive {
+                dir = nil
+            } else if leftStick.x <= -deadzone { dir = .moveLeft }
             else if leftStick.x >= deadzone { dir = .moveRight }
             else { dir = nil }
         } else {
@@ -886,7 +947,7 @@ public final class ControllerHubModel {
         stickRepeatTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(320))
             while !Task.isCancelled {
-                guard let self, self.activeStickDirection == dir, !self.isTesterWindowOpen else { return }
+                guard let self, self.activeStickDirection == dir, !(self.isTesterWindowOpen && self.isTesterOnTestTab) else { return }
                 self.dispatchNav(dir)
                 try? await Task.sleep(for: .milliseconds(110))
             }
