@@ -7,6 +7,35 @@ public enum SteaMetalAppearance: String, Sendable, CaseIterable {
     case light
 }
 
+/// User-facing appearance preference supporting live macOS System tracking alongside Obsidian Dark and Ceramic Light.
+public enum SteaMetalAppearancePreference: String, CaseIterable, Sendable, Equatable, Identifiable {
+    case system = "System"
+    case dark = "Dark"
+    case light = "Light"
+
+    public var id: String { rawValue }
+
+    /// Resolves this preference to a concrete Dark or Light theme given the active OS color scheme.
+    public func resolvedAppearance(systemIsDark: Bool) -> SteaMetalAppearance {
+        switch self {
+        case .system:
+            return systemIsDark ? .dark : .light
+        case .dark:
+            return .dark
+        case .light:
+            return .light
+        }
+    }
+
+    public var preferredColorScheme: ColorScheme? {
+        switch self {
+        case .system: return nil
+        case .dark: return .dark
+        case .light: return .light
+        }
+    }
+}
+
 /// Pure Flat 2D Design Tokens for SteaMetal (Obsidian Dark & Ceramic Light).
 /// Zero drop shadows, zero status dots, zero boxy borders.
 public struct SteaMetalTheme: Sendable, Equatable {
