@@ -1826,7 +1826,7 @@ public struct SteamNavyPopupCardView: View {
         } else if let progressMeta = item.progressMetadata {
             progressArtworkRingVessel(progressMeta)
         } else if !isSnapshot && !item.isPaused && item.progress == nil {
-            TimelineView(.animation) { timeline in
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
                 ringVesselBody(fraction: item.currentRemainingFraction(at: timeline.date))
             }
         } else {
@@ -2326,7 +2326,7 @@ private struct LaunchOrbitArcView: View {
         if isSnapshot {
             arcCircle(angleDegrees: -90.0)
         } else {
-            TimelineView(.animation) { timeline in
+            TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
                 let elapsed = max(0, timeline.date.timeIntervalSince(startDate))
                 let cycle = elapsed.truncatingRemainder(dividingBy: SteamNavyPopupSpec.launchOrbitDuration)
                 let t = cycle / SteamNavyPopupSpec.launchOrbitDuration
