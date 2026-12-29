@@ -4818,4 +4818,88 @@ final class SteaMetalTests: XCTestCase {
         XCTAssertEqual(guardResult.challenge?.codeType, .deviceConfirmation)
         XCTAssertEqual(guardResult.challenge?.allowsCodeFallback, true)
     }
+
+    @MainActor
+    func testOverallOptimizationsUTF8VDFIdleGamepadDiagnosticsRAMBudgetAndArtworkIndex() throws {
+        // 1. UTF-8 SteamVDFParser accurately parses escapes, comments, unquoted tokens, and multibyte titles at scale
+        var largeVDF = "\"UserLocalConfigStore\"\n{\n  // Steam local config\n  \"Software\"\n  {\n    \"Valve\"\n    {\n      \"Steam\"\n      {\n        \"apps\"\n        {\n"
+        largeVDF += "          \"587620\" { \"name\" \"Ōkami HD \\\"Edition\\\"\" \"LastPlayed\" \"1735001111\" \"Playtime\" \"420\" }\n"
+        for i in 1...1200 {
+            largeVDF += "          \"\(100_000 + i)\" { \"LastPlayed\" \"\(1_700_000_000 + i)\" \"Playtime\" \"\(i)\" }\n"
+        }
+        largeVDF += "        }\n      }\n    }\n  }\n}\n"
+
+        let start = CFAbsoluteTimeGetCurrent()
+        let parsedUsage = SteamVDFParser.parseLocalConfigApps(largeVDF)
+        let elapsedMs = (CFAbsoluteTimeGetCurrent() - start) * 1000.0
+        XCTAssertEqual(parsedUsage.count, 1201)
+        XCTAssertEqual(parsedUsage["587620"]?.playtimeMinutes, 420)
+        XCTAssertEqual(parsedUsage["101200"]?.playtimeMinutes, 1200)
+        XCTAssertLessThan(elapsedMs, 500.0, "UTF-8 VDF parser should parse 1200 apps well under 500ms")
+
+        let escapeNode = SteamVDFParser.parse("\"root\" { \"title\" \"NieR:Automata™ \\\"YoRHa\\\"\\\\Path\" }")
+        XCTAssertEqual(escapeNode[ci: "root"]?[ci: "title"]?.stringValue, "NieR:Automata™ \"YoRHa\"\\Path")
+
+        // 2. ControllerHubModel suppresses high-frequency diagnostics mutations when Hardware Tester is closed
+        let pad = ConnectedControllerDevice(id: "opt-pad", kind: .xbox, name: "Xbox Wireless", connection: .bluetooth, batteryPercent: 80)
+        let hub = ControllerHubModel(initialDevices: [pad])
+        var navEvents: [ControllerNavCommand] = []
+        hub.onNavCommand = { navEvents.append($0) }
+        XCTAssertFalse(hub.isTesterWindowOpen)
+
+        hub.ingestLiveFrame(deviceID: pad.id, timestampNs: 1_000_000, pressed: [.dpadRight], leftStick: StickAxisVector(x: 0.02, y: -0.01), rightStick: .init(), leftTrigger: 0, rightTrigger: 0)
+        XCTAssertEqual(navEvents, [.moveRight])
+        XCTAssertEqual(hub.diagnostics.totalEvents, 0, "Idle/navigation frames must not trigger @Observable diagnostics churn when Tester is closed")
+
+        hub.openConfigureTester(for: pad.id)
+        hub.ingestLiveFrame(deviceID: pad.id, timestampNs: 16_000_000, pressed: [.south], leftStick: StickAxisVector(x: 0.5, y: 0.2), rightStick: .init(), leftTrigger: 0, rightTrigger: 0)
+        XCTAssertEqual(hub.diagnostics.totalEvents, 1)
+        XCTAssertTrue(hub.diagnostics.pressedButtons.contains(.south))
+
+        // 3. SteamImageCache enforces a 128 MB RAM budget and computes exact bitmap byte costs
+        XCTAssertEqual(SteamImageCache.maxMemoryBudgetBytes, 128 * 1024 * 1024)
+        let sampleImg = NSImage(size: NSSize(width: 200, height: 100))
+        XCTAssertEqual(SteamImageCache.estimatedByteCost(of: sampleImg), 200 * 100 * 4)
+
+        // 4. LocalArtworkIndex resolves direct & hashed Steam librarycache assets in a single directory pass
+        let tempHome = FileManager.default.temporaryDirectory.appendingPathComponent("steametal-artidx-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempHome) }
+        let m4Art = tempHome.appendingPathComponent(".m4run/art", isDirectory: true)
+        let hashedDir = tempHome.appendingPathComponent("Library/Application Support/Steam/appcache/librarycache/1850570/deadbeef", isDirectory: true)
+        try FileManager.default.createDirectory(at: m4Art, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: hashedDir, withIntermediateDirectories: true)
+        try Data([0xFF, 0xD8]).write(to: m4Art.appendingPathComponent("1426210_library_hero.jpg"))
+        try Data([0x89, 0x50]).write(to: hashedDir.appendingPathComponent("logo.png"))
+        try Data([0xFF, 0xD8]).write(to: hashedDir.appendingPathComponent("header.jpg"))
+
+        let index = GameLibraryCatalog.LocalArtworkIndex(homeDirectory: tempHome)
+        let ittArt = index.resolve(appId: "1426210")
+        XCTAssertEqual(ittArt.hero?.lastPathComponent, "1426210_library_hero.jpg")
+        let dsArt = index.resolve(appId: "1850570")
+        XCTAssertEqual(dsArt.hero?.lastPathComponent, "header.jpg")
+        XCTAssertEqual(dsArt.logo?.lastPathComponent, "logo.png")
+        XCTAssertEqual(dsArt.header?.lastPathComponent, "header.jpg")
+
+        // 5. Zero em dashes across all optimization-touched files
+        let packageRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        for rel in [
+            "Sources/SteaMetalCore/SteamVDFParser.swift",
+            "Sources/SteaMetalCore/GameLibraryItem.swift",
+            "Sources/SteaMetalCore/AppleSiliconTelemetry.swift",
+            "Sources/SteaMetalCore/ControllerNavigationEngine.swift",
+            "Sources/SteaMetalCore/SteamKeychainStore.swift",
+            "Sources/SteaMetalCore/SteamLibrarySyncService.swift",
+            "Sources/SteaMetalCore/RootFlowView.swift",
+            "Sources/SteaMetalCore/CenterStageCarouselView.swift",
+            "Sources/SteaMetalCore/ControllersSideDrawerView.swift",
+            "Sources/SteaMetalCore/PopupToastSystem.swift",
+            "Sources/SteaMetalCore/Theme.swift"
+        ] {
+            let contents = try String(contentsOf: packageRoot.appendingPathComponent(rel), encoding: .utf8)
+            XCTAssertFalse(contents.contains("\u{2014}"), "\(rel) must not contain em dashes")
+        }
+    }
 }
