@@ -166,16 +166,6 @@ public struct CenterStageCarouselView: View {
             .animation(isSnapshot ? nil : SteaMetalTheme.Motion.carouselGlide, value: totalBounceX)
         }
         .frame(height: outerStageH)
-        .focusable()
-        .focusEffectDisabled()
-        .onKeyPress(.leftArrow) {
-            step(-1)
-            return .handled
-        }
-        .onKeyPress(.rightArrow) {
-            step(1)
-            return .handled
-        }
     }
 
     private func selectGame(_ index: Int) {
