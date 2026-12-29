@@ -148,6 +148,7 @@ public struct HomeStageView: View {
     public var onCheckUpdatesNow: (() -> Void)?
     public var onToggleAutoUpdate: (() -> Void)?
     public var onToggleGpuGuard: (() -> Void)?
+    public var onSelectGraphicsEngine: ((ConsoleGraphicsEngine) -> Void)?
     public var onToggleAppearance: (() -> Void)?
     public var onActivateConsoleSystemRow: ((ConsoleSystemRow) -> Void)?
     public var onSignOutOrSignIn: (() -> Void)?
@@ -220,6 +221,7 @@ public struct HomeStageView: View {
         onCheckUpdatesNow: (() -> Void)? = nil,
         onToggleAutoUpdate: (() -> Void)? = nil,
         onToggleGpuGuard: (() -> Void)? = nil,
+        onSelectGraphicsEngine: ((ConsoleGraphicsEngine) -> Void)? = nil,
         onToggleAppearance: (() -> Void)? = nil,
         onActivateConsoleSystemRow: ((ConsoleSystemRow) -> Void)? = nil,
         onSignOutOrSignIn: (() -> Void)? = nil,
@@ -282,6 +284,7 @@ public struct HomeStageView: View {
         self.onCheckUpdatesNow = onCheckUpdatesNow
         self.onToggleAutoUpdate = onToggleAutoUpdate
         self.onToggleGpuGuard = onToggleGpuGuard
+        self.onSelectGraphicsEngine = onSelectGraphicsEngine
         self.onToggleAppearance = onToggleAppearance
         self.onActivateConsoleSystemRow = onActivateConsoleSystemRow
         self.onSignOutOrSignIn = onSignOutOrSignIn
@@ -703,6 +706,8 @@ public struct HomeStageView: View {
                         graphicsEngine: consoleModeBinding.wrappedValue.graphicsEngine,
                         shaderCacheLabel: consoleModeBinding.wrappedValue.displayShaderCacheLabel,
                         signedInAccountName: signedInAccountName,
+                        gameCount: games.count,
+                        isLibrarySyncing: isLibrarySyncing,
                         onResyncLibrary: { onSyncLibrary?() },
                         onSignOutOrSignIn: { onSignOutOrSignIn?() },
                         onCheckUpdatesNow: {
@@ -719,6 +724,15 @@ public struct HomeStageView: View {
                                 onActivateConsoleSystemRow(.graphicsEngine)
                             } else {
                                 activateConsoleSystemRowLocally(.graphicsEngine)
+                            }
+                        },
+                        onSelectGraphicsEngine: { engine in
+                            if let onSelectGraphicsEngine {
+                                onSelectGraphicsEngine(engine)
+                            } else {
+                                var cur = consoleModeBinding.wrappedValue
+                                cur.graphicsEngine = engine
+                                consoleModeBinding.wrappedValue = cur
                             }
                         },
                         onClearShaderCache: {
