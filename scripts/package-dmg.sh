@@ -27,8 +27,8 @@ swift "$ROOT_DIR/scripts/render-dmg-assets.swift" "$ASSETS_TMP"
 /usr/bin/iconutil -c icns "$ASSETS_TMP/AppIcon.iconset" -o "$ASSETS_TMP/AppIcon.icns"
 /usr/bin/tiffutil -cathidpicheck "$ASSETS_TMP/backdrop_1x.png" "$ASSETS_TMP/backdrop_2x.png" -out "$ASSETS_TMP/backdrop.tiff"
 
-echo "==> [2/6] Building native Swift release binary (arm64 -O)..."
-swift build --package-path "$APP_PKG_DIR" -c release --product SteaMetalApp --arch arm64
+echo "==> [2/6] Building native Swift release binary (arm64 -O, dead-stripped)..."
+swift build --package-path "$APP_PKG_DIR" -c release --product SteaMetalApp --arch arm64 -Xlinker -dead_strip
 BIN_DIR="$(swift build --package-path "$APP_PKG_DIR" -c release --product SteaMetalApp --arch arm64 --show-bin-path)"
 EXE_PATH="$BIN_DIR/SteaMetalApp"
 RESOURCE_BUNDLE="$BIN_DIR/SteaMetal_SteaMetalCore.bundle"
@@ -46,6 +46,7 @@ mkdir -p \
 
 cp "$EXE_PATH" "$APP_BUNDLE/Contents/MacOS/SteaMetalApp"
 chmod +x "$APP_BUNDLE/Contents/MacOS/SteaMetalApp"
+strip -x "$APP_BUNDLE/Contents/MacOS/SteaMetalApp" || true
 cp "$ASSETS_TMP/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
 
 if [[ -d "$RESOURCE_BUNDLE" ]]; then
