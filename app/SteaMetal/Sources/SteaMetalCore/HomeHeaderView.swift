@@ -10,19 +10,13 @@ public enum HomeNavTab: String, CaseIterable, Sendable, Identifiable {
     public var id: String { rawValue }
 }
 
-/// Locked Open Editorial Home Header (`Left Back` flow + `Bootstrap Sculpt` Icon Circle):
-/// - Strict 3-column symmetric layout so center editorial nav is dead-center at `x = 50%`
-/// - Left: Pure round `36x36` locked `1.07x` BrandIconView + `"SteaMetal"` (`15pt` semibold)
-/// - Center: Borderless typography nav (`Library`, `Performance`, `System`) with `2pt` sliding underline
-/// - Right: Clean `HStack(spacing: 8)` holding the locked `36x36` Controller `Icon Circle`
-///   (`Bootstrap Sculpt` at `21.25pt`) directly left of `[All Games]`, which collapses cleanly
-///   inside All Games leaving the Controller circle calmly right-aligned
-public struct HomeHeaderView: View {
+/// Standalone right-side header action cluster (`Console`, Notifications Bell, Controller Circle, `All Games`)
+/// shared between `HomeHeaderView` and the unblurred top-right overlay layer shown above floating side drawers.
+public struct HomeHeaderRightActionsView: View {
     @Environment(\.steametalTheme) private var theme
     @Environment(\.steametalSnapshotMode) private var isSnapshot
     @Environment(\.steametalViewport) private var viewport
 
-    @Binding public var activeTab: HomeNavTab
     public let isAllGamesOpen: Bool
     public let isNotificationsPanelOpen: Bool
     public let hasNotificationBadge: Bool
@@ -32,16 +26,11 @@ public struct HomeHeaderView: View {
     public let isControllerConnected: Bool
     public let controllerPromptStyle: ControllerPromptStyle
     public let onEnterConsoleMode: () -> Void
-    public let onSelectLibraryCarousel: () -> Void
     public let onToggleNotifications: () -> Void
     public let onToggleControllers: () -> Void
     public let onOpenAllGames: () -> Void
 
-    @State private var brandAssemblyOffset: CGFloat = 0
-    @Namespace private var navUnderlineNamespace
-
     public init(
-        activeTab: Binding<HomeNavTab>,
         isAllGamesOpen: Bool,
         isNotificationsPanelOpen: Bool = false,
         hasNotificationBadge: Bool = false,
@@ -51,12 +40,10 @@ public struct HomeHeaderView: View {
         isControllerConnected: Bool = false,
         controllerPromptStyle: ControllerPromptStyle = .xbox,
         onEnterConsoleMode: @escaping () -> Void = {},
-        onSelectLibraryCarousel: @escaping () -> Void,
         onToggleNotifications: @escaping () -> Void = {},
         onToggleControllers: @escaping () -> Void = {},
-        onOpenAllGames: @escaping () -> Void
+        onOpenAllGames: @escaping () -> Void = {}
     ) {
-        self._activeTab = activeTab
         self.isAllGamesOpen = isAllGamesOpen
         self.isNotificationsPanelOpen = isNotificationsPanelOpen
         self.hasNotificationBadge = hasNotificationBadge
@@ -66,93 +53,12 @@ public struct HomeHeaderView: View {
         self.isControllerConnected = isControllerConnected
         self.controllerPromptStyle = controllerPromptStyle
         self.onEnterConsoleMode = onEnterConsoleMode
-        self.onSelectLibraryCarousel = onSelectLibraryCarousel
         self.onToggleNotifications = onToggleNotifications
         self.onToggleControllers = onToggleControllers
         self.onOpenAllGames = onOpenAllGames
     }
 
     public var body: some View {
-        ZStack {
-            // Left & Right columns aligned to opposite outer edges
-            HStack(spacing: 16) {
-                brandButton
-                Spacer(minLength: 16)
-                rightActionsCluster
-            }
-
-            // Center column mathematically dead-center at x = 50%
-            editorialNav
-        }
-        .frame(height: 44)
-    }
-
-    // MARK: - Left: Brand Identity
-
-    private var brandButton: some View {
-        Button(action: triggerBrandAssembly) {
-            HStack(spacing: 12) {
-                BrandIconView(size: 36, assemblyOffset: brandAssemblyOffset)
-                Text("SteaMetal")
-                    .font(.system(size: 15, weight: .semibold))
-                    .tracking(-0.30)
-                    .foregroundStyle(theme.primaryInk)
-            }
-        }
-        .buttonStyle(FlatTactileButtonStyle(pressedScale: 0.97))
-    }
-
-    // MARK: - Center: Borderless Open Editorial Nav + Sliding 2pt Hairline Underline
-
-    private var editorialNav: some View {
-        let navSpacing: CGFloat = viewport.size.width < 980 ? 16 : (viewport.size.width < 1080 ? 22 : 28)
-        let navFontSize: CGFloat = viewport.size.width < 960 ? 12.5 : 13.5
-
-        return HStack(spacing: navSpacing) {
-            ForEach(HomeNavTab.allCases) { tab in
-                let isSelected = activeTab == tab
-                Button {
-                    if isSnapshot {
-                        activeTab = tab
-                    } else {
-                        withAnimation(SteaMetalTheme.Motion.glide) {
-                            activeTab = tab
-                        }
-                    }
-                    if tab == .library && isAllGamesOpen {
-                        onSelectLibraryCarousel()
-                    }
-                } label: {
-                    VStack(spacing: 5) {
-                        Text(tab.rawValue)
-                            .font(.system(size: navFontSize, weight: .medium))
-                            .foregroundStyle(theme.primaryInk.opacity(isSelected ? 1.0 : 0.56))
-                            .padding(.top, 4)
-
-                        ZStack {
-                            Capsule()
-                                .fill(Color.clear)
-                                .frame(height: 2)
-
-                            if isSelected {
-                                Capsule()
-                                    .fill(theme.primaryInk)
-                                    .frame(height: 2)
-                                    .matchedGeometryEffect(id: "editorialNavUnderline", in: navUnderlineNamespace)
-                            }
-                        }
-                    }
-                    .fixedSize(horizontal: true, vertical: false)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-    }
-
-    // MARK: - Right: Locked Controller Icon Circle + Single All Games Pill
-
-    private var rightActionsCluster: some View {
         let showAllGames = CarouselLayoutEngine.shouldShowAllGamesButton(
             isAllGamesOpen: isAllGamesOpen,
             gameCount: gameCount
@@ -295,6 +201,165 @@ public struct HomeHeaderView: View {
         .accessibilityLabel("Controllers")
         .accessibilityValue(isControllersPanelOpen ? "Open" : "Closed")
         .help("Controllers (C)")
+    }
+}
+
+/// Locked Open Editorial Home Header (`Left Back` flow + `Bootstrap Sculpt` Icon Circle):
+/// - Strict 3-column symmetric layout so center editorial nav is dead-center at `x = 50%`
+/// - Left: Pure round `36x36` locked `1.07x` BrandIconView + `"SteaMetal"` (`15pt` semibold)
+/// - Center: Borderless typography nav (`Library`, `Performance`, `System`) with `2pt` sliding underline
+/// - Right: Clean `HStack(spacing: 8)` holding the locked `36x36` Controller `Icon Circle`
+///   (`Bootstrap Sculpt` at `21.25pt`) directly left of `[All Games]`, which collapses cleanly
+///   inside All Games leaving the Controller circle calmly right-aligned
+public struct HomeHeaderView: View {
+    @Environment(\.steametalTheme) private var theme
+    @Environment(\.steametalSnapshotMode) private var isSnapshot
+    @Environment(\.steametalViewport) private var viewport
+
+    @Binding public var activeTab: HomeNavTab
+    public let isAllGamesOpen: Bool
+    public let isNotificationsPanelOpen: Bool
+    public let hasNotificationBadge: Bool
+    public let isUpdateReadyBadge: Bool
+    public let isControllersPanelOpen: Bool
+    public let gameCount: Int
+    public let isControllerConnected: Bool
+    public let controllerPromptStyle: ControllerPromptStyle
+    public let hideRightActions: Bool
+    public let onEnterConsoleMode: () -> Void
+    public let onSelectLibraryCarousel: () -> Void
+    public let onToggleNotifications: () -> Void
+    public let onToggleControllers: () -> Void
+    public let onOpenAllGames: () -> Void
+
+    @State private var brandAssemblyOffset: CGFloat = 0
+    @Namespace private var navUnderlineNamespace
+
+    public init(
+        activeTab: Binding<HomeNavTab>,
+        isAllGamesOpen: Bool,
+        isNotificationsPanelOpen: Bool = false,
+        hasNotificationBadge: Bool = false,
+        isUpdateReadyBadge: Bool = false,
+        isControllersPanelOpen: Bool = false,
+        gameCount: Int = 1,
+        isControllerConnected: Bool = false,
+        controllerPromptStyle: ControllerPromptStyle = .xbox,
+        hideRightActions: Bool = false,
+        onEnterConsoleMode: @escaping () -> Void = {},
+        onSelectLibraryCarousel: @escaping () -> Void,
+        onToggleNotifications: @escaping () -> Void = {},
+        onToggleControllers: @escaping () -> Void = {},
+        onOpenAllGames: @escaping () -> Void
+    ) {
+        self._activeTab = activeTab
+        self.isAllGamesOpen = isAllGamesOpen
+        self.isNotificationsPanelOpen = isNotificationsPanelOpen
+        self.hasNotificationBadge = hasNotificationBadge
+        self.isUpdateReadyBadge = isUpdateReadyBadge
+        self.isControllersPanelOpen = isControllersPanelOpen
+        self.gameCount = gameCount
+        self.isControllerConnected = isControllerConnected
+        self.controllerPromptStyle = controllerPromptStyle
+        self.hideRightActions = hideRightActions
+        self.onEnterConsoleMode = onEnterConsoleMode
+        self.onSelectLibraryCarousel = onSelectLibraryCarousel
+        self.onToggleNotifications = onToggleNotifications
+        self.onToggleControllers = onToggleControllers
+        self.onOpenAllGames = onOpenAllGames
+    }
+
+    public var body: some View {
+        ZStack {
+            // Left & Right columns aligned to opposite outer edges
+            HStack(spacing: 16) {
+                brandButton
+                Spacer(minLength: 16)
+                HomeHeaderRightActionsView(
+                    isAllGamesOpen: isAllGamesOpen,
+                    isNotificationsPanelOpen: isNotificationsPanelOpen,
+                    hasNotificationBadge: hasNotificationBadge,
+                    isUpdateReadyBadge: isUpdateReadyBadge,
+                    isControllersPanelOpen: isControllersPanelOpen,
+                    gameCount: gameCount,
+                    isControllerConnected: isControllerConnected,
+                    controllerPromptStyle: controllerPromptStyle,
+                    onEnterConsoleMode: onEnterConsoleMode,
+                    onToggleNotifications: onToggleNotifications,
+                    onToggleControllers: onToggleControllers,
+                    onOpenAllGames: onOpenAllGames
+                )
+                .opacity(hideRightActions ? 0 : 1)
+                .allowsHitTesting(!hideRightActions)
+            }
+
+            // Center column mathematically dead-center at x = 50%
+            editorialNav
+        }
+        .frame(height: 44)
+    }
+
+    // MARK: - Left: Brand Identity
+
+    private var brandButton: some View {
+        Button(action: triggerBrandAssembly) {
+            HStack(spacing: 12) {
+                BrandIconView(size: 36, assemblyOffset: brandAssemblyOffset)
+                Text("SteaMetal")
+                    .font(.system(size: 15, weight: .semibold))
+                    .tracking(-0.30)
+                    .foregroundStyle(theme.primaryInk)
+            }
+        }
+        .buttonStyle(FlatTactileButtonStyle(pressedScale: 0.97))
+    }
+
+    // MARK: - Center: Borderless Open Editorial Nav + Sliding 2pt Hairline Underline
+
+    private var editorialNav: some View {
+        let navSpacing: CGFloat = viewport.size.width < 980 ? 16 : (viewport.size.width < 1080 ? 22 : 28)
+        let navFontSize: CGFloat = viewport.size.width < 960 ? 12.5 : 13.5
+
+        return HStack(spacing: navSpacing) {
+            ForEach(HomeNavTab.allCases) { tab in
+                let isSelected = activeTab == tab
+                Button {
+                    if isSnapshot {
+                        activeTab = tab
+                    } else {
+                        withAnimation(SteaMetalTheme.Motion.glide) {
+                            activeTab = tab
+                        }
+                    }
+                    if tab == .library && isAllGamesOpen {
+                        onSelectLibraryCarousel()
+                    }
+                } label: {
+                    VStack(spacing: 5) {
+                        Text(tab.rawValue)
+                            .font(.system(size: navFontSize, weight: .medium))
+                            .foregroundStyle(theme.primaryInk.opacity(isSelected ? 1.0 : 0.56))
+                            .padding(.top, 4)
+
+                        ZStack {
+                            Capsule()
+                                .fill(Color.clear)
+                                .frame(height: 2)
+
+                            if isSelected {
+                                Capsule()
+                                    .fill(theme.primaryInk)
+                                    .frame(height: 2)
+                                    .matchedGeometryEffect(id: "editorialNavUnderline", in: navUnderlineNamespace)
+                            }
+                        }
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
     }
 
     private func triggerBrandAssembly() {
