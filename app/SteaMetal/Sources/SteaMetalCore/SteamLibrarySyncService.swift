@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - Steam Library Sync Service (Local VDF/ACF + IPlayerService Cloud Merge + Artwork Cache)
 
-public struct SteamOwnedGameRecord: Sendable, Equatable {
+public struct SteamOwnedGameRecord: Codable, Sendable, Equatable {
     public let appID: String
     public let name: String
     public let playtimeMinutes: Int
@@ -21,11 +21,96 @@ public struct SteamOwnedGameRecord: Sendable, Equatable {
     }
 }
 
+public enum SteamLibrarySyncError: Error, Sendable, Equatable {
+    case unauthorized
+    case httpStatus(Int)
+}
+
+/// Persists the last successful `IPlayerService/GetOwnedGames` snapshot to disk so offline launches
+/// or transient Steam API failures never wipe owned non-installed games from the library.
+public struct SteamOwnedLibraryCacheStore: Sendable {
+    public struct CachedAccountSnapshot: Codable, Sendable, Equatable {
+        public let steamID: String
+        public let games: [SteamOwnedGameRecord]
+        public let updatedAt: Date
+
+        public init(steamID: String, games: [SteamOwnedGameRecord], updatedAt: Date = Date()) {
+            self.steamID = steamID
+            self.games = games
+            self.updatedAt = updatedAt
+        }
+    }
+
+    public let cacheURL: URL?
+
+    public init(cacheURL: URL? = SteamOwnedLibraryCacheStore.defaultCacheURL()) {
+        self.cacheURL = cacheURL
+    }
+
+    public static func defaultCacheURL(
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> URL {
+        homeDirectory
+            .appendingPathComponent("Library/Application Support/SteaMetal", isDirectory: true)
+            .appendingPathComponent("owned-library-cache.json")
+    }
+
+    public func load(steamID: String?) -> [SteamOwnedGameRecord] {
+        guard let cacheURL,
+              let data = try? Data(contentsOf: cacheURL),
+              let decoded = try? JSONDecoder().decode([String: CachedAccountSnapshot].self, from: data) else {
+            return []
+        }
+        if let steamID, !steamID.isEmpty, let match = decoded[steamID] {
+            return match.games
+        }
+        if let latest = decoded.values.sorted(by: { $0.updatedAt > $1.updatedAt }).first {
+            return latest.games
+        }
+        return []
+    }
+
+    public func save(steamID: String, games: [SteamOwnedGameRecord]) {
+        guard let cacheURL, !steamID.isEmpty, !games.isEmpty else { return }
+        var map: [String: CachedAccountSnapshot] = [:]
+        if let existing = try? Data(contentsOf: cacheURL),
+           let decoded = try? JSONDecoder().decode([String: CachedAccountSnapshot].self, from: existing) {
+            map = decoded
+        }
+        map[steamID] = CachedAccountSnapshot(steamID: steamID, games: games, updatedAt: Date())
+        let dir = cacheURL.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        if let encoded = try? JSONEncoder().encode(map) {
+            try? encoded.write(to: cacheURL, options: .atomic)
+        }
+    }
+
+    public func clear(steamID: String? = nil) {
+        guard let cacheURL else { return }
+        if let steamID, !steamID.isEmpty {
+            guard let existing = try? Data(contentsOf: cacheURL),
+                  var decoded = try? JSONDecoder().decode([String: CachedAccountSnapshot].self, from: existing) else {
+                return
+            }
+            decoded.removeValue(forKey: steamID)
+            if decoded.isEmpty {
+                try? FileManager.default.removeItem(at: cacheURL)
+            } else if let encoded = try? JSONEncoder().encode(decoded) {
+                try? encoded.write(to: cacheURL, options: .atomic)
+            }
+            return
+        }
+        try? FileManager.default.removeItem(at: cacheURL)
+    }
+}
+
 public struct SteamLibrarySyncResult: Sendable, Equatable {
     public let games: [GameLibraryItem]
     public let updatedSession: SteamAuthSession?
     public let localAccountName: String?
     public let syncedFromCloud: Bool
+    public let usedCachedCloudLibrary: Bool
+    public let needsReauthentication: Bool
     public let localInstalledCount: Int
     public let cloudOwnedCount: Int
     public let cloudSyncNote: String?
@@ -35,6 +120,8 @@ public struct SteamLibrarySyncResult: Sendable, Equatable {
         updatedSession: SteamAuthSession? = nil,
         localAccountName: String? = nil,
         syncedFromCloud: Bool = false,
+        usedCachedCloudLibrary: Bool = false,
+        needsReauthentication: Bool = false,
         localInstalledCount: Int = 0,
         cloudOwnedCount: Int = 0,
         cloudSyncNote: String? = nil
@@ -43,6 +130,8 @@ public struct SteamLibrarySyncResult: Sendable, Equatable {
         self.updatedSession = updatedSession
         self.localAccountName = localAccountName
         self.syncedFromCloud = syncedFromCloud
+        self.usedCachedCloudLibrary = usedCachedCloudLibrary
+        self.needsReauthentication = needsReauthentication
         self.localInstalledCount = localInstalledCount
         self.cloudOwnedCount = cloudOwnedCount
         self.cloudSyncNote = cloudSyncNote
@@ -55,6 +144,11 @@ public protocol SteamLibrarySyncing: Sendable {
         authService: any SteamAuthServicing,
         hardware: MacHardwareSpec
     ) async -> SteamLibrarySyncResult
+    func clearOwnedCache()
+}
+
+public extension SteamLibrarySyncing {
+    func clearOwnedCache() {}
 }
 
 /// Deterministic offline sync service used by unit tests and snapshots.
@@ -90,14 +184,23 @@ public struct LiveSteamLibrarySyncService: SteamLibrarySyncing {
     )!
 
     public let homeDirectory: URL
+    public let ownedCacheStore: SteamOwnedLibraryCacheStore
     private let session: URLSession
 
     public init(
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
-        session: URLSession = .shared
+        session: URLSession = .shared,
+        ownedCacheStore: SteamOwnedLibraryCacheStore? = nil
     ) {
         self.homeDirectory = homeDirectory
         self.session = session
+        self.ownedCacheStore = ownedCacheStore ?? SteamOwnedLibraryCacheStore(
+            cacheURL: SteamOwnedLibraryCacheStore.defaultCacheURL(homeDirectory: homeDirectory)
+        )
+    }
+
+    public func clearOwnedCache() {
+        ownedCacheStore.clear()
     }
 
     public func syncLibrary(
@@ -124,19 +227,34 @@ public struct LiveSteamLibrarySyncService: SteamLibrarySyncing {
         var effectiveSession = authSession
         var cloudGames: [SteamOwnedGameRecord] = []
         var syncedFromCloud = false
+        var usedCachedCloudLibrary = false
+        var needsReauthentication = false
         var cloudSyncNote: String? = nil
 
-        // 3. Query IPlayerService/GetOwnedGames when a Steam session is present
+        // 3. Query IPlayerService/GetOwnedGames when a Steam session is present (with automatic 401 refresh retry)
         if var activeSession = authSession, !activeSession.steamID.isEmpty {
-            if activeSession.isAccessTokenExpired(), !activeSession.refreshToken.isEmpty {
-                if let refreshed = try? await authService.refreshAccessToken(
-                    refreshToken: activeSession.refreshToken,
-                    steamID: activeSession.steamID
-                ), !refreshed.isEmpty {
-                    activeSession = activeSession.withUpdatedAccessToken(refreshed)
-                    effectiveSession = activeSession
+            var attemptedRefresh = false
+            var refreshFailed = false
+
+            if (activeSession.isAccessTokenExpired() || activeSession.accessToken.isEmpty),
+               !activeSession.refreshToken.isEmpty {
+                attemptedRefresh = true
+                do {
+                    let refreshed = try await authService.refreshAccessToken(
+                        refreshToken: activeSession.refreshToken,
+                        steamID: activeSession.steamID
+                    )
+                    if !refreshed.isEmpty {
+                        activeSession = activeSession.withUpdatedAccessToken(refreshed)
+                        effectiveSession = activeSession
+                    } else {
+                        refreshFailed = true
+                    }
+                } catch {
+                    refreshFailed = true
                 }
             }
+
             if !activeSession.accessToken.isEmpty {
                 do {
                     cloudGames = try await fetchOwnedGames(
@@ -144,11 +262,65 @@ public struct LiveSteamLibrarySyncService: SteamLibrarySyncing {
                         accessToken: activeSession.accessToken
                     )
                     syncedFromCloud = true
+                } catch SteamLibrarySyncError.unauthorized {
+                    if !attemptedRefresh, !activeSession.refreshToken.isEmpty {
+                        do {
+                            let refreshed = try await authService.refreshAccessToken(
+                                refreshToken: activeSession.refreshToken,
+                                steamID: activeSession.steamID
+                            )
+                            if !refreshed.isEmpty {
+                                activeSession = activeSession.withUpdatedAccessToken(refreshed)
+                                effectiveSession = activeSession
+                                cloudGames = try await fetchOwnedGames(
+                                    steamID: activeSession.steamID,
+                                    accessToken: activeSession.accessToken
+                                )
+                                syncedFromCloud = true
+                            } else {
+                                needsReauthentication = true
+                                cloudSyncNote = "Steam session expired; sign in again to refresh owned games."
+                            }
+                        } catch {
+                            needsReauthentication = true
+                            cloudSyncNote = "Steam session expired; sign in again to refresh owned games."
+                        }
+                    } else {
+                        needsReauthentication = true
+                        cloudSyncNote = "Steam session expired; sign in again to refresh owned games."
+                    }
                 } catch {
+                    if refreshFailed {
+                        needsReauthentication = true
+                    }
                     cloudSyncNote = "Cloud sync skipped (\(error.localizedDescription)); using local Steam manifests."
                 }
             } else {
-                cloudSyncNote = "Steam access token missing; showing local Steam manifests."
+                needsReauthentication = true
+                cloudSyncNote = "Steam session expired; sign in again to refresh owned games."
+            }
+
+            if syncedFromCloud {
+                if !cloudGames.isEmpty {
+                    ownedCacheStore.save(steamID: activeSession.steamID, games: cloudGames)
+                }
+            } else {
+                let cached = ownedCacheStore.load(steamID: activeSession.steamID)
+                if !cached.isEmpty {
+                    cloudGames = cached
+                    usedCachedCloudLibrary = true
+                    if needsReauthentication {
+                        cloudSyncNote = "Steam session expired; showing \(cached.count) cached owned games until you sign in again."
+                    } else {
+                        cloudSyncNote = "Cloud sync unavailable; showing \(cached.count) cached owned games."
+                    }
+                }
+            }
+        } else {
+            let cached = ownedCacheStore.load(steamID: localUser?.steamID)
+            if !cached.isEmpty {
+                cloudGames = cached
+                usedCachedCloudLibrary = true
             }
         }
 
@@ -167,6 +339,8 @@ public struct LiveSteamLibrarySyncService: SteamLibrarySyncing {
             updatedSession: effectiveSession,
             localAccountName: effectiveSession?.accountName ?? localUser?.personaName ?? localUser?.accountName,
             syncedFromCloud: syncedFromCloud,
+            usedCachedCloudLibrary: usedCachedCloudLibrary,
+            needsReauthentication: needsReauthentication,
             localInstalledCount: installedCount,
             cloudOwnedCount: cloudGames.count,
             cloudSyncNote: cloudSyncNote
@@ -188,8 +362,14 @@ public struct LiveSteamLibrarySyncService: SteamLibrarySyncing {
         req.timeoutInterval = 12.0
 
         let (data, response) = try await session.data(for: req)
-        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+        guard let http = response as? HTTPURLResponse else {
             throw URLError(.badServerResponse)
+        }
+        if http.statusCode == 401 || http.statusCode == 403 {
+            throw SteamLibrarySyncError.unauthorized
+        }
+        guard (200...299).contains(http.statusCode) else {
+            throw SteamLibrarySyncError.httpStatus(http.statusCode)
         }
 
         struct OwnedPayload: Decodable {
