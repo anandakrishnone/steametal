@@ -1,5 +1,6 @@
 import XCTest
 import SwiftUI
+import GameController
 @testable import SteaMetalCore
 
 final class SteaMetalTests: XCTestCase {
@@ -3825,6 +3826,109 @@ final class SteaMetalTests: XCTestCase {
             "Sources/SteaMetalCore/SignInView.swift",
             "Sources/SteaMetalApp/SteaMetalApp.swift",
             "Sources/SteaMetalSnapshots/main.swift",
+            "Tests/SteaMetalTests/SteaMetalTests.swift"
+        ] {
+            let contents = try String(contentsOf: packageRoot.appendingPathComponent(rel), encoding: .utf8)
+            XCTAssertFalse(contents.contains("\u{2014}"), "\(rel) must not contain em dashes")
+        }
+    }
+
+    // MARK: - 43. Unreported Controller Battery Resolution, Home Gesture Deferral & Select+Start Console Chord
+
+    @MainActor
+    func testControllerBatteryResolutionSelectStartComboAndZeroEmDashes() throws {
+        // 1. Pure battery resolver never produces fake red 0% on unreported firmware
+        XCTAssertNil(ControllerHubModel.resolveBatteryPercent(level: 0.0, state: .unknown, isWired: false))
+        XCTAssertNil(ControllerHubModel.resolveBatteryPercent(level: -1.0, state: .unknown, isWired: false))
+        XCTAssertNil(ControllerHubModel.resolveBatteryPercent(level: 0.0, state: .discharging, isWired: false))
+        XCTAssertEqual(ControllerHubModel.resolveBatteryPercent(level: 0.84, state: .discharging, isWired: false), 84)
+        XCTAssertEqual(ControllerHubModel.resolveBatteryPercent(level: 0.50, state: .charging, isWired: false), 50)
+        XCTAssertEqual(ControllerHubModel.resolveBatteryPercent(level: 1.0, state: .full, isWired: false), 100)
+        XCTAssertNil(ControllerHubModel.resolveBatteryPercent(level: 0.84, state: .discharging, isWired: true))
+
+        // 2. Select + Start (View + Menu) chord dispatches toggleConsoleMode without firing info
+        let hub = ControllerHubModel(initialDevices: [
+            ConnectedControllerDevice(id: "evofox-1", kind: .xbox, name: "Xbox Wireless", connection: .bluetooth, batteryPercent: nil)
+        ])
+        var commands: [ControllerNavCommand] = []
+        hub.onNavCommand = { cmd in commands.append(cmd) }
+
+        // Staggered press: hold Select (.options), then press Start (.menu)
+        hub.ingestLiveFrame(
+            deviceID: "evofox-1",
+            timestampNs: 1_000_000,
+            pressed: [.options],
+            leftStick: .init(),
+            rightStick: .init(),
+            leftTrigger: 0,
+            rightTrigger: 0
+        )
+        XCTAssertTrue(commands.isEmpty)
+
+        hub.ingestLiveFrame(
+            deviceID: "evofox-1",
+            timestampNs: 20_000_000,
+            pressed: [.options, .menu],
+            leftStick: .init(),
+            rightStick: .init(),
+            leftTrigger: 0,
+            rightTrigger: 0
+        )
+        XCTAssertEqual(commands, [.toggleConsoleMode])
+
+        // Release both, then simultaneous Select + Start press in a single frame
+        commands.removeAll()
+        hub.ingestLiveFrame(
+            deviceID: "evofox-1",
+            timestampNs: 40_000_000,
+            pressed: [],
+            leftStick: .init(),
+            rightStick: .init(),
+            leftTrigger: 0,
+            rightTrigger: 0
+        )
+        hub.ingestLiveFrame(
+            deviceID: "evofox-1",
+            timestampNs: 60_000_000,
+            pressed: [.options, .menu],
+            leftStick: .init(),
+            rightStick: .init(),
+            leftTrigger: 0,
+            rightTrigger: 0
+        )
+        XCTAssertEqual(commands, [.toggleConsoleMode])
+
+        // Release both, then solo Start (.menu) still fires .info cleanly
+        commands.removeAll()
+        hub.ingestLiveFrame(
+            deviceID: "evofox-1",
+            timestampNs: 80_000_000,
+            pressed: [],
+            leftStick: .init(),
+            rightStick: .init(),
+            leftTrigger: 0,
+            rightTrigger: 0
+        )
+        hub.ingestLiveFrame(
+            deviceID: "evofox-1",
+            timestampNs: 100_000_000,
+            pressed: [.menu],
+            leftStick: .init(),
+            rightStick: .init(),
+            leftTrigger: 0,
+            rightTrigger: 0
+        )
+        XCTAssertEqual(commands, [.info])
+
+        // 3. Zero em dashes across all touched files
+        let packageRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        for rel in [
+            "Sources/SteaMetalCore/ControllerNavigationEngine.swift",
+            "Sources/SteaMetalCore/ConsoleModeView.swift",
+            "Sources/SteaMetalCore/ControllerTesterWindowView.swift",
             "Tests/SteaMetalTests/SteaMetalTests.swift"
         ] {
             let contents = try String(contentsOf: packageRoot.appendingPathComponent(rel), encoding: .utf8)
