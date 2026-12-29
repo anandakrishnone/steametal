@@ -1898,6 +1898,9 @@ public final class AppFlowModel {
                             challenge: challenge,
                             message: challenge.codeType.promptLabel
                         )
+                        if challenge.codeType == .deviceCode {
+                            self.pollCredentialsChallenge(challenge)
+                        }
                     }
                     return
                 }
@@ -1914,6 +1917,24 @@ public final class AppFlowModel {
         }
     }
 
+    public func switchGuardToCodeEntry() {
+        guard case .awaitingDeviceConfirmation(let challenge) = authState else { return }
+        let codeChallenge = SteamAuthChallenge(
+            clientID: challenge.clientID,
+            steamID: challenge.steamID,
+            requestID: challenge.requestID,
+            accountName: challenge.accountName,
+            codeType: .deviceCode,
+            pollIntervalSeconds: challenge.pollIntervalSeconds,
+            allowsCodeFallback: true
+        )
+        steamGuardCode = ""
+        authState = .awaitingGuardCode(
+            challenge: codeChallenge,
+            message: SteamGuardCodeType.deviceCode.promptLabel
+        )
+    }
+
     public func submitSteamGuardCode() {
         guard let challenge = authState.activeGuardChallenge else { return }
         let code = steamGuardCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
@@ -1921,6 +1942,7 @@ public final class AppFlowModel {
             triggerInvalidCredentials(message: "Enter your 5-character Steam Guard code.")
             return
         }
+        let submitType: SteamGuardCodeType = (challenge.codeType == .deviceConfirmation) ? .deviceCode : challenge.codeType
         authState = .authenticating
 
         Task { @MainActor [weak self] in
@@ -1930,7 +1952,7 @@ public final class AppFlowModel {
                     clientID: challenge.clientID,
                     steamID: challenge.steamID,
                     code: code,
-                    codeType: challenge.codeType
+                    codeType: submitType
                 )
                 self.pollCredentialsChallenge(challenge)
             } catch {
@@ -1951,12 +1973,13 @@ public final class AppFlowModel {
         let service = authService
         qrPollTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            let intervalMs = max(500, Int(challenge.pollIntervalSeconds * 1000))
-            for _ in 0..<30 {
+            let intervalMs = max(1000, Int(challenge.pollIntervalSeconds * 1000))
+            var activeClientID = String(challenge.clientID)
+            for _ in 0..<60 {
                 if Task.isCancelled { return }
                 do {
                     let outcome = try await service.pollAuthSession(
-                        clientID: String(challenge.clientID),
+                        clientID: activeClientID,
                         requestID: challenge.requestID
                     )
                     switch outcome {
@@ -1964,14 +1987,16 @@ public final class AppFlowModel {
                         self.completeAuthentication(session: session)
                         return
                     case .expired:
-                        self.triggerInvalidCredentials(message: "Sign-in session expired. Please try again.")
+                        self.triggerInvalidCredentials(message: "Sign-in approval expired. Please try again.")
                         return
-                    case .pending:
+                    case .pending(let newClientID, _, _):
+                        if let newClientID, !newClientID.isEmpty {
+                            activeClientID = newClientID
+                        }
                         try? await Task.sleep(for: .milliseconds(intervalMs))
                     }
                 } catch {
-                    self.triggerInvalidCredentials(message: "Could not complete Steam Guard verification.")
-                    return
+                    try? await Task.sleep(for: .milliseconds(intervalMs))
                 }
             }
         }
@@ -2096,6 +2121,14 @@ public struct RootFlowView: View {
                             if case .awaitingDeviceConfirmation(let ch) = model.authState { return ch.codeType.promptLabel }
                             return nil
                         }(),
+                        isAwaitingDeviceConfirmation: {
+                            if case .awaitingDeviceConfirmation = model.authState { return true }
+                            return false
+                        }(),
+                        canSwitchToGuardCode: {
+                            if case .awaitingDeviceConfirmation(let ch) = model.authState { return ch.allowsCodeFallback }
+                            return false
+                        }(),
                         isAuthenticating: model.authState == .authenticating,
                         errorMessage: model.authState.errorMessage,
                         shakeProgress: model.shakeProgress,
@@ -2118,6 +2151,9 @@ public struct RootFlowView: View {
                         },
                         onSubmitGuardCode: {
                             model.submitSteamGuardCode()
+                        },
+                        onSwitchToGuardCode: {
+                            model.switchGuardToCodeEntry()
                         },
                         onBackToWelcome: {
                             model.replayFromWelcome()
