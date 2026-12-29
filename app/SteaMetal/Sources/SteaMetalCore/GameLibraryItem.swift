@@ -563,6 +563,26 @@ public final class SteamImageCache: @unchecked Sendable {
         return trimmed
     }
 
+    /// Pre-decodes hero artwork, shelf headers, and alpha-trimmed logos off the main thread
+    /// so Console Mode scrolling hits warm RAM cache with zero frame drops.
+    public func prewarm(games: [GameLibraryItem]) {
+        let artURLs = games.compactMap(\.localArtworkURL)
+        let headerURLs = games.compactMap(\.localHeaderURL)
+        let logoURLs = games.compactMap(\.localLogoURL)
+        guard !artURLs.isEmpty || !headerURLs.isEmpty || !logoURLs.isEmpty else { return }
+        Task.detached(priority: .utility) {
+            for url in artURLs {
+                _ = SteamImageCache.shared.image(for: url)
+            }
+            for url in headerURLs {
+                _ = SteamImageCache.shared.image(for: url)
+            }
+            for url in logoURLs {
+                _ = SteamImageCache.shared.trimmedLogoImage(for: url)
+            }
+        }
+    }
+
     /// Strips transparent padding around a logo image using an alpha threshold (`16/255` default)
     /// while preserving a small pixel margin around antialiased edges.
     public static func trimTransparentMargins(
