@@ -316,20 +316,22 @@ public struct PerformanceStageView: View {
             // Hero Split: Floating Tick Dial left + Floating Smooth Wave right
             HStack(alignment: .center, spacing: (36.0 * s).rounded()) {
                 VStack(spacing: 6) {
-                    PlayabilityTickDialView(
+                    PerformanceHeroTickDialView(
                         fillFraction: fpsDialFill,
                         accent: fpsAccent,
                         trackColor: barTrack,
                         valueText: hasLiveSession ? "\(liveFPS)" : "00",
+                        numericValue: hasLiveSession ? Double(liveFPS) : nil,
                         unitText: hasLiveSession ? "FPS" : "IDLE",
                         ink: hasLiveSession ? ink : mutedInk,
                         mutedInk: mutedInk,
-                        isBlocked: false,
                         dialWidth: (148.0 * s).rounded(),
                         dialHeight: (124.0 * s).rounded(),
                         valueSize: (44.0 * s).rounded(),
-                        unitSize: 10.0 * max(0.92, s)
+                        unitSize: 10.0 * max(0.92, s),
+                        isSnapshot: isSnapshot
                     )
+                    .animation(isSnapshot ? nil : .timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.68), value: fpsDialFill)
 
                     Text((hasLiveSession ? thermalTitle : "Standby").uppercased())
                         .font(.system(size: 11 * max(0.92, s), weight: .semibold, design: .rounded))
@@ -634,9 +636,11 @@ public struct PerformanceStageView: View {
     }()
 }
 
-// MARK: - Matching Open-Arc Hardware Mini Dial (270-Degree Arc + 13 Inner Radial Ticks)
+// MARK: - Matching Open-Arc Hardware Mini Dial (Smooth Up/Down Arc Sweep + Rolling Digits)
 
 public struct PerformanceMiniDialView: View {
+    @Environment(\.steametalSnapshotMode) private var isSnapshot
+
     public let label: String
     public let valueText: String
     public let unitText: String?
@@ -675,53 +679,46 @@ public struct PerformanceMiniDialView: View {
         self.scale = scale
     }
 
+    /// Parses numeric strings like "21%" or "10.7" so rolling digits animate directionally up/down.
+    nonisolated public static func parseNumericValue(from text: String) -> Double? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "%", with: "")
+        guard !trimmed.isEmpty else { return nil }
+        return Double(trimmed)
+    }
+
     public var body: some View {
         let s = SteaMetalViewport.clamp(scale, 0.84, 1.32)
+        let clampedFill = max(0.05, min(1.0, fillFraction))
+        let numericValue = Self.parseNumericValue(from: valueText)
+        let sweepAnim: Animation? = isSnapshot ? nil : .timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.68)
+        let digitAnim: Animation? = isSnapshot ? nil : .timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.52)
+
         VStack(spacing: (6.0 * s).rounded()) {
             ZStack {
-                Canvas { ctx, size in
-                    let sx = size.width / 84.0
-                    let sy = size.height / 74.0
-                    let canvasScale = min(sx, sy)
-                    let cx = size.width * 0.5
-                    let cy = 40.0 * canvasScale + (size.height - 74.0 * canvasScale) * 0.5
-                    let center = CGPoint(x: cx, y: cy)
-                    let rad = 31.0 * canvasScale
-                    let strokeW = 4.0 * canvasScale
-                    let clamped = max(0.05, min(1.0, fillFraction))
-
-                    var bgArc = Path()
-                    bgArc.addArc(center: center, radius: rad, startAngle: .degrees(135), endAngle: .degrees(405), clockwise: false)
-                    ctx.stroke(bgArc, with: .color(trackColor), style: StrokeStyle(lineWidth: strokeW, lineCap: .round))
-
-                    var fgArc = Path()
-                    fgArc.addArc(center: center, radius: rad, startAngle: .degrees(135), endAngle: .degrees(135 + 270 * clamped), clockwise: false)
-                    ctx.stroke(fgArc, with: .color(accent), style: StrokeStyle(lineWidth: strokeW, lineCap: .round))
-
-                    let ticks = 12
-                    for i in 0...ticks {
-                        let frac = Double(i) / Double(ticks)
-                        let deg = 135.0 + frac * 270.0
-                        let radA = deg * .pi / 180.0
-                        let r1 = (i % 6 == 0 ? 22.8 : 24.2) * canvasScale
-                        let r2 = 26.5 * canvasScale
-                        var tick = Path()
-                        tick.move(to: CGPoint(x: cx + r1 * cos(radA), y: cy + r1 * sin(radA)))
-                        tick.addLine(to: CGPoint(x: cx + r2 * cos(radA), y: cy + r2 * sin(radA)))
-                        let lit = frac <= clamped + 0.001
-                        ctx.stroke(
-                            tick,
-                            with: .color(lit ? accent.opacity(0.72) : trackColor),
-                            style: StrokeStyle(lineWidth: 1.2 * canvasScale, lineCap: .round)
-                        )
-                    }
-                }
+                PerformanceMiniDialArcCanvas(
+                    fillFraction: clampedFill,
+                    accent: accent,
+                    trackColor: trackColor
+                )
+                .animation(sweepAnim, value: clampedFill)
 
                 VStack(spacing: 1.5) {
-                    Text(valueText)
-                        .font(.system(size: 15.5 * s, weight: .semibold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(valueColor)
-                        .lineLimit(1)
+                    if let numericValue {
+                        Text(valueText)
+                            .font(.system(size: 15.5 * s, weight: .semibold, design: .rounded).monospacedDigit())
+                            .foregroundStyle(valueColor)
+                            .lineLimit(1)
+                            .contentTransition(.numericText(value: numericValue))
+                            .animation(digitAnim, value: valueText)
+                    } else {
+                        Text(valueText)
+                            .font(.system(size: 15.5 * s, weight: .semibold, design: .rounded).monospacedDigit())
+                            .foregroundStyle(valueColor)
+                            .lineLimit(1)
+                            .contentTransition(.opacity)
+                            .animation(isSnapshot ? nil : .easeInOut(duration: 0.32), value: valueText)
+                    }
                     if let unitText {
                         Text(unitText)
                             .font(.system(size: 8.5 * s, weight: .semibold, design: .rounded))
@@ -744,6 +741,130 @@ public struct PerformanceMiniDialView: View {
                     .lineLimit(1)
             }
         }
+    }
+}
+
+private struct PerformanceMiniDialArcCanvas: View, Animatable {
+    var fillFraction: Double
+    let accent: Color
+    let trackColor: Color
+
+    nonisolated var animatableData: Double {
+        get { fillFraction }
+        set { fillFraction = newValue }
+    }
+
+    var body: some View {
+        Canvas { ctx, size in
+            let sx = size.width / 84.0
+            let sy = size.height / 74.0
+            let canvasScale = min(sx, sy)
+            let cx = size.width * 0.5
+            let cy = 40.0 * canvasScale + (size.height - 74.0 * canvasScale) * 0.5
+            let center = CGPoint(x: cx, y: cy)
+            let rad = 31.0 * canvasScale
+            let strokeW = 4.0 * canvasScale
+            let clamped = max(0.05, min(1.0, fillFraction))
+
+            var bgArc = Path()
+            bgArc.addArc(center: center, radius: rad, startAngle: .degrees(135), endAngle: .degrees(405), clockwise: false)
+            ctx.stroke(bgArc, with: .color(trackColor), style: StrokeStyle(lineWidth: strokeW, lineCap: .round))
+
+            var fgArc = Path()
+            fgArc.addArc(center: center, radius: rad, startAngle: .degrees(135), endAngle: .degrees(135 + 270 * clamped), clockwise: false)
+            ctx.stroke(fgArc, with: .color(accent), style: StrokeStyle(lineWidth: strokeW, lineCap: .round))
+
+            let ticks = 12
+            let featherSpan = 0.08
+            for i in 0...ticks {
+                let frac = Double(i) / Double(ticks)
+                let deg = 135.0 + frac * 270.0
+                let radA = deg * .pi / 180.0
+                let r1 = (i % 6 == 0 ? 22.8 : 24.2) * canvasScale
+                let r2 = 26.5 * canvasScale
+                var tick = Path()
+                tick.move(to: CGPoint(x: cx + r1 * cos(radA), y: cy + r1 * sin(radA)))
+                tick.addLine(to: CGPoint(x: cx + r2 * cos(radA), y: cy + r2 * sin(radA)))
+                let litBlend = max(0.0, min(1.0, (clamped - frac + featherSpan) / featherSpan))
+                ctx.stroke(
+                    tick,
+                    with: .color(trackColor),
+                    style: StrokeStyle(lineWidth: 1.2 * canvasScale, lineCap: .round)
+                )
+                if litBlend > 0.01 {
+                    ctx.stroke(
+                        tick,
+                        with: .color(accent.opacity(0.72 * litBlend)),
+                        style: StrokeStyle(lineWidth: 1.2 * canvasScale, lineCap: .round)
+                    )
+                }
+            }
+        }
+    }
+}
+
+private struct PerformanceHeroTickDialView: View, Animatable {
+    var fillFraction: Double
+    let accent: Color
+    let trackColor: Color
+    let valueText: String
+    let numericValue: Double?
+    let unitText: String
+    let ink: Color
+    let mutedInk: Color
+    let dialWidth: CGFloat
+    let dialHeight: CGFloat
+    let valueSize: CGFloat
+    let unitSize: CGFloat
+    let isSnapshot: Bool
+
+    nonisolated var animatableData: Double {
+        get { fillFraction }
+        set { fillFraction = newValue }
+    }
+
+    var body: some View {
+        ZStack {
+            PlayabilityTickDialView(
+                fillFraction: fillFraction,
+                accent: accent,
+                trackColor: trackColor,
+                valueText: "",
+                unitText: "",
+                ink: ink,
+                mutedInk: mutedInk,
+                isBlocked: false,
+                dialWidth: dialWidth,
+                dialHeight: dialHeight,
+                valueSize: valueSize,
+                unitSize: unitSize
+            )
+
+            VStack(spacing: 3) {
+                if let numericValue {
+                    Text(valueText)
+                        .font(.system(size: valueSize, weight: .semibold, design: .rounded).monospacedDigit())
+                        .tracking(-1.4)
+                        .foregroundStyle(ink)
+                        .lineLimit(1)
+                        .contentTransition(.numericText(value: numericValue))
+                        .animation(isSnapshot ? nil : .timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.52), value: valueText)
+                } else {
+                    Text(valueText)
+                        .font(.system(size: valueSize, weight: .semibold, design: .rounded).monospacedDigit())
+                        .tracking(-1.4)
+                        .foregroundStyle(ink)
+                        .lineLimit(1)
+                }
+                Text(unitText)
+                    .font(.system(size: unitSize, weight: .semibold, design: .rounded))
+                    .tracking(1.2)
+                    .foregroundStyle(mutedInk)
+                    .lineLimit(1)
+            }
+            .padding(.top, 8)
+        }
+        .frame(width: dialWidth, height: dialHeight)
     }
 }
 
