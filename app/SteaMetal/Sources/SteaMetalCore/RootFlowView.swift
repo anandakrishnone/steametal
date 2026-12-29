@@ -380,6 +380,16 @@ public final class AppFlowModel {
         }
     }
 
+    public func selectGraphicsEngine(_ engine: ConsoleGraphicsEngine) {
+        guard consoleMode.graphicsEngine != engine else { return }
+        consoleMode.graphicsEngine = engine
+        logStore.append(
+            level: .info,
+            category: .metal,
+            message: "Graphics engine set to \(engine.rawValue)."
+        )
+    }
+
     public func triggerConsoleUpdateRow(silentDelayMs: Int = 650) {
         let currentStage: ConsoleSystemUpdateStage = {
             if consoleMode.systemUpdateStage != .current {
@@ -1880,6 +1890,7 @@ public struct RootFlowView: View {
                         },
                         onToggleAutoUpdate: { model.updateChecker.isAutoCheckEnabled.toggle() },
                         onToggleGpuGuard: { model.isGpuGuardEnabled.toggle() },
+                        onSelectGraphicsEngine: { engine in model.selectGraphicsEngine(engine) },
                         onToggleAppearance: { model.toggleAppearance() },
                         onActivateConsoleSystemRow: { row in model.activateConsoleSystemRow(row) },
                         onSignOutOrSignIn: {
