@@ -304,83 +304,116 @@ public enum SteamVDFParser {
         return manifests
     }
 
-    // MARK: - Tokenizer & Recursive Descent
+    // MARK: - Zero-Copy UTF-8 Byte Tokenizer & Recursive Descent
 
     private static func tokenize(_ raw: String) -> [Token] {
-        let chars = Array(raw)
-        let count = chars.count
+        let bytes = Array(raw.utf8)
+        let count = bytes.count
         var idx = 0
         var tokens: [Token] = []
+        tokens.reserveCapacity(max(16, count / 16))
+
+        let space: UInt8 = 0x20
+        let tab: UInt8 = 0x09
+        let cr: UInt8 = 0x0D
+        let lf: UInt8 = 0x0A
+        let slash: UInt8 = 0x2F
+        let openBrace: UInt8 = 0x7B
+        let closeBrace: UInt8 = 0x7D
+        let quote: UInt8 = 0x22
+        let backslash: UInt8 = 0x5C
+        let letterN: UInt8 = 0x6E
+        let letterT: UInt8 = 0x74
 
         while idx < count {
-            let c = chars[idx]
+            let b = bytes[idx]
 
             // Whitespace
-            if c == " " || c == "\t" || c == "\r" || c == "\n" {
-                idx += 1
+            if b == space || b == tab || b == cr || b == lf {
+                idx &+= 1
                 continue
             }
 
             // Line comment `// ...`
-            if c == "/" && idx + 1 < count && chars[idx + 1] == "/" {
-                idx += 2
-                while idx < count && chars[idx] != "\n" {
-                    idx += 1
+            if b == slash && idx &+ 1 < count && bytes[idx &+ 1] == slash {
+                idx &+= 2
+                while idx < count && bytes[idx] != lf {
+                    idx &+= 1
                 }
                 continue
             }
 
-            if c == "{" {
+            if b == openBrace {
                 tokens.append(.openBrace)
-                idx += 1
+                idx &+= 1
                 continue
             }
-            if c == "}" {
+            if b == closeBrace {
                 tokens.append(.closeBrace)
-                idx += 1
+                idx &+= 1
                 continue
             }
 
-            if c == "\"" {
-                idx += 1
-                var value = ""
+            if b == quote {
+                idx &+= 1
+                let start = idx
+                var hasEscape = false
                 while idx < count {
-                    let ch = chars[idx]
-                    if ch == "\\" && idx + 1 < count {
-                        let escaped = chars[idx + 1]
-                        switch escaped {
-                        case "\"": value.append("\"")
-                        case "\\": value.append("\\")
-                        case "n": value.append("\n")
-                        case "t": value.append("\t")
-                        default: value.append(escaped)
-                        }
-                        idx += 2
+                    let ch = bytes[idx]
+                    if ch == backslash && idx &+ 1 < count {
+                        hasEscape = true
+                        idx &+= 2
                         continue
                     }
-                    if ch == "\"" {
-                        idx += 1
+                    if ch == quote {
                         break
                     }
-                    value.append(ch)
-                    idx += 1
+                    idx &+= 1
                 }
-                tokens.append(.text(value))
+                let end = idx
+                if idx < count && bytes[idx] == quote {
+                    idx &+= 1
+                }
+
+                if !hasEscape {
+                    tokens.append(.text(String(decoding: bytes[start..<end], as: UTF8.self)))
+                } else {
+                    var unescaped: [UInt8] = []
+                    unescaped.reserveCapacity(end - start)
+                    var j = start
+                    while j < end {
+                        let ch = bytes[j]
+                        if ch == backslash && j &+ 1 < end {
+                            let esc = bytes[j &+ 1]
+                            switch esc {
+                            case quote: unescaped.append(quote)
+                            case backslash: unescaped.append(backslash)
+                            case letterN: unescaped.append(lf)
+                            case letterT: unescaped.append(tab)
+                            default: unescaped.append(esc)
+                            }
+                            j &+= 2
+                            continue
+                        }
+                        unescaped.append(ch)
+                        j &+= 1
+                    }
+                    tokens.append(.text(String(decoding: unescaped, as: UTF8.self)))
+                }
                 continue
             }
 
             // Unquoted token
-            var unquoted = ""
+            let start = idx
             while idx < count {
-                let ch = chars[idx]
-                if ch == " " || ch == "\t" || ch == "\r" || ch == "\n" || ch == "{" || ch == "}" || ch == "\"" {
+                let ch = bytes[idx]
+                if ch == space || ch == tab || ch == cr || ch == lf || ch == openBrace || ch == closeBrace || ch == quote {
                     break
                 }
-                unquoted.append(ch)
-                idx += 1
+                idx &+= 1
             }
-            if !unquoted.isEmpty {
-                tokens.append(.text(unquoted))
+            if idx > start {
+                tokens.append(.text(String(decoding: bytes[start..<idx], as: UTF8.self)))
             }
         }
         return tokens
