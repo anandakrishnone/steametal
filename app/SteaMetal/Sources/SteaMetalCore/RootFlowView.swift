@@ -896,10 +896,7 @@ public final class AppFlowModel {
         _ preference: SteaMetalAppearancePreference,
         systemIsDark: Bool? = nil
     ) {
-        let osIsDark: Bool = {
-            if let systemIsDark { return systemIsDark }
-            return NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) != .aqua
-        }()
+        let osIsDark = systemIsDark ?? SteaMetalSystemAppearance.currentOSIsDarkMode()
         withAnimation(SteaMetalTheme.Motion.expand) {
             appearancePreference = preference
             appearance = preference.resolvedAppearance(systemIsDark: osIsDark)
@@ -1738,8 +1735,8 @@ public final class AppFlowModel {
 // MARK: - Root Flow View
 
 public struct RootFlowView: View {
-    @Environment(\.colorScheme) private var systemColorScheme
     @Bindable public var model: AppFlowModel
+    @State private var osIsDarkMode: Bool = SteaMetalSystemAppearance.currentOSIsDarkMode()
 
     public init(model: AppFlowModel) {
         self.model = model
@@ -1747,7 +1744,7 @@ public struct RootFlowView: View {
 
     public var body: some View {
         let resolvedAppearance = model.appearancePreference.resolvedAppearance(
-            systemIsDark: systemColorScheme == .dark
+            systemIsDark: osIsDarkMode
         )
         let activeTheme = SteaMetalTheme(appearance: resolvedAppearance)
 
@@ -1915,7 +1912,10 @@ public struct RootFlowView: View {
                         onSelectGraphicsEngine: { engine in model.selectGraphicsEngine(engine) },
                         onToggleAppearance: { model.toggleAppearance() },
                         onSelectAppearancePreference: { pref in
-                            model.selectAppearancePreference(pref, systemIsDark: systemColorScheme == .dark)
+                            let liveDark = SteaMetalSystemAppearance.currentOSIsDarkMode()
+                            osIsDarkMode = liveDark
+                            SteaMetalSystemAppearance.applyToAppKit(preference: pref)
+                            model.selectAppearancePreference(pref, systemIsDark: liveDark)
                         },
                         onActivateConsoleSystemRow: { row in model.activateConsoleSystemRow(row) },
                         onSignOutOrSignIn: {
@@ -1937,10 +1937,28 @@ public struct RootFlowView: View {
         }
         .background(ConsoleWindowBridgeView(isConsoleModeActive: model.consoleMode.isActive))
         .environment(\.steametalTheme, activeTheme)
-        .preferredColorScheme(model.appearancePreference.preferredColorScheme)
-        .onChange(of: systemColorScheme) { _, nextScheme in
+        .preferredColorScheme(resolvedAppearance == .dark ? .dark : .light)
+        .onAppear {
+            let liveDark = SteaMetalSystemAppearance.currentOSIsDarkMode()
+            osIsDarkMode = liveDark
+            SteaMetalSystemAppearance.applyToAppKit(preference: model.appearancePreference)
             if model.appearancePreference == .system {
-                model.appearance = (nextScheme == .dark) ? .dark : .light
+                model.appearance = liveDark ? .dark : .light
+            }
+        }
+        .onChange(of: model.appearancePreference) { _, nextPref in
+            let liveDark = SteaMetalSystemAppearance.currentOSIsDarkMode()
+            osIsDarkMode = liveDark
+            SteaMetalSystemAppearance.applyToAppKit(preference: nextPref)
+            model.appearance = nextPref.resolvedAppearance(systemIsDark: liveDark)
+        }
+        .onReceive(DistributedNotificationCenter.default().publisher(for: SteaMetalSystemAppearance.themeChangedNotification)) { _ in
+            let liveDark = SteaMetalSystemAppearance.currentOSIsDarkMode()
+            osIsDarkMode = liveDark
+            if model.appearancePreference == .system {
+                withAnimation(SteaMetalTheme.Motion.expand) {
+                    model.appearance = liveDark ? .dark : .light
+                }
             }
         }
     }
