@@ -190,6 +190,7 @@ public struct ControllersSideDrawerView: View {
     public let devices: [ConnectedControllerDevice]
     public let snapshotTopPhase: Double
     public let snapshotBottomPhase: Double
+    public let consolePromptInputMode: ConsolePromptInputMode?
     public let onClose: () -> Void
     public let onOpenBluetoothSettings: () -> Void
     public let onConfigureDevice: ((ConnectedControllerDevice) -> Void)?
@@ -201,6 +202,7 @@ public struct ControllersSideDrawerView: View {
         devices: [ConnectedControllerDevice] = [],
         snapshotTopPhase: Double = NativeDualStreamMath.defaultSnapshotTopPhase,
         snapshotBottomPhase: Double = NativeDualStreamMath.defaultSnapshotBottomPhase,
+        consolePromptInputMode: ConsolePromptInputMode? = nil,
         onClose: @escaping () -> Void = {},
         onOpenBluetoothSettings: @escaping () -> Void = {
             ControllersDrawerSpec.openSystemBluetoothSettings()
@@ -211,6 +213,7 @@ public struct ControllersSideDrawerView: View {
         self.devices = devices
         self.snapshotTopPhase = snapshotTopPhase
         self.snapshotBottomPhase = snapshotBottomPhase
+        self.consolePromptInputMode = consolePromptInputMode
         self.onClose = onClose
         self.onOpenBluetoothSettings = onOpenBluetoothSettings
         self.onConfigureDevice = onConfigureDevice
@@ -241,6 +244,31 @@ public struct ControllersSideDrawerView: View {
                     .padding(.bottom, ControllersDrawerSpec.headerTopPadding + 2)
             } else {
                 connectedControllersListBody
+            }
+
+            if let inputMode = consolePromptInputMode {
+                Rectangle()
+                    .fill(ControllersDrawerSpec.hairlineColor(isDark: isDark))
+                    .frame(height: 1)
+
+                HStack(spacing: 16) {
+                    HStack(spacing: 6) {
+                        ConsoleInputPromptView(glyph: .a, inputMode: inputMode, size: 15, onLightSurface: false, compactKeyboard: true)
+                        Text(devices.isEmpty ? "Pair Bluetooth" : "Configure")
+                    }
+                    Spacer()
+                    Button(action: onClose) {
+                        HStack(spacing: 6) {
+                            ConsoleInputPromptView(glyph: .b, inputMode: inputMode, size: 15, onLightSurface: false, compactKeyboard: true)
+                            Text("Close")
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(mutedInk)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 12)
             }
         }
         .frame(width: drawerWidth)
