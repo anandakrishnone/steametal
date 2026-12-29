@@ -475,6 +475,7 @@ public struct HomeStageView: View {
                         drawerWidth: viewport.drawerWidth,
                         updateChecker: updateChecker ?? AutoUpdateChecker(),
                         activities: notificationActivities,
+                        consolePromptInputMode: isConsoleModeActive ? consoleInputMode : nil,
                         onClose: {
                             setNotificationsPanelOpen(false)
                         },
@@ -512,6 +513,7 @@ public struct HomeStageView: View {
                     ControllersSideDrawerView(
                         drawerWidth: viewport.drawerWidth,
                         devices: connectedDevices,
+                        consolePromptInputMode: isConsoleModeActive ? consoleInputMode : nil,
                         onClose: {
                             setControllersPanelOpen(false)
                         },
@@ -580,6 +582,7 @@ public struct HomeStageView: View {
                         diagnostics: gamepadDiagnostics,
                         initialTab: initialTesterTab,
                         selectedTab: testerTabBindingResolved,
+                        consolePromptInputMode: isConsoleModeActive ? consoleInputMode : nil,
                         onClose: { onCloseControllerTester?() },
                         onResetCircularity: { onResetCircularity?() },
                         onTestRumble: { l, r in onTestRumble?(l, r) },
@@ -853,25 +856,33 @@ public struct HomeStageView: View {
     }
 
     private func activateConsoleSystemRowLocally(_ row: ConsoleSystemRow) {
-        var cur = consoleModeBinding.wrappedValue
-        cur.systemFocusIndex = row.rawValue
-        switch row {
-        case .updates:
-            onCheckUpdatesNow?()
-        case .gpuGuard:
-            onToggleGpuGuard?()
-        case .graphicsEngine:
-            cur.cycleGraphicsEngine(delta: 1)
-        case .shaderCache:
-            cur.toggleShaderCacheCleared()
+        withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+            var cur = consoleModeBinding.wrappedValue
+            cur.systemFocusIndex = row.rawValue
+            switch row {
+            case .steamAccount:
+                onSyncLibrary?()
+            case .updates:
+                onCheckUpdatesNow?()
+            case .gpuGuard:
+                onToggleGpuGuard?()
+            case .graphicsEngine:
+                cur.cycleGraphicsEngine(delta: 1)
+            case .shaderCache:
+                cur.toggleShaderCacheCleared()
+            }
+            consoleModeBinding.wrappedValue = cur
         }
-        consoleModeBinding.wrappedValue = cur
     }
 
     private func handleHomeKeyAction(_ action: HomeKeyAction) -> Bool {
         if action == .toggleConsoleMode {
             setConsoleModeActive(!isConsoleModeActive)
             return true
+        }
+
+        if isConsoleModeActive {
+            ConsoleWindowManager.shared.setCursorHiddenUntilMouseMoves(true)
         }
 
         // Full keyboard navigation inside PlayabilityReportSheetView (Expected/Benchmark, 3D Cover Flip, Resolution/Quality, Reset, Done)
@@ -1080,28 +1091,40 @@ public struct HomeStageView: View {
         if cur.isMenuOpen {
             switch action {
             case .openConsoleMenu:
-                cur.isMenuOpen = false
-                consoleModeBinding.wrappedValue = cur
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                    cur.isMenuOpen = false
+                    consoleModeBinding.wrappedValue = cur
+                }
                 return true
             case .upArrow:
-                cur.moveMenuFocus(delta: -1)
-                consoleModeBinding.wrappedValue = cur
+                withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                    cur.moveMenuFocus(delta: -1)
+                    consoleModeBinding.wrappedValue = cur
+                }
                 return true
             case .downArrow:
-                cur.moveMenuFocus(delta: 1)
-                consoleModeBinding.wrappedValue = cur
+                withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                    cur.moveMenuFocus(delta: 1)
+                    consoleModeBinding.wrappedValue = cur
+                }
                 return true
             case .leftArrow:
-                cur.stepFocusedMenuSetting(delta: -1)
-                consoleModeBinding.wrappedValue = cur
+                withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                    cur.stepFocusedMenuSetting(delta: -1)
+                    consoleModeBinding.wrappedValue = cur
+                }
                 return true
             case .rightArrow:
-                cur.stepFocusedMenuSetting(delta: 1)
-                consoleModeBinding.wrappedValue = cur
+                withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                    cur.stepFocusedMenuSetting(delta: 1)
+                    consoleModeBinding.wrappedValue = cur
+                }
                 return true
             case .returnKey:
                 let outcome = cur.activateFocusedMenuRow()
-                consoleModeBinding.wrappedValue = cur
+                withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                    consoleModeBinding.wrappedValue = cur
+                }
                 if outcome == .openControllerTune {
                     if let dev = connectedDevices.first {
                         onConfigureController?(dev)
@@ -1121,30 +1144,40 @@ public struct HomeStageView: View {
         }
 
         if action == .previousConsoleTab {
-            cur.switchTab(delta: -1)
-            consoleModeBinding.wrappedValue = cur
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+                cur.switchTab(delta: -1)
+                consoleModeBinding.wrappedValue = cur
+            }
             return true
         }
         if action == .nextConsoleTab {
-            cur.switchTab(delta: 1)
-            consoleModeBinding.wrappedValue = cur
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+                cur.switchTab(delta: 1)
+                consoleModeBinding.wrappedValue = cur
+            }
             return true
         }
         if action == .openConsoleMenu {
-            cur.isMenuOpen = true
-            consoleModeBinding.wrappedValue = cur
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+                cur.isMenuOpen = true
+                consoleModeBinding.wrappedValue = cur
+            }
             return true
         }
 
         if cur.activeTab == .performance {
             if action == .leftArrow {
-                cur.stepPerformanceSubTab(delta: -1)
-                consoleModeBinding.wrappedValue = cur
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                    cur.stepPerformanceSubTab(delta: -1)
+                    consoleModeBinding.wrappedValue = cur
+                }
                 return true
             }
             if action == .rightArrow {
-                cur.stepPerformanceSubTab(delta: 1)
-                consoleModeBinding.wrappedValue = cur
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                    cur.stepPerformanceSubTab(delta: 1)
+                    consoleModeBinding.wrappedValue = cur
+                }
                 return true
             }
         } else if cur.activeTab == .system {
@@ -1153,36 +1186,46 @@ public struct HomeStageView: View {
                 return true
             }
             if action == .upArrow {
-                cur.moveSystemFocus(delta: -1)
-                consoleModeBinding.wrappedValue = cur
+                withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                    cur.moveSystemFocus(delta: -1)
+                    consoleModeBinding.wrappedValue = cur
+                }
                 return true
             }
             if action == .downArrow {
-                cur.moveSystemFocus(delta: 1)
-                consoleModeBinding.wrappedValue = cur
+                withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                    cur.moveSystemFocus(delta: 1)
+                    consoleModeBinding.wrappedValue = cur
+                }
                 return true
             }
             if action == .leftArrow || action == .rightArrow {
                 let delta = action == .rightArrow ? 1 : -1
                 if cur.focusedSystemRow == .gpuGuard {
-                    if let onActivateConsoleSystemRow {
-                        onActivateConsoleSystemRow(.gpuGuard)
-                    } else {
-                        onToggleGpuGuard?()
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                        if let onActivateConsoleSystemRow {
+                            onActivateConsoleSystemRow(.gpuGuard)
+                        } else {
+                            onToggleGpuGuard?()
+                        }
                     }
                     return true
                 }
                 if cur.focusedSystemRow == .graphicsEngine {
-                    cur.cycleGraphicsEngine(delta: delta)
-                    consoleModeBinding.wrappedValue = cur
+                    withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
+                        cur.cycleGraphicsEngine(delta: delta)
+                        consoleModeBinding.wrappedValue = cur
+                    }
                     return true
                 }
             }
             if action == .returnKey {
-                if let onActivateConsoleSystemRow {
-                    onActivateConsoleSystemRow(cur.focusedSystemRow)
-                } else {
-                    activateConsoleSystemRowLocally(cur.focusedSystemRow)
+                withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                    if let onActivateConsoleSystemRow {
+                        onActivateConsoleSystemRow(cur.focusedSystemRow)
+                    } else {
+                        activateConsoleSystemRowLocally(cur.focusedSystemRow)
+                    }
                 }
                 return true
             }
@@ -1194,7 +1237,9 @@ public struct HomeStageView: View {
                 guard count > 0 else { return true }
                 cur.heroDirection = -1
                 consoleModeBinding.wrappedValue = cur
-                activeGameIndex = (clampedActiveIndex - 1 + count) % count
+                withAnimation(.easeOut(duration: 0.22)) {
+                    activeGameIndex = (clampedActiveIndex - 1 + count) % count
+                }
                 return true
             }
             if action == .rightArrow {
@@ -1202,7 +1247,9 @@ public struct HomeStageView: View {
                 guard count > 0 else { return true }
                 cur.heroDirection = 1
                 consoleModeBinding.wrappedValue = cur
-                activeGameIndex = (clampedActiveIndex + 1) % count
+                withAnimation(.easeOut(duration: 0.22)) {
+                    activeGameIndex = (clampedActiveIndex + 1) % count
+                }
                 return true
             }
             if action == .returnKey {
