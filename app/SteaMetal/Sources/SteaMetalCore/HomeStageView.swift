@@ -125,6 +125,7 @@ public struct HomeStageView: View {
     public let initialPlayabilityTab: PlayabilitySheetTab
     public let initialPerformanceSubTab: PerformanceSubTab
     public let isGpuGuardEnabled: Bool
+    public let appearancePreference: SteaMetalAppearancePreference?
     public let signedInAccountName: String?
     public let showControllerNavHint: Bool
     public let controllerPromptStyle: ControllerPromptStyle
@@ -150,6 +151,7 @@ public struct HomeStageView: View {
     public var onToggleGpuGuard: (() -> Void)?
     public var onSelectGraphicsEngine: ((ConsoleGraphicsEngine) -> Void)?
     public var onToggleAppearance: (() -> Void)?
+    public var onSelectAppearancePreference: ((SteaMetalAppearancePreference) -> Void)?
     public var onActivateConsoleSystemRow: ((ConsoleSystemRow) -> Void)?
     public var onSignOutOrSignIn: (() -> Void)?
     public var onToggleNotifications: (() -> Void)?
@@ -198,6 +200,7 @@ public struct HomeStageView: View {
         initialPlayabilityTab: PlayabilitySheetTab = .expected,
         initialPerformanceSubTab: PerformanceSubTab = .live,
         isGpuGuardEnabled: Bool = true,
+        appearancePreference: SteaMetalAppearancePreference? = nil,
         signedInAccountName: String? = nil,
         showControllerNavHint: Bool = false,
         controllerPromptStyle: ControllerPromptStyle = .xbox,
@@ -223,6 +226,7 @@ public struct HomeStageView: View {
         onToggleGpuGuard: (() -> Void)? = nil,
         onSelectGraphicsEngine: ((ConsoleGraphicsEngine) -> Void)? = nil,
         onToggleAppearance: (() -> Void)? = nil,
+        onSelectAppearancePreference: ((SteaMetalAppearancePreference) -> Void)? = nil,
         onActivateConsoleSystemRow: ((ConsoleSystemRow) -> Void)? = nil,
         onSignOutOrSignIn: (() -> Void)? = nil,
         onToggleNotifications: (() -> Void)? = nil,
@@ -261,6 +265,7 @@ public struct HomeStageView: View {
         self.initialPlayabilityTab = initialPlayabilityTab
         self.initialPerformanceSubTab = initialPerformanceSubTab
         self.isGpuGuardEnabled = isGpuGuardEnabled
+        self.appearancePreference = appearancePreference
         self.signedInAccountName = signedInAccountName
         self.showControllerNavHint = showControllerNavHint
         self.controllerPromptStyle = controllerPromptStyle
@@ -286,6 +291,7 @@ public struct HomeStageView: View {
         self.onToggleGpuGuard = onToggleGpuGuard
         self.onSelectGraphicsEngine = onSelectGraphicsEngine
         self.onToggleAppearance = onToggleAppearance
+        self.onSelectAppearancePreference = onSelectAppearancePreference
         self.onActivateConsoleSystemRow = onActivateConsoleSystemRow
         self.onSignOutOrSignIn = onSignOutOrSignIn
         self.onToggleNotifications = onToggleNotifications
@@ -702,6 +708,7 @@ public struct HomeStageView: View {
                         updateChecker: updateChecker ?? AutoUpdateChecker(),
                         updateStageOverride: consoleModeBinding.wrappedValue.systemUpdateStage,
                         appearance: theme.appearance,
+                        appearancePreference: appearancePreference,
                         isGpuGuardEnabled: isGpuGuardEnabled,
                         graphicsEngine: consoleModeBinding.wrappedValue.graphicsEngine,
                         shaderCacheLabel: consoleModeBinding.wrappedValue.displayShaderCacheLabel,
@@ -742,7 +749,8 @@ public struct HomeStageView: View {
                                 activateConsoleSystemRowLocally(.shaderCache)
                             }
                         },
-                        onToggleAppearance: { onToggleAppearance?() }
+                        onToggleAppearance: { onToggleAppearance?() },
+                        onSelectAppearancePreference: onSelectAppearancePreference
                     )
                     .frame(maxWidth: viewport.contentMaxWidth)
                     .padding(.horizontal, viewport.horizontalPadding)
