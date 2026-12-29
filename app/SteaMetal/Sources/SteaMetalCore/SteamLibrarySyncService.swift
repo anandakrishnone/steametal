@@ -430,6 +430,7 @@ public struct LiveSteamLibrarySyncService: SteamLibrarySyncing {
         let catalogLookup = Dictionary(
             uniqueKeysWithValues: GameLibraryCatalog.defaultGames(resolveLocalArt: false).map { ($0.id, $0) }
         )
+        let artworkIndex = GameLibraryCatalog.LocalArtworkIndex(homeDirectory: homeDirectory)
 
         var items: [GameLibraryItem] = []
         items.reserveCapacity(allIDs.count)
@@ -515,9 +516,10 @@ public struct LiveSteamLibrarySyncService: SteamLibrarySyncing {
                 : (hasConcreteSize ? sizeLabel : "")
             let tag = platform == .macOSNative ? "Native" : (installed ? "Metal" : "Owned")
 
-            let heroURL = GameLibraryCatalog.discoverLocalArtworkURL(appId: appID, homeDirectory: homeDirectory)
-            let logoURL = GameLibraryCatalog.discoverLocalLogoURL(appId: appID, homeDirectory: homeDirectory)
-            let headerURL = GameLibraryCatalog.discoverLocalHeaderURL(appId: appID, homeDirectory: homeDirectory)
+            let art = artworkIndex.resolve(appId: appID)
+            let heroURL = art.hero
+            let logoURL = art.logo
+            let headerURL = art.header
 
             items.append(GameLibraryItem(
                 id: appID,
