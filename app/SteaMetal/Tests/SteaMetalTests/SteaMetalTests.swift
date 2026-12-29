@@ -4555,26 +4555,50 @@ final class SteaMetalTests: XCTestCase {
             HomeKeyAction.from(keyCode: 3, characters: "f", charactersIgnoringModifiers: "f", modifierFlags: [], isEditingText: true)
         )
 
-        // 7. Controller Tester Test <-> Tune switching via LB/RB works from BOTH tabs, and B closes cleanly
+        // 7. Controller Tester Test tab keeps solo buttons free for testing; chords LB+RB, LB+X, LB+B act cleanly
         let pad = ConnectedControllerDevice(id: "pad-1", kind: .xbox, name: "Xbox Wireless", connection: .bluetooth, batteryPercent: 80)
         let padHub = ControllerHubModel(initialDevices: [pad])
         let padModel = AppFlowModel(games: games, initialBeat: .home, controllerHub: padHub)
         padModel.enterConsoleMode()
         padHub.openConfigureTester(for: pad.id)
+        padModel.syncControllerHubInputModes()
         XCTAssertTrue(padHub.isTesterWindowOpen)
         XCTAssertEqual(padModel.activeTesterTab, .test)
+        XCTAssertTrue(padHub.isTesterOnTestTab)
 
-        // LB / RB from Test switches to Tune, and again switches back to Test
-        padModel.handleControllerCommand(.nextTab)
-        XCTAssertEqual(padModel.activeTesterTab, .tune)
-        padModel.handleControllerCommand(.previousTab)
+        // Solo B, LB, RB on Test tab light up diagnostics WITHOUT closing or switching tabs!
+        padHub.ingestLiveFrame(deviceID: pad.id, timestampNs: 1_000_000, pressed: [.east], leftStick: .init(), rightStick: .init(), leftTrigger: 0, rightTrigger: 0)
+        XCTAssertTrue(padHub.isTesterWindowOpen)
+        XCTAssertEqual(padModel.activeTesterTab, .test)
+        padHub.ingestLiveFrame(deviceID: pad.id, timestampNs: 2_000_000, pressed: [.leftShoulder], leftStick: .init(), rightStick: .init(), leftTrigger: 0, rightTrigger: 0)
         XCTAssertEqual(padModel.activeTesterTab, .test)
 
-        // B (.back) closes Tester cleanly from Test tab too
-        padModel.handleControllerCommand(.back)
+        // Chord LB + RB switches Test -> Tune
+        padHub.ingestLiveFrame(deviceID: pad.id, timestampNs: 3_000_000, pressed: [.leftShoulder, .rightShoulder], leftStick: .init(), rightStick: .init(), leftTrigger: 0, rightTrigger: 0)
+        XCTAssertEqual(padModel.activeTesterTab, .tune)
+        XCTAssertFalse(padHub.isTesterOnTestTab)
+
+        // On Tune tab: single D-Pad Down moves focus to Response Curve, Right changes curve, LB returns to Test
+        padHub.ingestLiveFrame(deviceID: pad.id, timestampNs: 4_000_000, pressed: [], leftStick: .init(), rightStick: .init(), leftTrigger: 0, rightTrigger: 0)
+        padHub.ingestLiveFrame(deviceID: pad.id, timestampNs: 5_000_000, pressed: [.dpadDown], leftStick: .init(), rightStick: .init(), leftTrigger: 0, rightTrigger: 0)
+        XCTAssertEqual(padModel.focusedTuneRow, .responseCurve)
+        padHub.ingestLiveFrame(deviceID: pad.id, timestampNs: 6_000_000, pressed: [.dpadRight], leftStick: .init(), rightStick: .init(), leftTrigger: 0, rightTrigger: 0)
+        XCTAssertEqual(padHub.activeDevice?.responseCurve, .snappy)
+        padHub.ingestLiveFrame(deviceID: pad.id, timestampNs: 7_000_000, pressed: [.leftShoulder], leftStick: .init(), rightStick: .init(), leftTrigger: 0, rightTrigger: 0)
+        XCTAssertEqual(padModel.activeTesterTab, .test)
+        XCTAssertTrue(padHub.isTesterOnTestTab)
+
+        // Chord LB + B closes Tester from Test tab cleanly
+        padHub.ingestLiveFrame(deviceID: pad.id, timestampNs: 8_000_000, pressed: [.leftShoulder, .east], leftStick: .init(), rightStick: .init(), leftTrigger: 0, rightTrigger: 0)
         XCTAssertFalse(padHub.isTesterWindowOpen)
 
-        // 8. Zero em dashes across all Console Mode parity files
+        // 8. Continuous Console Menu Volume supports smooth fractional values without step quantization
+        padModel.consoleMode.setVolumeContinuous(0.425)
+        XCTAssertEqual(padModel.consoleMode.volumeLevel, 0.425, accuracy: 1e-6)
+        padModel.consoleMode.nudgeVolumeContinuous(delta: 0.025)
+        XCTAssertEqual(padModel.consoleMode.volumeLevel, 0.450, accuracy: 1e-6)
+
+        // 9. Zero em dashes across all Console Mode parity files
         let packageRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
