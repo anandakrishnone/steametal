@@ -64,17 +64,16 @@ public struct MinimalSymmetricHeroBarView: View {
         let wingSpacing = (MinimalSymmetricHeroBarSpec.wingSpacing * s).rounded()
         let rightWingGap = (MinimalSymmetricHeroBarSpec.rightWingInnerSpacing * s).rounded()
         let titleMaxWidth = min(viewport.contentMaxWidth, (980.0 * s).rounded())
+        let titleSlotHeight = (68.0 * s).rounded()
+        let logoMaxWidth = min(titleMaxWidth, (440.0 * s).rounded())
 
         VStack(spacing: (16.0 * s).rounded()) {
-            Text(game.title)
-                .font(.system(size: MinimalSymmetricHeroBarSpec.titleFontSize * s, weight: .semibold))
-                .tracking(MinimalSymmetricHeroBarSpec.titleTracking * s)
-                .foregroundStyle(theme.primaryInk)
-                .lineLimit(1)
-                .minimumScaleFactor(MinimalSymmetricHeroBarSpec.titleMinimumScaleFactor)
-                .truncationMode(.tail)
-                .frame(maxWidth: titleMaxWidth)
-                .padding(.horizontal, viewport.horizontalPadding)
+            heroTitleOrLogo(
+                scale: s,
+                titleMaxWidth: titleMaxWidth,
+                logoMaxWidth: logoMaxWidth,
+                slotHeight: titleSlotHeight
+            )
 
             // Grid-Locked Dead-Center Primary CTA (`x = 50%`):
             // Left proportional wing (trailing): [<] when 2+ games
@@ -117,6 +116,45 @@ public struct MinimalSymmetricHeroBarView: View {
         }
         .id(game.id)
         .transition(.opacity)
+    }
+
+    // MARK: - Official Steam Game Logo Wordmark with Clean Typographic Fallback
+
+    @ViewBuilder
+    private func heroTitleOrLogo(
+        scale s: CGFloat,
+        titleMaxWidth: CGFloat,
+        logoMaxWidth: CGFloat,
+        slotHeight: CGFloat
+    ) -> some View {
+        Group {
+            if !isSnapshot,
+               let logoURL = game.localLogoURL,
+               let nsImage = SteamImageCache.shared.image(for: logoURL) {
+                Image(nsImage: nsImage)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(maxWidth: logoMaxWidth, maxHeight: slotHeight, alignment: .center)
+                    .shadow(
+                        color: Color.black.opacity(theme.isDark ? 0.45 : 0.42),
+                        radius: theme.isDark ? 10 : 6,
+                        x: 0,
+                        y: theme.isDark ? 3 : 1
+                    )
+                    .accessibilityLabel(game.title)
+            } else {
+                Text(game.title)
+                    .font(.system(size: MinimalSymmetricHeroBarSpec.titleFontSize * s, weight: .semibold))
+                    .tracking(MinimalSymmetricHeroBarSpec.titleTracking * s)
+                    .foregroundStyle(theme.primaryInk)
+                    .lineLimit(1)
+                    .minimumScaleFactor(MinimalSymmetricHeroBarSpec.titleMinimumScaleFactor)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: titleMaxWidth)
+                    .padding(.horizontal, viewport.horizontalPadding)
+            }
+        }
+        .frame(height: slotHeight, alignment: .bottom)
     }
 
     // MARK: - Controls (Pure Flat 2D, Zero Shadows)
