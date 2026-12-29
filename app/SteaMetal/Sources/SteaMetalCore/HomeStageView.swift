@@ -151,6 +151,8 @@ public struct HomeStageView: View {
     public var onResetTuneDefaults: (() -> Void)?
     public var initialTesterTab: ControllerTesterSubTab
     public var externalTesterTabBinding: Binding<ControllerTesterSubTab>?
+    public var focusedTuneRow: ControllerTuneFocusRow?
+    public var onTesterCommand: ((ControllerNavCommand) -> Void)?
     public var onClosePlayabilitySheet: (() -> Void)?
     public var onPlayabilitySheetCommand: ((ControllerNavCommand) -> Void)?
     public var onCheckUpdatesNow: (() -> Void)?
@@ -230,6 +232,8 @@ public struct HomeStageView: View {
         onResetTuneDefaults: (() -> Void)? = nil,
         initialTesterTab: ControllerTesterSubTab = .test,
         testerTabBinding: Binding<ControllerTesterSubTab>? = nil,
+        focusedTuneRow: ControllerTuneFocusRow? = nil,
+        onTesterCommand: ((ControllerNavCommand) -> Void)? = nil,
         onClosePlayabilitySheet: (() -> Void)? = nil,
         onPlayabilitySheetCommand: ((ControllerNavCommand) -> Void)? = nil,
         onCheckUpdatesNow: (() -> Void)? = nil,
@@ -298,6 +302,8 @@ public struct HomeStageView: View {
         self.onResetTuneDefaults = onResetTuneDefaults
         self.initialTesterTab = initialTesterTab
         self.externalTesterTabBinding = testerTabBinding
+        self.focusedTuneRow = focusedTuneRow
+        self.onTesterCommand = onTesterCommand
         self.onClosePlayabilitySheet = onClosePlayabilitySheet
         self.onPlayabilitySheetCommand = onPlayabilitySheetCommand
         self.onCheckUpdatesNow = onCheckUpdatesNow
@@ -583,6 +589,7 @@ public struct HomeStageView: View {
                         initialTab: initialTesterTab,
                         selectedTab: testerTabBindingResolved,
                         consolePromptInputMode: isConsoleModeActive ? consoleInputMode : nil,
+                        focusedTuneRow: focusedTuneRow,
                         onClose: { onCloseControllerTester?() },
                         onResetCircularity: { onResetCircularity?() },
                         onTestRumble: { l, r in onTestRumble?(l, r) },
@@ -927,16 +934,38 @@ public struct HomeStageView: View {
             }
         }
 
-        // Full keyboard navigation inside ControllerTesterWindowView (Test <-> Tune + Escape)
+        // Full keyboard navigation inside ControllerTesterWindowView (Test <-> Tune, Tune row controls, Escape)
         if testerDevice != nil {
             switch action {
             case .escape:
                 onCloseControllerTester?()
                 return true
             case .previousConsoleTab, .nextConsoleTab:
-                withAnimation(.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.32)) {
-                    testerTabBindingResolved.wrappedValue = (testerTabBindingResolved.wrappedValue == .test) ? .tune : .test
+                if let onTesterCommand {
+                    onTesterCommand(.testerToggleTab)
+                } else {
+                    withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
+                        testerTabBindingResolved.wrappedValue = (testerTabBindingResolved.wrappedValue == .test) ? .tune : .test
+                    }
                 }
+                return true
+            case .upArrow:
+                onTesterCommand?(.moveUp)
+                return true
+            case .downArrow:
+                onTesterCommand?(.moveDown)
+                return true
+            case .leftArrow:
+                onTesterCommand?(.moveLeft)
+                return true
+            case .rightArrow:
+                onTesterCommand?(.moveRight)
+                return true
+            case .returnKey:
+                onTesterCommand?(.confirm)
+                return true
+            case .resetPreset:
+                onTesterCommand?(.controllers)
                 return true
             default:
                 return false
@@ -1109,15 +1138,25 @@ public struct HomeStageView: View {
                 }
                 return true
             case .leftArrow:
-                withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
-                    cur.stepFocusedMenuSetting(delta: -1)
+                if cur.focusedRow == .volume {
+                    cur.nudgeVolumeContinuous(delta: -0.025)
                     consoleModeBinding.wrappedValue = cur
+                } else {
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                        cur.stepFocusedMenuSetting(delta: -1)
+                        consoleModeBinding.wrappedValue = cur
+                    }
                 }
                 return true
             case .rightArrow:
-                withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
-                    cur.stepFocusedMenuSetting(delta: 1)
+                if cur.focusedRow == .volume {
+                    cur.nudgeVolumeContinuous(delta: 0.025)
                     consoleModeBinding.wrappedValue = cur
+                } else {
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                        cur.stepFocusedMenuSetting(delta: 1)
+                        consoleModeBinding.wrappedValue = cur
+                    }
                 }
                 return true
             case .returnKey:
