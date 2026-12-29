@@ -933,22 +933,44 @@ public struct PlayabilityReportSheetView: View {
             Spacer()
 
             Button(action: onClose) {
-                Text("Close")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(ink)
-                    .padding(.horizontal, 16)
-                    .frame(height: 30)
-                    .background(Capsule().fill(softBg))
+                HStack(spacing: 6) {
+                    if let inputMode = consolePromptInputMode {
+                        ConsoleInputPromptView(
+                            glyph: .b,
+                            inputMode: inputMode,
+                            size: 16,
+                            onLightSurface: !isDark,
+                            compactKeyboard: true
+                        )
+                    }
+                    Text(isPresetFlipped && consolePromptInputMode != nil ? "Back" : "Close")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(ink)
+                }
+                .padding(.horizontal, consolePromptInputMode != nil ? 13 : 16)
+                .frame(height: 30)
+                .background(Capsule().fill(softBg))
             }
             .buttonStyle(FlatTactileButtonStyle(pressedScale: 0.96))
 
             Button(action: onProceedInstallOrPlay) {
-                Text(ctaTitle)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(theme.ctaForeground)
-                    .padding(.horizontal, 20)
-                    .frame(height: 30)
-                    .background(Capsule().fill(theme.ctaBackground))
+                HStack(spacing: 6) {
+                    if let inputMode = consolePromptInputMode, !isPresetFlipped {
+                        ConsoleInputPromptView(
+                            glyph: .a,
+                            inputMode: inputMode,
+                            size: 16,
+                            onLightSurface: isDark,
+                            compactKeyboard: true
+                        )
+                    }
+                    Text(ctaTitle)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(theme.ctaForeground)
+                }
+                .padding(.horizontal, consolePromptInputMode != nil ? 16 : 20)
+                .frame(height: 30)
+                .background(Capsule().fill(theme.ctaBackground))
             }
             .buttonStyle(FlatTactileButtonStyle(pressedScale: 0.96))
             .opacity(ctaEnabled ? 1.0 : 0.42)
