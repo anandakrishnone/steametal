@@ -118,6 +118,7 @@ public struct NotificationsSideDrawerView: View {
     public let drawerWidth: CGFloat
     public let updateChecker: AutoUpdateChecker
     public let activities: [NotificationActivityItem]
+    public let consolePromptInputMode: ConsolePromptInputMode?
     public let onClose: () -> Void
     public let onClearActivities: () -> Void
     public let onUpdateAction: () -> Void
@@ -140,6 +141,7 @@ public struct NotificationsSideDrawerView: View {
         drawerWidth: CGFloat = NotificationsDrawerSpec.width,
         updateChecker: AutoUpdateChecker,
         activities: [NotificationActivityItem] = [],
+        consolePromptInputMode: ConsolePromptInputMode? = nil,
         onClose: @escaping () -> Void,
         onClearActivities: @escaping () -> Void = {},
         onUpdateAction: @escaping () -> Void = {}
@@ -147,6 +149,7 @@ public struct NotificationsSideDrawerView: View {
         self.drawerWidth = drawerWidth
         self.updateChecker = updateChecker
         self.activities = activities
+        self.consolePromptInputMode = consolePromptInputMode
         self.onClose = onClose
         self.onClearActivities = onClearActivities
         self.onUpdateAction = onUpdateAction
@@ -177,6 +180,31 @@ public struct NotificationsSideDrawerView: View {
                 emptyStillnessBody
             } else {
                 recentActivityFeed
+            }
+
+            if let inputMode = consolePromptInputMode {
+                Rectangle()
+                    .fill(hairline)
+                    .frame(height: 1)
+
+                HStack(spacing: 16) {
+                    HStack(spacing: 6) {
+                        ConsoleInputPromptView(glyph: .a, inputMode: inputMode, size: 15, onLightSurface: false, compactKeyboard: true)
+                        Text("Check")
+                    }
+                    Spacer()
+                    Button(action: onClose) {
+                        HStack(spacing: 6) {
+                            ConsoleInputPromptView(glyph: .b, inputMode: inputMode, size: 15, onLightSurface: false, compactKeyboard: true)
+                            Text("Close")
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(mutedInk)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 12)
             }
         }
         .frame(width: drawerWidth)
