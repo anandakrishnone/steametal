@@ -4179,4 +4179,56 @@ final class SteaMetalTests: XCTestCase {
             XCTAssertFalse(contents.contains("\u{2014}"), "\(rel) must not contain em dashes")
         }
     }
+
+    // MARK: - 46. Locked 03A Pure Monochrome Precision System Tab, Direct Engine Select & Spinners
+
+    @MainActor
+    func testSystemTabMonochromePrecisionCleanHeadlineDirectEngineSelectAndZeroEmDashes() throws {
+        // 1. Clean hardware headline removes duplicate chip suffix already listed in the hardware ledger
+        XCTAssertEqual(
+            SystemStageView.cleanDeviceHeadline(from: "MacBook Pro 14\" (M4)", chipName: "Apple M4"),
+            "MacBook Pro 14\""
+        )
+        XCTAssertEqual(
+            SystemStageView.cleanDeviceHeadline(from: "MacBook Pro 16\" (M4 Max)", chipName: "Apple M4 Max"),
+            "MacBook Pro 16\""
+        )
+        XCTAssertEqual(
+            SystemStageView.cleanDeviceHeadline(from: "Mac mini (M3 Pro)", chipName: "Apple M3 Pro"),
+            "Mac mini"
+        )
+        XCTAssertEqual(
+            SystemStageView.cleanDeviceHeadline(from: "MacBook Air 13\"", chipName: "Apple M4"),
+            "MacBook Air 13\""
+        )
+
+        // 2. Canonical segmented Graphics Engine options order (Auto | DXMT | D3DMetal)
+        XCTAssertEqual(SystemStageView.engineOptions.map(\.label), ["Auto", "DXMT", "D3DMetal"])
+        XCTAssertEqual(SystemStageView.engineOptions.map(\.engine), [.autoMetal, .dxmt, .d3dMetal4])
+
+        // 3. Direct graphics engine selection updates AppFlowModel without blind cycling
+        let model = AppFlowModel(games: GameLibraryCatalog.defaultGames(resolveLocalArt: false), initialBeat: .home)
+        XCTAssertEqual(model.consoleMode.graphicsEngine, .autoMetal)
+        model.selectGraphicsEngine(.dxmt)
+        XCTAssertEqual(model.consoleMode.graphicsEngine, .dxmt)
+        model.selectGraphicsEngine(.d3dMetal4)
+        XCTAssertEqual(model.consoleMode.graphicsEngine, .d3dMetal4)
+        model.selectGraphicsEngine(.autoMetal)
+        XCTAssertEqual(model.consoleMode.graphicsEngine, .autoMetal)
+
+        // 4. Zero em dashes across touched System tab files
+        let packageRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        for rel in [
+            "Sources/SteaMetalCore/SystemStageView.swift",
+            "Sources/SteaMetalCore/HomeStageView.swift",
+            "Sources/SteaMetalCore/RootFlowView.swift",
+            "Tests/SteaMetalTests/SteaMetalTests.swift"
+        ] {
+            let contents = try String(contentsOf: packageRoot.appendingPathComponent(rel), encoding: .utf8)
+            XCTAssertFalse(contents.contains("\u{2014}"), "\(rel) must not contain em dashes")
+        }
+    }
 }
