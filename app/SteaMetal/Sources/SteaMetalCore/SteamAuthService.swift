@@ -48,17 +48,23 @@ public struct SteamProtoWriter: Sendable {
     }
 }
 
-// MARK: - Steam JWT Payload Decoder (SteamID + Expiration)
+// MARK: - Steam JWT Payload Decoder (SteamID + Expiration + Audience)
 
 public struct SteamJWTPayload: Sendable, Equatable {
     public let sub: String
     public let exp: TimeInterval?
     public let iss: String?
+    public let aud: [String]
 
-    public init(sub: String, exp: TimeInterval? = nil, iss: String? = nil) {
+    public init(sub: String, exp: TimeInterval? = nil, iss: String? = nil, aud: [String] = []) {
         self.sub = sub
         self.exp = exp
         self.iss = iss
+        self.aud = aud
+    }
+
+    public var supportsMobileTokenRefresh: Bool {
+        aud.contains("mobile")
     }
 
     public static func decode(token: String) -> SteamJWTPayload? {
@@ -82,7 +88,12 @@ public struct SteamJWTPayload: Sendable, Equatable {
             return nil
         }()
         let iss = json["iss"] as? String
-        return SteamJWTPayload(sub: sub, exp: exp, iss: iss)
+        let aud: [String] = {
+            if let arr = json["aud"] as? [String] { return arr }
+            if let single = json["aud"] as? String { return [single] }
+            return []
+        }()
+        return SteamJWTPayload(sub: sub, exp: exp, iss: iss, aud: aud)
     }
 }
 
@@ -390,12 +401,32 @@ public struct LiveSteamAuthService: SteamAuthServicing {
         baseURL.appendingPathComponent("GenerateAccessTokenForApp/v1/")
     }
 
+    public static let finalizeLoginURL = URL(
+        string: "https://login.steampowered.com/jwt/finalizelogin"
+    )!
+
+    /// MobileApp platform headers required by Valve for HTTP Web API `GenerateAccessTokenForApp/v1/`.
+    public static let mobileAppHeaders: [String: String] = [
+        "User-Agent": "okhttp/4.9.2",
+        "Cookie": "mobileClient=android; mobileClientVersion=777777 3.10.3"
+    ]
+
     public func beginQRSession() async throws -> SteamQRSession {
+        var deviceDetails = SteamProtoWriter()
+        deviceDetails.writeString(field: 1, value: Self.deviceFriendlyName)
+        deviceDetails.writeVarint(field: 2, value: 3) // EAuthTokenPlatformType_MobileApp
+
         var writer = SteamProtoWriter()
         writer.writeString(field: 1, value: Self.deviceFriendlyName)
-        writer.writeVarint(field: 2, value: 1) // EAuthTokenPlatformType_SteamClient
+        writer.writeVarint(field: 2, value: 3) // EAuthTokenPlatformType_MobileApp
+        writer.writeBytes(field: 3, bytes: deviceDetails.data)
+        writer.writeString(field: 4, value: "Mobile")
 
-        let (data, http) = try await postProtobuf(to: Self.beginQRURL, writer: writer)
+        let (data, http) = try await postProtobuf(
+            to: Self.beginQRURL,
+            writer: writer,
+            extraHeaders: Self.mobileAppHeaders
+        )
         try validateHTTPAndEResult(http)
 
         struct QRPayload: Decodable {
@@ -515,17 +546,27 @@ public struct LiveSteamAuthService: SteamAuthServicing {
             exponentHex: expHex
         )
 
-        // Step 3: Begin credentials auth session via POST protobuf
+        // Step 3: Begin credentials auth session via POST protobuf (MobileApp platform enables HTTP token refresh)
+        var deviceDetails = SteamProtoWriter()
+        deviceDetails.writeString(field: 1, value: Self.deviceFriendlyName)
+        deviceDetails.writeVarint(field: 2, value: 3) // EAuthTokenPlatformType_MobileApp
+
         var credWriter = SteamProtoWriter()
         credWriter.writeString(field: 1, value: Self.deviceFriendlyName)
         credWriter.writeString(field: 2, value: trimmedAccount)
         credWriter.writeString(field: 3, value: encryptedPassword)
         credWriter.writeVarint(field: 4, value: timestamp)
         credWriter.writeVarint(field: 5, value: 1) // remember_login = true
-        credWriter.writeVarint(field: 6, value: 1) // platform_type = SteamClient
+        credWriter.writeVarint(field: 6, value: 3) // platform_type = MobileApp
         credWriter.writeVarint(field: 7, value: 1) // persistence = Persistent
+        credWriter.writeString(field: 8, value: "Mobile") // website_id
+        credWriter.writeBytes(field: 9, bytes: deviceDetails.data)
 
-        let (credData, credHTTP) = try await postProtobuf(to: Self.beginCredentialsURL, writer: credWriter)
+        let (credData, credHTTP) = try await postProtobuf(
+            to: Self.beginCredentialsURL,
+            writer: credWriter,
+            extraHeaders: Self.mobileAppHeaders
+        )
         if let eResult = httpEResult(credHTTP), eResult == 5 || eResult == 20 {
             throw SteamAuthError.invalidCredentials
         }
@@ -645,24 +686,183 @@ public struct LiveSteamAuthService: SteamAuthServicing {
         guard !refreshToken.isEmpty, let steamIDNum = UInt64(steamID) else {
             throw SteamAuthError.malformedResponse
         }
+
+        // Strategy 1: IAuthenticationService/GenerateAccessTokenForApp/v1/ (works natively for MobileApp tokens)
         var writer = SteamProtoWriter()
         writer.writeString(field: 1, value: refreshToken)
         writer.writeFixed64(field: 2, value: steamIDNum)
+        writer.writeVarint(field: 3, value: 0) // k_ETokenRenewalType_None
 
-        let (data, http) = try await postProtobuf(to: Self.generateAccessTokenURL, writer: writer)
-        try validateHTTPAndEResult(http)
+        let payload = SteamJWTPayload.decode(token: refreshToken)
+        let extraHeaders = (payload?.supportsMobileTokenRefresh == true) ? Self.mobileAppHeaders : [:]
 
-        struct TokenPayload: Decodable {
-            struct Body: Decodable {
-                let access_token: String?
+        var primaryError: Error?
+        do {
+            let (data, http) = try await postProtobuf(
+                to: Self.generateAccessTokenURL,
+                writer: writer,
+                extraHeaders: extraHeaders
+            )
+            try validateHTTPAndEResult(http)
+
+            struct TokenPayload: Decodable {
+                struct Body: Decodable {
+                    let access_token: String?
+                }
+                let response: Body
             }
-            let response: Body
+
+            if let decoded = try? JSONDecoder().decode(TokenPayload.self, from: data),
+               let token = decoded.response.access_token, !token.isEmpty {
+                return token
+            }
+            primaryError = SteamAuthError.malformedResponse
+        } catch {
+            primaryError = error
         }
 
-        guard let decoded = try? JSONDecoder().decode(TokenPayload.self, from: data),
-              let token = decoded.response.access_token, !token.isEmpty else {
+        // Strategy 2: Steam web session finalizelogin exchange (recovers existing SteamClient / WebBrowser tokens
+        // when Valve rejects direct HTTP GenerateAccessTokenForApp with EResult 15 AccessDenied)
+        if let finalizedToken = try? await refreshAccessTokenViaFinalizeLogin(
+            refreshToken: refreshToken,
+            steamID: steamID
+        ), !finalizedToken.isEmpty {
+            return finalizedToken
+        }
+
+        throw primaryError ?? SteamAuthError.sessionExpired
+    }
+
+    /// Exchanges a web-capable refresh token (`SteamClient` / `WebBrowser`) via `login.steampowered.com/jwt/finalizelogin`
+    /// and extracts the freshly minted access token from the `steamLoginSecure` Set-Cookie header.
+    public func refreshAccessTokenViaFinalizeLogin(refreshToken: String, steamID: String) async throws -> String {
+        let sessionID = Self.randomHexSessionID()
+        let boundary = "SteaMetalBoundary\(UUID().uuidString.replacingOccurrences(of: "-", with: ""))"
+        let finalizeBody = Self.multipartFormData(
+            fields: [
+                ("nonce", refreshToken),
+                ("sessionid", sessionID),
+                ("redir", "https://steamcommunity.com/login/home/?goto=")
+            ],
+            boundary: boundary
+        )
+
+        var req = URLRequest(url: Self.finalizeLoginURL)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 12.0
+        req.httpShouldHandleCookies = false
+        req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        req.setValue("https://steamcommunity.com", forHTTPHeaderField: "Origin")
+        req.setValue("https://steamcommunity.com/", forHTTPHeaderField: "Referer")
+        req.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
+        req.httpBody = finalizeBody
+
+        let (data, response) = try await session.data(for: req)
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            throw SteamAuthError.networkFailure("Steam finalize login failed.")
+        }
+
+        struct FinalizePayload: Decodable {
+            struct TransferParams: Decodable {
+                let nonce: String?
+                let auth: String?
+            }
+            struct TransferInfo: Decodable {
+                let url: String?
+                let params: TransferParams?
+            }
+            let steamID: String?
+            let transfer_info: [TransferInfo]?
+            let error: Int?
+        }
+
+        guard let decoded = try? JSONDecoder().decode(FinalizePayload.self, from: data) else {
             throw SteamAuthError.malformedResponse
         }
+        if let errCode = decoded.error, errCode != 1 {
+            throw SteamAuthError.sessionExpired
+        }
+        guard let transfers = decoded.transfer_info, !transfers.isEmpty else {
+            throw SteamAuthError.malformedResponse
+        }
+
+        let resolvedSteamID = (decoded.steamID?.isEmpty == false) ? decoded.steamID! : steamID
+        let prioritized = transfers.sorted { lhs, rhs in
+            let lhsPreferred = (lhs.url ?? "").contains("steamcommunity.com") || (lhs.url ?? "").contains("store.steampowered.com")
+            let rhsPreferred = (rhs.url ?? "").contains("steamcommunity.com") || (rhs.url ?? "").contains("store.steampowered.com")
+            return lhsPreferred && !rhsPreferred
+        }
+
+        for transfer in prioritized {
+            guard let urlStr = transfer.url,
+                  let transferURL = URL(string: urlStr),
+                  let nonce = transfer.params?.nonce, !nonce.isEmpty,
+                  let auth = transfer.params?.auth, !auth.isEmpty else {
+                continue
+            }
+
+            let tBoundary = "SteaMetalTransfer\(UUID().uuidString.replacingOccurrences(of: "-", with: ""))"
+            var tReq = URLRequest(url: transferURL)
+            tReq.httpMethod = "POST"
+            tReq.timeoutInterval = 12.0
+            tReq.httpShouldHandleCookies = false
+            tReq.setValue("multipart/form-data; boundary=\(tBoundary)", forHTTPHeaderField: "Content-Type")
+            tReq.setValue("https://steamcommunity.com", forHTTPHeaderField: "Origin")
+            tReq.setValue("https://steamcommunity.com/", forHTTPHeaderField: "Referer")
+            tReq.httpBody = Self.multipartFormData(
+                fields: [
+                    ("steamID", resolvedSteamID),
+                    ("nonce", nonce),
+                    ("auth", auth)
+                ],
+                boundary: tBoundary
+            )
+
+            guard let (_, tResponse) = try? await session.data(for: tReq),
+                  let tHTTP = tResponse as? HTTPURLResponse,
+                  (200...399).contains(tHTTP.statusCode) else {
+                continue
+            }
+
+            if let token = Self.extractAccessToken(fromHTTPResponse: tHTTP, url: transferURL) {
+                return token
+            }
+        }
+
+        throw SteamAuthError.sessionExpired
+    }
+
+    /// Parses a freshly minted access token from `Set-Cookie: steamLoginSecure=<steamid>%7C%7C<access_token>`.
+    public static func extractAccessToken(fromHTTPResponse http: HTTPURLResponse, url: URL) -> String? {
+        var stringHeaders: [String: String] = [:]
+        for (k, v) in http.allHeaderFields {
+            stringHeaders[String(describing: k)] = String(describing: v)
+        }
+        let cookies = HTTPCookie.cookies(withResponseHeaderFields: stringHeaders, for: url)
+        for cookie in cookies where cookie.name.caseInsensitiveCompare("steamLoginSecure") == .orderedSame {
+            if let token = extractAccessToken(fromSteamLoginSecureValue: cookie.value) {
+                return token
+            }
+        }
+        for (k, v) in stringHeaders where k.lowercased() == "set-cookie" {
+            for segment in v.components(separatedBy: ";") {
+                let trimmed = segment.trimmingCharacters(in: .whitespacesAndNewlines)
+                if trimmed.lowercased().hasPrefix("steamloginsecure=") {
+                    let rawVal = String(trimmed.dropFirst("steamloginsecure=".count))
+                    if let token = extractAccessToken(fromSteamLoginSecureValue: rawVal) {
+                        return token
+                    }
+                }
+            }
+        }
+        return nil
+    }
+
+    public static func extractAccessToken(fromSteamLoginSecureValue rawValue: String) -> String? {
+        let decoded = rawValue.removingPercentEncoding ?? rawValue
+        guard let separator = decoded.range(of: "||") else { return nil }
+        let token = String(decoded[separator.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !token.isEmpty else { return nil }
         return token
     }
 
@@ -684,7 +884,11 @@ public struct LiveSteamAuthService: SteamAuthServicing {
         return (data, http)
     }
 
-    private func postProtobuf(to baseURL: URL, writer: SteamProtoWriter) async throws -> (Data, HTTPURLResponse) {
+    private func postProtobuf(
+        to baseURL: URL,
+        writer: SteamProtoWriter,
+        extraHeaders: [String: String] = [:]
+    ) async throws -> (Data, HTTPURLResponse) {
         var comps = URLComponents(url: baseURL, resolvingAgainstBaseURL: false)!
         comps.queryItems = [URLQueryItem(name: "format", value: "json")]
 
@@ -692,6 +896,9 @@ public struct LiveSteamAuthService: SteamAuthServicing {
         req.httpMethod = "POST"
         req.timeoutInterval = 12.0
         req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        for (header, value) in extraHeaders {
+            req.setValue(value, forHTTPHeaderField: header)
+        }
 
         let encodedProto = Self.formPercentEncode(writer.base64EncodedString())
         req.httpBody = Data("input_protobuf_encoded=\(encodedProto)".utf8)
@@ -701,6 +908,21 @@ public struct LiveSteamAuthService: SteamAuthServicing {
             throw SteamAuthError.networkFailure("No HTTP response from Steam.")
         }
         return (data, http)
+    }
+
+    private static func randomHexSessionID() -> String {
+        (0..<12).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
+    }
+
+    private static func multipartFormData(fields: [(String, String)], boundary: String) -> Data {
+        var body = Data()
+        for (name, value) in fields {
+            body.append(Data("--\(boundary)\r\n".utf8))
+            body.append(Data("Content-Disposition: form-data; name=\"\(name)\"\r\n\r\n".utf8))
+            body.append(Data("\(value)\r\n".utf8))
+        }
+        body.append(Data("--\(boundary)--\r\n".utf8))
+        return body
     }
 
     private func httpEResult(_ http: HTTPURLResponse) -> Int? {
