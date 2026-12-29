@@ -29,14 +29,28 @@ public struct ControllerTesterWindowView: View {
     public let onToggleVibration: () -> Void
     public let onResetTuneDefaults: () -> Void
 
-    @State private var activeTab: ControllerTesterSubTab
+    public let externalSelectedTab: Binding<ControllerTesterSubTab>?
+    @State private var fallbackTab: ControllerTesterSubTab
     @State private var pulsingMotorID: String?
     @State private var rumbleStatusText: String = "Ready"
+
+    private var activeTab: ControllerTesterSubTab {
+        externalSelectedTab?.wrappedValue ?? fallbackTab
+    }
+
+    private func setActiveTab(_ tab: ControllerTesterSubTab) {
+        if let externalSelectedTab {
+            externalSelectedTab.wrappedValue = tab
+        } else {
+            fallbackTab = tab
+        }
+    }
 
     public init(
         device: ConnectedControllerDevice,
         diagnostics: LiveGamepadDiagnosticState,
         initialTab: ControllerTesterSubTab = .test,
+        selectedTab: Binding<ControllerTesterSubTab>? = nil,
         onClose: @escaping () -> Void,
         onResetCircularity: @escaping () -> Void = {},
         onTestRumble: @escaping (_ left: Bool, _ right: Bool) -> Void = { _, _ in },
@@ -49,7 +63,8 @@ public struct ControllerTesterWindowView: View {
     ) {
         self.device = device
         self.diagnostics = diagnostics
-        self._activeTab = State(initialValue: initialTab)
+        self.externalSelectedTab = selectedTab
+        self._fallbackTab = State(initialValue: initialTab)
         self.onClose = onClose
         self.onResetCircularity = onResetCircularity
         self.onTestRumble = onTestRumble
@@ -165,7 +180,7 @@ public struct ControllerTesterWindowView: View {
                     let isSelected = activeTab == tab
                     Button {
                         withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
-                            activeTab = tab
+                            setActiveTab(tab)
                         }
                     } label: {
                         HStack(spacing: 5) {
