@@ -1861,7 +1861,7 @@ public struct ConsoleModeView: View {
                                 )
                             } else {
                                 ConnectionSymbolView(
-                                    connection: .usbC,
+                                    connection: activeDevice?.connection ?? .usbC,
                                     scale: 0.78,
                                     strokeOpacity: 0.76,
                                     color: iconColor
