@@ -331,22 +331,26 @@ public struct HomeStageView: View {
     public var body: some View {
         GeometryReader { windowProxy in
             let viewport = SteaMetalViewport(size: windowProxy.size)
-            let hasDesktopOverlay = isControllersPanelOpen
-                || isNotificationsPanelOpen
-                || testerDevice != nil
-                || playabilitySheetGame != nil
+            let isDrawerOpen = (isControllersPanelOpen || isNotificationsPanelOpen) && !isConsoleModeActive
             let hasModalOverlay = testerDevice != nil || playabilitySheetGame != nil
+            let hasDesktopOverlay = isDrawerOpen || hasModalOverlay
+            let isDrawerOnlyOverlay = isDrawerOpen && !hasModalOverlay
+            let headerEdgePadding = max(28, min(44, viewport.horizontalPadding))
+            let topScale = min(viewport.scale, 1.08)
 
             ZStack {
                 theme.canvasBackground
                     .ignoresSafeArea()
 
                 if !isConsoleModeActive {
-                    desktopModeLayer(viewport: viewport)
-                        .blur(radius: hasDesktopOverlay ? 18 : 0)
-                        .allowsHitTesting(!hasDesktopOverlay)
-                        .animation(isSnapshot ? nil : SteaMetalTheme.Motion.glide, value: hasDesktopOverlay)
-                        .transition(Self.desktopModeTransition)
+                    desktopModeLayer(
+                        viewport: viewport,
+                        hideRightHeaderActions: isDrawerOnlyOverlay
+                    )
+                    .blur(radius: hasDesktopOverlay ? 18 : 0)
+                    .allowsHitTesting(!hasDesktopOverlay)
+                    .animation(isSnapshot ? nil : SteaMetalTheme.Motion.glide, value: hasDesktopOverlay)
+                    .transition(Self.desktopModeTransition)
                 } else {
                     ConsoleModeView(
                         games: games,
@@ -461,6 +465,37 @@ public struct HomeStageView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     .transition(Self.drawerTransition)
                     .zIndex(60)
+                }
+
+                if isDrawerOnlyOverlay {
+                    // Keep top-right header controls crisp and interactive directly above the drawer scrim
+                    HomeHeaderRightActionsView(
+                        isAllGamesOpen: effectiveAllGamesOpen,
+                        isNotificationsPanelOpen: isNotificationsPanelOpen,
+                        hasNotificationBadge: hasNotificationBadge,
+                        isUpdateReadyBadge: isUpdateReadyBadge,
+                        isControllersPanelOpen: isControllersPanelOpen,
+                        gameCount: currentTab == .library ? games.count : 0,
+                        isControllerConnected: !connectedDevices.isEmpty,
+                        controllerPromptStyle: connectedDevices.first?.effectivePromptStyle ?? controllerPromptStyle,
+                        onEnterConsoleMode: {
+                            setNotificationsPanelOpen(false)
+                            setControllersPanelOpen(false)
+                            setConsoleModeActive(true)
+                        },
+                        onToggleNotifications: { toggleNotificationsPanel() },
+                        onToggleControllers: { toggleControllersPanel() },
+                        onOpenAllGames: {
+                            setNotificationsPanelOpen(false)
+                            setControllersPanelOpen(false)
+                            setAllGamesOpen(true)
+                        }
+                    )
+                    .frame(height: 44)
+                    .padding(.top, (30.0 * topScale).rounded())
+                    .padding(.trailing, headerEdgePadding)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .zIndex(62)
                 }
 
                 if let testerDevice {
@@ -579,7 +614,10 @@ public struct HomeStageView: View {
 
     // MARK: - Desktop Mode Shell & Console Mode Key Routing
 
-    private func desktopModeLayer(viewport: SteaMetalViewport) -> some View {
+    private func desktopModeLayer(
+        viewport: SteaMetalViewport,
+        hideRightHeaderActions: Bool = false
+    ) -> some View {
         let headerEdgePadding = max(28, min(44, viewport.horizontalPadding))
         let topScale = min(viewport.scale, 1.08)
 
@@ -595,11 +633,20 @@ public struct HomeStageView: View {
                 gameCount: currentTab == .library ? games.count : 0,
                 isControllerConnected: !connectedDevices.isEmpty,
                 controllerPromptStyle: connectedDevices.first?.effectivePromptStyle ?? controllerPromptStyle,
-                onEnterConsoleMode: { setConsoleModeActive(true) },
+                hideRightActions: hideRightHeaderActions,
+                onEnterConsoleMode: {
+                    setNotificationsPanelOpen(false)
+                    setControllersPanelOpen(false)
+                    setConsoleModeActive(true)
+                },
                 onSelectLibraryCarousel: { setAllGamesOpen(false) },
                 onToggleNotifications: { toggleNotificationsPanel() },
                 onToggleControllers: { toggleControllersPanel() },
-                onOpenAllGames: { setAllGamesOpen(true) }
+                onOpenAllGames: {
+                    setNotificationsPanelOpen(false)
+                    setControllersPanelOpen(false)
+                    setAllGamesOpen(true)
+                }
             )
             .frame(maxWidth: .infinity)
             .padding(.horizontal, headerEdgePadding)
@@ -944,7 +991,7 @@ public struct HomeStageView: View {
 
         if cur.activeTab == .library {
             if action == .leftArrow {
-                let count = min(games.count, ConsoleModeSpec.shelfVisibleCount)
+                let count = games.count
                 guard count > 0 else { return true }
                 cur.heroDirection = -1
                 consoleModeBinding.wrappedValue = cur
@@ -952,7 +999,7 @@ public struct HomeStageView: View {
                 return true
             }
             if action == .rightArrow {
-                let count = min(games.count, ConsoleModeSpec.shelfVisibleCount)
+                let count = games.count
                 guard count > 0 else { return true }
                 cur.heroDirection = 1
                 consoleModeBinding.wrappedValue = cur
