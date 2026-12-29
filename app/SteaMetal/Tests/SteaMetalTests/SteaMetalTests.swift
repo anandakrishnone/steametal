@@ -4786,5 +4786,36 @@ final class SteaMetalTests: XCTestCase {
         XCTAssertEqual(store.load()?.accessToken, freshAccess)
         try store.clear()
         XCTAssertFalse(FileManager.default.fileExists(atPath: fallbackURL.path))
+
+        // 7. When Valve offers both deviceCode (3) and deviceConfirmation (4), prefer one-tap mobile approval with code fallback
+        let keyAttrs: [String: Any] = [
+            kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
+            kSecAttrKeySizeInBits as String: 2048
+        ]
+        var rsaErr: Unmanaged<CFError>?
+        let privKey = try XCTUnwrap(SecKeyCreateRandomKey(keyAttrs as CFDictionary, &rsaErr))
+        let pubKey = try XCTUnwrap(SecKeyCopyPublicKey(privKey))
+        let pubDER = try XCTUnwrap(SecKeyCopyExternalRepresentation(pubKey, &rsaErr) as Data?)
+        let (modHex, expHex) = try extractRSAModulusAndExponentHex(fromPKCS1DER: pubDER)
+
+        MockSteamURLProtocol.handler = { req in
+            let urlStr = req.url?.absoluteString ?? ""
+            let resp = HTTPURLResponse(
+                url: req.url!,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: ["x-eresult": "1", "Content-Type": "application/json"]
+            )!
+            if urlStr.contains("GetPasswordRSAPublicKey") {
+                return (resp, Data("{\"response\":{\"publickey_mod\":\"\(modHex)\",\"publickey_exp\":\"\(expHex)\",\"timestamp\":\"1735000000\"}}".utf8))
+            }
+            if urlStr.contains("BeginAuthSessionViaCredentials") {
+                return (resp, Data("{\"response\":{\"client_id\":\"9999\",\"request_id\":\"AQIDBA==\",\"interval\":5.0,\"steamid\":\"76561198012345678\",\"allowed_confirmations\":[{\"confirmation_type\":3},{\"confirmation_type\":4}]}}".utf8))
+            }
+            return (resp, Data("{\"response\":{}}".utf8))
+        }
+        let guardResult = try await authService.signInWithCredentials(accountName: "anandakrishnone", password: "secret")
+        XCTAssertEqual(guardResult.challenge?.codeType, .deviceConfirmation)
+        XCTAssertEqual(guardResult.challenge?.allowsCodeFallback, true)
     }
 }
