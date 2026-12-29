@@ -573,7 +573,7 @@ public struct LiveAutoUpdateInstaller: UpdateInstalling {
 @Observable
 public final class AutoUpdateChecker {
     public static let defaultEndpoint = URL(string: "https://api.github.com/repos/anandakrishnone/steametal/releases?per_page=10")!
-    public static let fallbackAppVersion = SteaMetalVersion(major: 0, minor: 3, patch: 0, prerelease: "beta")
+    public static let fallbackAppVersion = SteaMetalVersion(major: 0, minor: 4, patch: 0, prerelease: "beta")
     public static var currentAppVersion: SteaMetalVersion {
         if let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
            let parsed = SteaMetalVersion(parsing: short) {
