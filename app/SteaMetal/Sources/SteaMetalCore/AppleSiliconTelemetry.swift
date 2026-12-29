@@ -163,6 +163,7 @@ public final class AppleSiliconTelemetrySampler: Sendable {
     private let totalMemoryGB: Double
     private let metalMaxWorkingSetGB: Double
     private let metalDeviceName: String
+    private let metalDevice: (any MTLDevice)?
 
     public init() {
         var initial = MutableState()
@@ -177,7 +178,9 @@ public final class AppleSiliconTelemetrySampler: Sendable {
             self.totalMemoryGB = Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824.0
         }
 
-        if let dev = MTLCreateSystemDefaultDevice() {
+        let dev = MTLCreateSystemDefaultDevice()
+        self.metalDevice = dev
+        if let dev {
             self.metalMaxWorkingSetGB = Double(dev.recommendedMaxWorkingSetSize) / 1_073_741_824.0
             self.metalDeviceName = dev.name
         } else {
@@ -208,7 +211,7 @@ public final class AppleSiliconTelemetrySampler: Sendable {
         let appMB = readCurrentProcessMemoryMB()
         let wine: (count: Int, rssMB: Double) = includeWineProcessScan ? readWineMemoryStats() : (0, 0.0)
         let metalAllocMB: Double = {
-            guard let dev = MTLCreateSystemDefaultDevice() else { return 0 }
+            guard let dev = metalDevice else { return 0 }
             return Double(dev.currentAllocatedSize) / 1_048_576.0
         }()
 
