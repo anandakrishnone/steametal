@@ -1,6 +1,7 @@
 import Foundation
 import GameController
 import CoreHaptics
+import IOKit
 import Observation
 import Darwin
 
@@ -408,6 +409,7 @@ public final class ControllerHubModel {
     private var lastEventNs: UInt64 = 0
     private var smoothedIntervalMs: Double = 0
     private var stickRepeatTask: Task<Void, Never>?
+    private var batteryRefreshTask: Task<Void, Never>?
     private var activeStickDirection: ControllerNavCommand?
     private var isMonitoringHardware = false
     private let logStore: SteaMetalLogStore?
@@ -649,6 +651,7 @@ public final class ControllerHubModel {
         }
 
         bindLiveInput(id: id, controller: controller)
+        scheduleBatteryRefreshIfNeeded()
         logStore?.append(level: .notice, category: .controller, message: "Connected \(device.name) via \(device.connection.rawValue).")
         onDeviceConnected?(device)
     }
@@ -656,6 +659,10 @@ public final class ControllerHubModel {
     private func handleHardwareDisconnect(_ controller: GCController) {
         let id = ObjectIdentifier(controller).debugDescription
         activeControllers.removeValue(forKey: id)
+        if activeControllers.isEmpty {
+            batteryRefreshTask?.cancel()
+            batteryRefreshTask = nil
+        }
         if let removed = devices.first(where: { $0.id == id }) {
             logStore?.append(level: .info, category: .controller, message: "Disconnected \(removed.name).")
         }
@@ -668,8 +675,69 @@ public final class ControllerHubModel {
         }
     }
 
+    private func scheduleBatteryRefreshIfNeeded() {
+        batteryRefreshTask?.cancel()
+        guard !activeControllers.isEmpty else {
+            batteryRefreshTask = nil
+            return
+        }
+        batteryRefreshTask = Task { @MainActor [weak self] in
+            // Initial delayed refresh catches Bluetooth GATT battery reports arriving right after pairing
+            try? await Task.sleep(for: .milliseconds(1500))
+            guard let self, !Task.isCancelled, !self.activeControllers.isEmpty else { return }
+            self.refreshConnectedBatteries()
+
+            while !Task.isCancelled && !self.activeControllers.isEmpty {
+                try? await Task.sleep(for: .seconds(30))
+                guard !Task.isCancelled, !self.activeControllers.isEmpty else { return }
+                self.refreshConnectedBatteries()
+            }
+        }
+    }
+
+    private func refreshConnectedBatteries() {
+        for idx in devices.indices {
+            let cur = devices[idx]
+            guard cur.connection != .usbC, let controller = activeControllers[cur.id] else { continue }
+            var updatedPct: Int? = nil
+            if let batt = controller.battery {
+                updatedPct = Self.resolveBatteryPercent(
+                    level: batt.batteryLevel,
+                    state: batt.batteryState,
+                    isWired: false
+                )
+            }
+            if updatedPct == nil {
+                updatedPct = Self.readIOKitBatteryPercent(
+                    productName: controller.vendorName ?? controller.productCategory
+                )
+            }
+            guard updatedPct != cur.batteryPercent else { continue }
+            devices[idx] = ConnectedControllerDevice(
+                id: cur.id,
+                kind: cur.kind,
+                name: cur.name,
+                connection: cur.connection,
+                batteryPercent: updatedPct,
+                supportsHaptics: cur.supportsHaptics,
+                deadzonePercent: cur.deadzonePercent,
+                responseCurve: cur.responseCurve,
+                promptStyle: cur.promptStyle,
+                vibrationEnabled: cur.vibrationEnabled,
+                vibrationIntensity: cur.vibrationIntensity
+            )
+        }
+    }
+
     private func bindLiveInput(id: String, controller: GCController) {
         guard let pad = controller.extendedGamepad else { return }
+
+        // Defer macOS system Home/Share gestures (e.g. Apple Games overlay) to SteaMetal Console Mode
+        pad.buttonHome?.preferredSystemGestureState = .disabled
+        controller.physicalInputProfile.buttons[GCInputButtonHome]?.preferredSystemGestureState = .disabled
+        if let xbox = pad as? GCXboxGamepad {
+            xbox.buttonShare?.preferredSystemGestureState = .disabled
+        }
 
         pad.valueChangedHandler = { [weak self] gamepad, _ in
             let nowNs = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
@@ -770,6 +838,11 @@ public final class ControllerHubModel {
         // Route buttons into full Controller UI Navigation unless the live hardware tester is capturing inputs
         guard !isTesterWindowOpen else { return }
 
+        // Universal never-hijacked Console Mode chord: Select + Start (View + Menu)
+        let isSelectStartCombo = pressed.contains(.options)
+            && pressed.contains(.menu)
+            && (newlyPressed.contains(.options) || newlyPressed.contains(.menu))
+
         if newlyPressed.contains(.dpadLeft) { dispatchNav(.moveLeft) }
         if newlyPressed.contains(.dpadRight) { dispatchNav(.moveRight) }
         if newlyPressed.contains(.dpadUp) { dispatchNav(.moveUp) }
@@ -780,8 +853,12 @@ public final class ControllerHubModel {
         if newlyPressed.contains(.east) { dispatchNav(.back) }
         if newlyPressed.contains(.west) { dispatchNav(.tune) }
         if newlyPressed.contains(.north) { dispatchNav(.controllers) }
-        if newlyPressed.contains(.menu) { dispatchNav(.info) }
-        if newlyPressed.contains(.home) { dispatchNav(.toggleConsoleMode) }
+        if isSelectStartCombo {
+            dispatchNav(.toggleConsoleMode)
+        } else {
+            if newlyPressed.contains(.menu) { dispatchNav(.info) }
+            if newlyPressed.contains(.home) { dispatchNav(.toggleConsoleMode) }
+        }
 
         handleAnalogStickNavigation(leftStick: leftStick, deviceID: deviceID)
     }
@@ -856,11 +933,92 @@ public final class ControllerHubModel {
         return .generic
     }
 
+    /// Pure battery percentage resolver that never turns unreported `0.0` / `.unknown` firmware
+    /// readings into a fake coral `0%` empty battery indicator.
+    public nonisolated static func resolveBatteryPercent(
+        level: Float,
+        state: GCDeviceBattery.State,
+        isWired: Bool
+    ) -> Int? {
+        if isWired { return nil }
+        if state == .unknown {
+            return level > 0.01 ? max(1, min(100, Int((level * 100.0).rounded()))) : nil
+        }
+        if level <= 0.0 { return nil }
+        return max(1, min(100, Int((level * 100.0).rounded())))
+    }
+
+    /// Secondary IOKit HID battery lookup (`AppleDeviceManagementHIDEventService` and `IOHIDDevice`)
+    /// for controllers whose battery percentage is exposed in IORegistry while `GCDeviceBattery` reports nil/unknown.
+    public nonisolated static func readIOKitBatteryPercent(productName: String?) -> Int? {
+        let query = productName?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased() ?? ""
+        let serviceClasses = ["AppleDeviceManagementHIDEventService", "IOHIDDevice"]
+
+        for serviceClass in serviceClasses {
+            guard let matching = IOServiceMatching(serviceClass) else { continue }
+            var iterator: io_iterator_t = 0
+            let kr = IOServiceGetMatchingServices(kIOMainPortDefault, matching, &iterator)
+            guard kr == KERN_SUCCESS else { continue }
+            defer { IOObjectRelease(iterator) }
+
+            var entry = IOIteratorNext(iterator)
+            while entry != 0 {
+                defer {
+                    IOObjectRelease(entry)
+                    entry = IOIteratorNext(iterator)
+                }
+
+                guard let rawBattery = IORegistryEntryCreateCFProperty(
+                    entry,
+                    "BatteryPercent" as CFString,
+                    kCFAllocatorDefault,
+                    0
+                )?.takeRetainedValue() as? NSNumber else {
+                    continue
+                }
+                let pct = rawBattery.intValue
+                guard pct > 0 && pct <= 100 else { continue }
+
+                let entryProduct = (IORegistryEntryCreateCFProperty(
+                    entry,
+                    "Product" as CFString,
+                    kCFAllocatorDefault,
+                    0
+                )?.takeRetainedValue() as? String)?.lowercased() ?? ""
+
+                if !query.isEmpty && !entryProduct.isEmpty {
+                    if entryProduct.contains(query) || query.contains(entryProduct) {
+                        return pct
+                    }
+                    let queryTokens = query.split(separator: " ").filter { $0.count >= 4 }
+                    if queryTokens.contains(where: { entryProduct.contains($0) }) {
+                        return pct
+                    }
+                }
+            }
+        }
+        return nil
+    }
+
     private static func classifyDevice(id: String, controller: GCController) -> ConnectedControllerDevice {
         let kind = classifyHardwareKind(vendorName: controller.vendorName, productCategory: controller.productCategory)
         let isWired = (controller.battery == nil) || (controller.battery?.batteryState == .charging && controller.battery?.batteryLevel == 1.0 && controller.isAttachedToDevice)
         let conn: ControllerConnectionType = isWired ? .usbC : .bluetooth
-        let batteryPct: Int? = isWired ? nil : controller.battery.map { Int(($0.batteryLevel * 100.0).rounded()) }
+        var batteryPct: Int? = nil
+        if let batt = controller.battery {
+            batteryPct = resolveBatteryPercent(
+                level: batt.batteryLevel,
+                state: batt.batteryState,
+                isWired: isWired
+            )
+        }
+        if !isWired && batteryPct == nil {
+            batteryPct = readIOKitBatteryPercent(
+                productName: controller.vendorName ?? controller.productCategory
+            )
+        }
         return ConnectedControllerDevice(
             id: id,
             kind: kind,
