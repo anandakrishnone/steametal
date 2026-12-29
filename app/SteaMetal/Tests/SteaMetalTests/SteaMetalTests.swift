@@ -4234,6 +4234,16 @@ final class SteaMetalTests: XCTestCase {
         model.selectAppearancePreference(.light, systemIsDark: true)
         XCTAssertEqual(model.appearancePreference, .light)
         XCTAssertEqual(model.appearance, .light)
+        // Switching back from Light -> System when macOS is in Dark Mode restores Dark immediately
+        model.selectAppearancePreference(.system, systemIsDark: true)
+        XCTAssertEqual(model.appearancePreference, .system)
+        XCTAssertEqual(model.appearance, .dark)
+
+        // True macOS global AppleInterfaceStyle parser (unaffected by in-app preferredColorScheme)
+        XCTAssertTrue(SteaMetalSystemAppearance.parseOSIsDarkMode(appleInterfaceStyle: "Dark"))
+        XCTAssertTrue(SteaMetalSystemAppearance.parseOSIsDarkMode(appleInterfaceStyle: "dark"))
+        XCTAssertFalse(SteaMetalSystemAppearance.parseOSIsDarkMode(appleInterfaceStyle: nil))
+        XCTAssertFalse(SteaMetalSystemAppearance.parseOSIsDarkMode(appleInterfaceStyle: "Light"))
 
         // 5. Pure monochrome update readouts: clean "v0.4.0-beta" (no "available"), empty status for Restart (no "Ready to restart")
         let upToDate = SystemStageView.resolveUpdateDisplay(checkerStatus: .idle, stageOverride: .current)
