@@ -30,6 +30,7 @@ public struct ControllerTesterWindowView: View {
     public let onResetTuneDefaults: () -> Void
 
     public let externalSelectedTab: Binding<ControllerTesterSubTab>?
+    public let consolePromptInputMode: ConsolePromptInputMode?
     @State private var fallbackTab: ControllerTesterSubTab
     @State private var pulsingMotorID: String?
     @State private var rumbleStatusText: String = "Ready"
@@ -51,6 +52,7 @@ public struct ControllerTesterWindowView: View {
         diagnostics: LiveGamepadDiagnosticState,
         initialTab: ControllerTesterSubTab = .test,
         selectedTab: Binding<ControllerTesterSubTab>? = nil,
+        consolePromptInputMode: ConsolePromptInputMode? = nil,
         onClose: @escaping () -> Void,
         onResetCircularity: @escaping () -> Void = {},
         onTestRumble: @escaping (_ left: Bool, _ right: Bool) -> Void = { _, _ in },
@@ -64,6 +66,7 @@ public struct ControllerTesterWindowView: View {
         self.device = device
         self.diagnostics = diagnostics
         self.externalSelectedTab = selectedTab
+        self.consolePromptInputMode = consolePromptInputMode
         self._fallbackTab = State(initialValue: initialTab)
         self.onClose = onClose
         self.onResetCircularity = onResetCircularity
@@ -174,55 +177,95 @@ public struct ControllerTesterWindowView: View {
 
             Spacer(minLength: 16)
 
-            // Spring-sliding Test | Tune segmented switcher
-            HStack(spacing: 2) {
-                ForEach(ControllerTesterSubTab.allCases) { tab in
-                    let isSelected = activeTab == tab
+            // Spring-sliding Test | Tune segmented switcher (with [LB]/[RB] prompts in Console Mode)
+            HStack(spacing: 8) {
+                if let inputMode = consolePromptInputMode {
                     Button {
                         withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
-                            setActiveTab(tab)
+                            setActiveTab(activeTab == .test ? .tune : .test)
                         }
                     } label: {
-                        HStack(spacing: 5) {
-                            if tab == .tune {
-                                TesterTuneSlidersGlyph()
-                                    .stroke(
-                                        isSelected ? segThumbText : mutedInk,
-                                        style: StrokeStyle(lineWidth: 1.6, lineCap: .round)
-                                    )
-                                    .frame(width: 12, height: 12)
+                        ConsoleInputPromptView(glyph: .lb, inputMode: inputMode, size: 17, onLightSurface: false, compactKeyboard: true)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                HStack(spacing: 2) {
+                    ForEach(ControllerTesterSubTab.allCases) { tab in
+                        let isSelected = activeTab == tab
+                        Button {
+                            withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
+                                setActiveTab(tab)
                             }
-                            Text(tab.rawValue)
-                                .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
-                                .foregroundStyle(isSelected ? segThumbText : mutedInk)
-                        }
-                        .padding(.horizontal, 14)
-                        .frame(height: 26)
-                        .background {
-                            if isSelected {
-                                Capsule()
-                                    .fill(segThumbFill)
-                                    .matchedGeometryEffect(id: "testerSubTabThumb", in: pillNamespace)
+                        } label: {
+                            HStack(spacing: 5) {
+                                if tab == .tune {
+                                    TesterTuneSlidersGlyph()
+                                        .stroke(
+                                            isSelected ? segThumbText : mutedInk,
+                                            style: StrokeStyle(lineWidth: 1.6, lineCap: .round)
+                                        )
+                                        .frame(width: 12, height: 12)
+                                }
+                                Text(tab.rawValue)
+                                    .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
+                                    .foregroundStyle(isSelected ? segThumbText : mutedInk)
                             }
+                            .padding(.horizontal, 14)
+                            .frame(height: 26)
+                            .background {
+                                if isSelected {
+                                    Capsule()
+                                        .fill(segThumbFill)
+                                        .matchedGeometryEffect(id: "testerSubTabThumb", in: pillNamespace)
+                                }
+                            }
+                            .contentShape(Capsule())
                         }
-                        .contentShape(Capsule())
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(2)
+                .background(Capsule().fill(segTrack))
+
+                if let inputMode = consolePromptInputMode {
+                    Button {
+                        withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
+                            setActiveTab(activeTab == .test ? .tune : .test)
+                        }
+                    } label: {
+                        ConsoleInputPromptView(glyph: .rb, inputMode: inputMode, size: 17, onLightSurface: false, compactKeyboard: true)
                     }
                     .buttonStyle(.plain)
                 }
             }
-            .padding(2)
-            .background(Capsule().fill(segTrack))
 
-            Button(action: onClose) {
-                TesterBareCloseGlyph()
-                    .stroke(ink, style: StrokeStyle(lineWidth: 1.85, lineCap: .round))
-                    .frame(width: 12.5, height: 12.5)
-                    .opacity(0.60)
-                    .frame(width: 28, height: 28)
-                    .contentShape(Rectangle())
+            if let inputMode = consolePromptInputMode {
+                Button(action: onClose) {
+                    HStack(spacing: 6) {
+                        ConsoleInputPromptView(glyph: .b, inputMode: inputMode, size: 16, onLightSurface: false, compactKeyboard: true)
+                        Text("Close")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(ink)
+                    }
+                    .padding(.horizontal, 11)
+                    .frame(height: 28)
+                    .background(Capsule().fill(softSurface))
+                }
+                .buttonStyle(FlatTactileButtonStyle(pressedScale: 0.96))
+                .accessibilityLabel("Close Controller Tester")
+            } else {
+                Button(action: onClose) {
+                    TesterBareCloseGlyph()
+                        .stroke(ink, style: StrokeStyle(lineWidth: 1.85, lineCap: .round))
+                        .frame(width: 12.5, height: 12.5)
+                        .opacity(0.60)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close Controller Tester")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Close Controller Tester")
         }
     }
 
