@@ -614,7 +614,7 @@ private struct ControllerInfiniteStreamRow: View {
                 )
                 streamTrack(offsetX: offsetX)
             } else {
-                TimelineView(.animation) { timeline in
+                TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
                     let elapsed = max(0, timeline.date.timeIntervalSince(startDate))
                     let offsetX = NativeDualStreamMath.seamlessOffset(
                         elapsed: elapsed,
