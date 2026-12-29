@@ -104,7 +104,11 @@ public struct ConsoleModeState: Sendable, Equatable {
     public var menuFocusIndex: Int
     public var isPerformanceHUDEnabled: Bool
     public var frameLimit: ConsoleFrameLimitOption
-    public var volumePercent: Int
+    public var volumeLevel: Double
+    public var volumePercent: Int {
+        get { max(0, min(100, Int((volumeLevel * 100.0).rounded()))) }
+        set { volumeLevel = max(0.0, min(1.0, Double(newValue) / 100.0)) }
+    }
     public var heroDirection: Int
     public var toastMessage: String?
 
@@ -137,9 +141,17 @@ public struct ConsoleModeState: Sendable, Equatable {
         self.menuFocusIndex = max(0, min(ConsoleMenuRow.allCases.count - 1, menuFocusIndex))
         self.isPerformanceHUDEnabled = isPerformanceHUDEnabled
         self.frameLimit = frameLimit
-        self.volumePercent = max(0, min(100, volumePercent))
+        self.volumeLevel = max(0.0, min(1.0, Double(volumePercent) / 100.0))
         self.heroDirection = heroDirection >= 0 ? 1 : -1
         self.toastMessage = toastMessage
+    }
+
+    public mutating func setVolumeContinuous(_ fraction: Double) {
+        volumeLevel = max(0.0, min(1.0, fraction))
+    }
+
+    public mutating func nudgeVolumeContinuous(delta: Double) {
+        volumeLevel = max(0.0, min(1.0, volumeLevel + delta))
     }
 
     public var focusedRow: ConsoleMenuRow {
@@ -2457,41 +2469,58 @@ public struct ConsoleModeView: View {
     private var menuVolumeRow: some View {
         let isFocused = state.focusedRow == .volume
         let primaryColor = isFocused ? ConsoleModeSpec.silkWhiteInk : ConsoleModeSpec.theaterInk.opacity(0.68)
-        let valueColor = isFocused ? ConsoleModeSpec.silkWhiteInk.opacity(0.62) : ConsoleModeSpec.theaterInk.opacity(0.48)
         let trackFill = isFocused ? ConsoleModeSpec.silkWhiteInk.opacity(0.16) : Color.white.opacity(0.16)
         let barFill = isFocused ? ConsoleModeSpec.silkWhiteInk : ConsoleModeSpec.silkWhiteFill
-        let fraction = CGFloat(max(0, min(100, state.volumePercent))) / 100.0
+        let fraction = CGFloat(max(0.0, min(1.0, state.volumeLevel)))
+        let trackWidth: CGFloat = 136
 
-        return Button {
-            state.menuFocusIndex = ConsoleMenuRow.volume.rawValue
-            _ = state.activateFocusedMenuRow()
-        } label: {
-            HStack {
-                Text("Volume")
-                    .font(.system(size: 14.5, weight: .semibold, design: .rounded))
-                    .foregroundStyle(primaryColor)
-                Spacer()
-                HStack(spacing: 10) {
-                    ZStack(alignment: .leading) {
-                        Capsule()
-                            .fill(trackFill)
-                            .frame(width: 68, height: 3)
-                        Capsule()
-                            .fill(barFill)
-                            .frame(width: 68 * fraction, height: 3)
-                    }
-                    Text("\(state.volumePercent)%")
-                        .font(.system(size: 12.5, weight: .medium).monospacedDigit())
-                        .foregroundStyle(valueColor)
-                        .frame(width: 34, alignment: .trailing)
+        return HStack(spacing: 14) {
+            Text("Volume")
+                .font(.system(size: 14.5, weight: .semibold, design: .rounded))
+                .foregroundStyle(primaryColor)
+            Spacer()
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(trackFill)
+                    .frame(width: trackWidth, height: 5)
+                Capsule()
+                    .fill(barFill)
+                    .frame(width: max(5, trackWidth * fraction), height: 5)
+                    .animation(isSnapshot ? nil : .linear(duration: 0.06), value: state.volumeLevel)
+                if isFocused {
+                    Circle()
+                        .fill(barFill)
+                        .frame(width: 11, height: 11)
+                        .offset(x: max(0, min(trackWidth - 11, trackWidth * fraction - 5.5)))
+                        .animation(isSnapshot ? nil : .linear(duration: 0.06), value: state.volumeLevel)
                 }
             }
-            .padding(.horizontal, 16)
-            .frame(height: (ConsoleModeSpec.menuStandardRowHeight * cs).rounded())
-            .background(menuFocusBackground(for: .volume))
-            .contentShape(RoundedRectangle(cornerRadius: ConsoleModeSpec.menuRowRadius, style: .continuous))
+            .frame(width: trackWidth, height: 24, alignment: .leading)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        state.menuFocusIndex = ConsoleMenuRow.volume.rawValue
+                        let nextFrac = Double(value.location.x / trackWidth)
+                        state.setVolumeContinuous(nextFrac)
+                    }
+            )
+            .accessibilityLabel("Volume")
+            .accessibilityValue("\(state.volumePercent) percent")
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, 16)
+        .frame(height: (ConsoleModeSpec.menuStandardRowHeight * cs).rounded())
+        .background(menuFocusBackground(for: .volume))
+        .contentShape(RoundedRectangle(cornerRadius: ConsoleModeSpec.menuRowRadius, style: .continuous))
+        .onTapGesture {
+            if isSnapshot {
+                state.menuFocusIndex = ConsoleMenuRow.volume.rawValue
+            } else {
+                withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                    state.menuFocusIndex = ConsoleMenuRow.volume.rawValue
+                }
+            }
+        }
     }
 
     @ViewBuilder
