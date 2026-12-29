@@ -50,17 +50,24 @@ public final class ConsoleWindowManager {
         let currentlyFullScreen = window.styleMask.contains(.fullScreen)
         if isActive {
             NSApp.presentationOptions = [.autoHideMenuBar, .autoHideDock]
+            NSCursor.setHiddenUntilMouseMoves(true)
             if !currentlyFullScreen {
                 didEnterFullScreenForConsole = true
                 window.toggleFullScreen(nil)
             }
         } else {
             NSApp.presentationOptions = []
+            NSCursor.setHiddenUntilMouseMoves(false)
             if currentlyFullScreen && didEnterFullScreenForConsole {
                 didEnterFullScreenForConsole = false
                 window.toggleFullScreen(nil)
             }
         }
+    }
+
+    public func setCursorHiddenUntilMouseMoves(_ hidden: Bool) {
+        guard isInteractiveDesktopProcess else { return }
+        NSCursor.setHiddenUntilMouseMoves(hidden)
     }
 
     private func resolvePrimaryWindow() -> NSWindow? {
