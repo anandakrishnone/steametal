@@ -48,6 +48,8 @@ public final class AppFlowModel {
     public var playabilitySheetGame: GameLibraryItem? = nil
     public var playabilitySheetReport: PlayabilityReport? = nil
     public var playabilitySheetBenchmark: RecordedGameBenchmark? = nil
+    public let playabilitySheetControl = PlayabilitySheetControlState()
+    public var activeTesterTab: ControllerTesterSubTab = .test
     public var telemetrySnapshot: SystemTelemetrySnapshot = .zero
     public var frametimesMs: [Double] = []
     public var frametimeMetrics: FrametimeMetrics = .empty
@@ -525,6 +527,7 @@ public final class AppFlowModel {
             playabilitySheetGame = game
             playabilitySheetReport = report
             playabilitySheetBenchmark = recorded
+            playabilitySheetControl.reset(to: report)
         }
 
         guard !PlayabilityEngine.hasKnownProfile(appID: game.id),
@@ -581,6 +584,10 @@ public final class AppFlowModel {
             withAnimation(SteaMetalTheme.Motion.glide) {
                 playabilitySheetGame = enrichedGame
                 playabilitySheetReport = report
+                if !playabilitySheetControl.hasCustomPreset {
+                    playabilitySheetControl.selectedResolution = report.targetResolution
+                    playabilitySheetControl.selectedQuality = report.targetQuality
+                }
             }
         }
     }
@@ -590,6 +597,67 @@ public final class AppFlowModel {
             playabilitySheetGame = nil
             playabilitySheetReport = nil
             playabilitySheetBenchmark = nil
+        }
+    }
+
+    /// Unified keyboard and gamepad command router inside `PlayabilityReportSheetView`
+    /// (Expected/Benchmark tabs, 3D cover flip, Resolution/Quality tubes, Reset, Done, Launch, Close).
+    public func handlePlayabilitySheetCommand(_ command: ControllerNavCommand) {
+        guard let game = playabilitySheetGame, let baseReport = playabilitySheetReport else { return }
+        let canFlip = baseReport.verdict != .unsupported
+
+        switch command {
+        case .previousTab:
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.80)) {
+                playabilitySheetControl.switchTab(delta: -1)
+            }
+        case .nextTab:
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.80)) {
+                playabilitySheetControl.switchTab(delta: 1)
+            }
+        case .tune:
+            withAnimation(.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.62)) {
+                playabilitySheetControl.toggleFlip(canFlip: canFlip)
+            }
+        case .moveUp:
+            if playabilitySheetControl.isPresetFlipped {
+                playabilitySheetControl.movePresetFocus(delta: -1)
+            }
+        case .moveDown:
+            if playabilitySheetControl.isPresetFlipped {
+                playabilitySheetControl.movePresetFocus(delta: 1)
+            }
+        case .moveLeft:
+            if playabilitySheetControl.isPresetFlipped {
+                playabilitySheetControl.stepFocusedPreset(delta: -1)
+            }
+        case .moveRight:
+            if playabilitySheetControl.isPresetFlipped {
+                playabilitySheetControl.stepFocusedPreset(delta: 1)
+            }
+        case .controllers:
+            if playabilitySheetControl.isPresetFlipped {
+                playabilitySheetControl.resetPreset(to: baseReport)
+            }
+        case .back:
+            if playabilitySheetControl.isPresetFlipped {
+                withAnimation(.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.62)) {
+                    playabilitySheetControl.isPresetFlipped = false
+                }
+            } else {
+                closePlayabilityReport()
+            }
+        case .confirm:
+            if playabilitySheetControl.isPresetFlipped {
+                withAnimation(.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.62)) {
+                    playabilitySheetControl.isPresetFlipped = false
+                }
+            } else if game.installed || playabilitySheetBenchmark != nil || baseReport.verdict.isInstallRecommended {
+                closePlayabilityReport()
+                launchGame(game)
+            }
+        default:
+            break
         }
     }
 
@@ -636,10 +704,52 @@ public final class AppFlowModel {
         }
 
         if playabilitySheetGame != nil {
-            if command == .back { closePlayabilityReport() }
-            else if command == .confirm, let g = playabilitySheetGame {
-                closePlayabilityReport()
-                launchGame(g)
+            handlePlayabilitySheetCommand(command)
+            return
+        }
+
+        if controllerHub.isTesterWindowOpen {
+            if activeTesterTab == .tune {
+                if command == .previousTab || command == .nextTab {
+                    withAnimation(.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.32)) {
+                        activeTesterTab = .test
+                    }
+                } else if command == .back {
+                    controllerHub.closeConfigureTester()
+                }
+            }
+            return
+        }
+
+        if isNotificationsPanelOpen {
+            if command == .back {
+                closeNotificationsPanel()
+            } else if command == .confirm {
+                triggerConsoleUpdateRow()
+            } else if command == .tune {
+                clearNotifications()
+            }
+            return
+        }
+
+        if isControllersPanelOpen {
+            if command == .back || command == .controllers {
+                closeControllersPanel()
+            } else if command == .confirm {
+                if let dev = controllerHub.activeDevice {
+                    controllerHub.openConfigureTester(for: dev.id)
+                } else {
+                    openBluetoothSettings()
+                }
+            }
+            return
+        }
+
+        if isAllGamesOpen && consoleMode.isActive {
+            if command == .back {
+                withAnimation(SteaMetalTheme.Motion.glide) {
+                    isAllGamesOpen = false
+                }
             }
             return
         }
@@ -662,8 +772,14 @@ public final class AppFlowModel {
                     consoleMode.stepFocusedMenuSetting(delta: 1)
                 case .confirm:
                     let outcome = consoleMode.activateFocusedMenuRow()
-                    if outcome == .openControllerTune, let dev = controllerHub.activeDevice {
-                        controllerHub.openConfigureTester(for: dev.id)
+                    if outcome == .openControllerTune {
+                        if let dev = controllerHub.activeDevice {
+                            controllerHub.openConfigureTester(for: dev.id)
+                        } else {
+                            withAnimation(SteaMetalTheme.Motion.glide) {
+                                isControllersPanelOpen = true
+                            }
+                        }
                     }
                 case .back, .controllers, .info:
                     withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
@@ -749,6 +865,8 @@ public final class AppFlowModel {
             case .tune:
                 if consoleMode.activeTab == .library, games.indices.contains(activeGameIndex) {
                     openPlayabilityReport(for: games[activeGameIndex])
+                } else if consoleMode.activeTab == .system {
+                    triggerLibrarySync()
                 }
             case .controllers, .info:
                 withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
@@ -1859,6 +1977,7 @@ public struct RootFlowView: View {
                         playabilitySheetGame: model.playabilitySheetGame,
                         playabilitySheetReport: model.playabilitySheetReport,
                         playabilitySheetBenchmark: model.playabilitySheetBenchmark,
+                        playabilitySheetControl: model.playabilitySheetControl,
                         isGpuGuardEnabled: model.isGpuGuardEnabled,
                         appearancePreference: model.appearancePreference,
                         signedInAccountName: model.signedInAccountName,
@@ -1903,7 +2022,9 @@ public struct RootFlowView: View {
                                 model.controllerHub.resetTuningDefaults(for: id)
                             }
                         },
+                        testerTabBinding: $model.activeTesterTab,
                         onClosePlayabilitySheet: { model.closePlayabilityReport() },
+                        onPlayabilitySheetCommand: { cmd in model.handlePlayabilitySheetCommand(cmd) },
                         onCheckUpdatesNow: {
                             model.triggerConsoleUpdateRow()
                         },
