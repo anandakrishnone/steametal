@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import os
 
 // MARK: - Pure-Swift Protobuf Encoder for Valve IAuthenticationService
 
@@ -218,6 +219,7 @@ public struct SteamAuthChallenge: Sendable, Equatable {
     public let accountName: String
     public let codeType: SteamGuardCodeType
     public let pollIntervalSeconds: Double
+    public let allowsCodeFallback: Bool
 
     public init(
         clientID: UInt64,
@@ -225,7 +227,8 @@ public struct SteamAuthChallenge: Sendable, Equatable {
         requestID: String,
         accountName: String,
         codeType: SteamGuardCodeType,
-        pollIntervalSeconds: Double = 5.0
+        pollIntervalSeconds: Double = 5.0,
+        allowsCodeFallback: Bool = false
     ) {
         self.clientID = clientID
         self.steamID = steamID
@@ -233,6 +236,7 @@ public struct SteamAuthChallenge: Sendable, Equatable {
         self.accountName = accountName
         self.codeType = codeType
         self.pollIntervalSeconds = pollIntervalSeconds
+        self.allowsCodeFallback = allowsCodeFallback
     }
 }
 
@@ -464,7 +468,11 @@ public struct LiveSteamAuthService: SteamAuthServicing {
         writer.writeVarint(field: 1, value: clientIDNum)
         writer.writeBytes(field: 2, bytes: requestBytes)
 
-        let (data, http) = try await postProtobuf(to: Self.pollStatusURL, writer: writer)
+        let (data, http) = try await postProtobuf(
+            to: Self.pollStatusURL,
+            writer: writer,
+            extraHeaders: Self.mobileAppHeaders
+        )
         if let eResult = httpEResult(http), eResult == 27 || eResult == 42 {
             return .expired
         }
@@ -597,16 +605,17 @@ public struct LiveSteamAuthService: SteamAuthServicing {
         let interval = credDecoded.response.interval ?? 5.0
         let confirmations = credDecoded.response.allowed_confirmations ?? []
 
-        // Check if Steam Guard confirmation is required
+        // Check if Steam Guard confirmation is required (prefer one-tap Mobile App approval when offered)
         let confTypes = Set(confirmations.map(\.confirmation_type))
-        if confTypes.contains(SteamGuardCodeType.deviceCode.rawValue) {
+        if confTypes.contains(SteamGuardCodeType.deviceConfirmation.rawValue) {
             let challenge = SteamAuthChallenge(
                 clientID: clientID,
                 steamID: steamID,
                 requestID: requestID,
                 accountName: trimmedAccount,
-                codeType: .deviceCode,
-                pollIntervalSeconds: interval
+                codeType: .deviceConfirmation,
+                pollIntervalSeconds: interval,
+                allowsCodeFallback: confTypes.contains(SteamGuardCodeType.deviceCode.rawValue)
             )
             return SteamAuthResult(accountName: trimmedAccount, steamID: "\(steamID)", challenge: challenge)
         }
@@ -621,13 +630,13 @@ public struct LiveSteamAuthService: SteamAuthServicing {
             )
             return SteamAuthResult(accountName: trimmedAccount, steamID: "\(steamID)", challenge: challenge)
         }
-        if confTypes.contains(SteamGuardCodeType.deviceConfirmation.rawValue) {
+        if confTypes.contains(SteamGuardCodeType.deviceCode.rawValue) {
             let challenge = SteamAuthChallenge(
                 clientID: clientID,
                 steamID: steamID,
                 requestID: requestID,
                 accountName: trimmedAccount,
-                codeType: .deviceConfirmation,
+                codeType: .deviceCode,
                 pollIntervalSeconds: interval
             )
             return SteamAuthResult(accountName: trimmedAccount, steamID: "\(steamID)", challenge: challenge)
@@ -675,7 +684,11 @@ public struct LiveSteamAuthService: SteamAuthServicing {
         writer.writeString(field: 3, value: trimmed)
         writer.writeVarint(field: 4, value: UInt64(codeType.rawValue))
 
-        let (_, http) = try await postProtobuf(to: Self.updateGuardCodeURL, writer: writer)
+        let (_, http) = try await postProtobuf(
+            to: Self.updateGuardCodeURL,
+            writer: writer,
+            extraHeaders: Self.mobileAppHeaders
+        )
         if let eResult = httpEResult(http), eResult == 65 || eResult == 88 {
             throw SteamAuthError.invalidGuardCode
         }
@@ -733,6 +746,8 @@ public struct LiveSteamAuthService: SteamAuthServicing {
         throw primaryError ?? SteamAuthError.sessionExpired
     }
 
+    private static let authLogger = Logger(subsystem: "in.airaai.steametal", category: "SteamAuth")
+
     /// Exchanges a web-capable refresh token (`SteamClient` / `WebBrowser`) via `login.steampowered.com/jwt/finalizelogin`
     /// and extracts the freshly minted access token from the `steamLoginSecure` Set-Cookie header.
     public func refreshAccessTokenViaFinalizeLogin(refreshToken: String, steamID: String) async throws -> String {
@@ -755,6 +770,9 @@ public struct LiveSteamAuthService: SteamAuthServicing {
         req.setValue("https://steamcommunity.com", forHTTPHeaderField: "Origin")
         req.setValue("https://steamcommunity.com/", forHTTPHeaderField: "Referer")
         req.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
+        req.setValue("cross-site", forHTTPHeaderField: "Sec-Fetch-Site")
+        req.setValue("cors", forHTTPHeaderField: "Sec-Fetch-Mode")
+        req.setValue("empty", forHTTPHeaderField: "Sec-Fetch-Dest")
         req.httpBody = finalizeBody
 
         let (data, response) = try await session.data(for: req)
@@ -762,43 +780,56 @@ public struct LiveSteamAuthService: SteamAuthServicing {
             throw SteamAuthError.networkFailure("Steam finalize login failed.")
         }
 
-        struct FinalizePayload: Decodable {
-            struct TransferParams: Decodable {
-                let nonce: String?
-                let auth: String?
-            }
-            struct TransferInfo: Decodable {
-                let url: String?
-                let params: TransferParams?
-            }
-            let steamID: String?
-            let transfer_info: [TransferInfo]?
-            let error: Int?
-        }
-
-        guard let decoded = try? JSONDecoder().decode(FinalizePayload.self, from: data) else {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            Self.authLogger.warning("finalizelogin non-JSON response bytes=\(data.count, privacy: .public)")
             throw SteamAuthError.malformedResponse
         }
-        if let errCode = decoded.error, errCode != 1 {
+
+        let topKeys = root.keys.sorted().joined(separator: ",")
+        let errorCode: Int? = {
+            if let num = root["error"] as? Int { return num }
+            if let str = root["error"] as? String { return Int(str) }
+            return nil
+        }()
+        let rawTransfers = root["transfer_info"] as? [[String: Any]] ?? []
+        Self.authLogger.notice("finalizelogin keys=\(topKeys, privacy: .public) transfers=\(rawTransfers.count, privacy: .public) error=\(errorCode ?? -1, privacy: .public)")
+
+        if let errCode = errorCode, errCode != 0 && errCode != 1 {
             throw SteamAuthError.sessionExpired
         }
-        guard let transfers = decoded.transfer_info, !transfers.isEmpty else {
+        guard !rawTransfers.isEmpty else {
             throw SteamAuthError.malformedResponse
         }
 
-        let resolvedSteamID = (decoded.steamID?.isEmpty == false) ? decoded.steamID! : steamID
-        let prioritized = transfers.sorted { lhs, rhs in
-            let lhsPreferred = (lhs.url ?? "").contains("steamcommunity.com") || (lhs.url ?? "").contains("store.steampowered.com")
-            let rhsPreferred = (rhs.url ?? "").contains("steamcommunity.com") || (rhs.url ?? "").contains("store.steampowered.com")
-            return lhsPreferred && !rhsPreferred
+        let resolvedSteamID: String = {
+            if let s = root["steamID"] as? String, !s.isEmpty { return s }
+            if let n = root["steamID"] as? NSNumber { return n.stringValue }
+            return steamID
+        }()
+
+        let prioritized = rawTransfers.sorted { lhs, rhs in
+            let lURL = (lhs["url"] as? String) ?? ""
+            let rURL = (rhs["url"] as? String) ?? ""
+            let lPref = lURL.contains("steamcommunity.com") || lURL.contains("store.steampowered.com")
+            let rPref = rURL.contains("steamcommunity.com") || rURL.contains("store.steampowered.com")
+            return lPref && !rPref
         }
 
         for transfer in prioritized {
-            guard let urlStr = transfer.url,
+            guard let urlStr = transfer["url"] as? String,
                   let transferURL = URL(string: urlStr),
-                  let nonce = transfer.params?.nonce, !nonce.isEmpty,
-                  let auth = transfer.params?.auth, !auth.isEmpty else {
+                  let rawParams = transfer["params"] as? [String: Any],
+                  !rawParams.isEmpty else {
                 continue
+            }
+
+            var fields: [(String, String)] = [("steamID", resolvedSteamID)]
+            for key in rawParams.keys.sorted() {
+                if let val = rawParams[key] as? String {
+                    fields.append((key, val))
+                } else if let num = rawParams[key] as? NSNumber {
+                    fields.append((key, num.stringValue))
+                }
             }
 
             let tBoundary = "SteaMetalTransfer\(UUID().uuidString.replacingOccurrences(of: "-", with: ""))"
@@ -809,14 +840,8 @@ public struct LiveSteamAuthService: SteamAuthServicing {
             tReq.setValue("multipart/form-data; boundary=\(tBoundary)", forHTTPHeaderField: "Content-Type")
             tReq.setValue("https://steamcommunity.com", forHTTPHeaderField: "Origin")
             tReq.setValue("https://steamcommunity.com/", forHTTPHeaderField: "Referer")
-            tReq.httpBody = Self.multipartFormData(
-                fields: [
-                    ("steamID", resolvedSteamID),
-                    ("nonce", nonce),
-                    ("auth", auth)
-                ],
-                boundary: tBoundary
-            )
+            tReq.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
+            tReq.httpBody = Self.multipartFormData(fields: fields, boundary: tBoundary)
 
             guard let (_, tResponse) = try? await session.data(for: tReq),
                   let tHTTP = tResponse as? HTTPURLResponse,
@@ -825,6 +850,7 @@ public struct LiveSteamAuthService: SteamAuthServicing {
             }
 
             if let token = Self.extractAccessToken(fromHTTPResponse: tHTTP, url: transferURL) {
+                Self.authLogger.notice("finalizelogin recovered fresh access token via \(transferURL.host ?? "steam", privacy: .public)")
                 return token
             }
         }
