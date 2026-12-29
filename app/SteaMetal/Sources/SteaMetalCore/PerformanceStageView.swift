@@ -803,27 +803,57 @@ private struct PerformanceMiniDialArcCanvas: View, Animatable {
     }
 }
 
-private struct PerformanceHeroTickDialView: View, Animatable {
-    var fillFraction: Double
-    let accent: Color
-    let trackColor: Color
-    let valueText: String
-    let numericValue: Double?
-    let unitText: String
-    let ink: Color
-    let mutedInk: Color
-    let dialWidth: CGFloat
-    let dialHeight: CGFloat
-    let valueSize: CGFloat
-    let unitSize: CGFloat
-    let isSnapshot: Bool
+public struct PerformanceHeroTickDialView: View, Animatable {
+    public var fillFraction: Double
+    public let accent: Color
+    public let trackColor: Color
+    public let valueText: String
+    public let numericValue: Double?
+    public let unitText: String
+    public let ink: Color
+    public let mutedInk: Color
+    public let dialWidth: CGFloat
+    public let dialHeight: CGFloat
+    public let valueSize: CGFloat
+    public let unitSize: CGFloat
+    public let isSnapshot: Bool
 
-    nonisolated var animatableData: Double {
+    public init(
+        fillFraction: Double,
+        accent: Color,
+        trackColor: Color,
+        valueText: String,
+        numericValue: Double?,
+        unitText: String,
+        ink: Color,
+        mutedInk: Color,
+        dialWidth: CGFloat,
+        dialHeight: CGFloat,
+        valueSize: CGFloat,
+        unitSize: CGFloat,
+        isSnapshot: Bool
+    ) {
+        self.fillFraction = fillFraction
+        self.accent = accent
+        self.trackColor = trackColor
+        self.valueText = valueText
+        self.numericValue = numericValue
+        self.unitText = unitText
+        self.ink = ink
+        self.mutedInk = mutedInk
+        self.dialWidth = dialWidth
+        self.dialHeight = dialHeight
+        self.valueSize = valueSize
+        self.unitSize = unitSize
+        self.isSnapshot = isSnapshot
+    }
+
+    nonisolated public var animatableData: Double {
         get { fillFraction }
         set { fillFraction = newValue }
     }
 
-    var body: some View {
+    public var body: some View {
         ZStack {
             PlayabilityTickDialView(
                 fillFraction: fillFraction,
