@@ -64,8 +64,8 @@ public struct MinimalSymmetricHeroBarView: View {
         let wingSpacing = (MinimalSymmetricHeroBarSpec.wingSpacing * s).rounded()
         let rightWingGap = (MinimalSymmetricHeroBarSpec.rightWingInnerSpacing * s).rounded()
         let titleMaxWidth = min(viewport.contentMaxWidth, (980.0 * s).rounded())
-        let titleSlotHeight = (68.0 * s).rounded()
-        let logoMaxWidth = min(titleMaxWidth, (440.0 * s).rounded())
+        let titleSlotHeight = (74.0 * s).rounded()
+        let logoMaxWidth = min(titleMaxWidth, (480.0 * s).rounded())
 
         VStack(spacing: (16.0 * s).rounded()) {
             heroTitleOrLogo(
@@ -130,11 +130,18 @@ public struct MinimalSymmetricHeroBarView: View {
         Group {
             if !isSnapshot,
                let logoURL = game.localLogoURL,
-               let nsImage = SteamImageCache.shared.image(for: logoURL) {
+               let nsImage = SteamImageCache.shared.trimmedLogoImage(for: logoURL) {
+                let displaySize = SteamImageCache.opticalLogoSize(
+                    for: nsImage.size,
+                    maxWidth: logoMaxWidth,
+                    minHeight: (54.0 * s).rounded(),
+                    maxHeight: slotHeight,
+                    targetArea: 17_500.0 * s * s
+                )
                 Image(nsImage: nsImage)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
-                    .frame(maxWidth: logoMaxWidth, maxHeight: slotHeight, alignment: .center)
+                    .frame(width: displaySize.width, height: displaySize.height, alignment: .center)
                     .shadow(
                         color: Color.black.opacity(theme.isDark ? 0.45 : 0.42),
                         radius: theme.isDark ? 10 : 6,
@@ -154,7 +161,7 @@ public struct MinimalSymmetricHeroBarView: View {
                     .padding(.horizontal, viewport.horizontalPadding)
             }
         }
-        .frame(height: slotHeight, alignment: .bottom)
+        .frame(height: slotHeight, alignment: .center)
     }
 
     // MARK: - Controls (Pure Flat 2D, Zero Shadows)
