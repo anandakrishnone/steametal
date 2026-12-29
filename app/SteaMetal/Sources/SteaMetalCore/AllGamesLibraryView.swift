@@ -339,11 +339,13 @@ private struct AllGamesLibraryCard: View {
 
                 HStack(alignment: .bottom, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(game.gridEyebrowLine)
-                            .font(.system(size: 11, weight: .medium))
-                            .monospacedDigit()
-                            .foregroundStyle(Color.white.opacity(0.65))
-                            .lineLimit(1)
+                        if !game.gridEyebrowLine.isEmpty {
+                            Text(game.gridEyebrowLine)
+                                .font(.system(size: 11, weight: .medium))
+                                .monospacedDigit()
+                                .foregroundStyle(Color.white.opacity(0.65))
+                                .lineLimit(1)
+                        }
 
                         Text(game.title)
                             .font(.system(size: 15, weight: .semibold))
@@ -379,7 +381,7 @@ private struct AllGamesLibraryCard: View {
             .offset(y: isHovered ? -3 : 0)
         }
         .buttonStyle(FlatTactileButtonStyle(pressedScale: 0.975))
-        .accessibilityLabel("\(game.title), \(game.gridEyebrowLine)")
+        .accessibilityLabel(game.gridEyebrowLine.isEmpty ? game.title : "\(game.title), \(game.gridEyebrowLine)")
     }
 }
 
