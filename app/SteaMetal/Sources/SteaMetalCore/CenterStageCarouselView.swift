@@ -367,6 +367,10 @@ private struct CarouselScrollWheelCatcher: NSViewRepresentable {
     func updateNSView(_ nsView: ScrollWheelReceiverView, context: Context) {
         nsView.onStep = onStep
     }
+
+    static func dismantleNSView(_ nsView: ScrollWheelReceiverView, coordinator: ()) {
+        nsView.removeMonitor()
+    }
 }
 
 private final class ScrollWheelReceiverView: NSView {
@@ -418,7 +422,7 @@ private final class ScrollWheelReceiverView: NSView {
         }
     }
 
-    private func removeMonitor() {
+    func removeMonitor() {
         if let monitor {
             NSEvent.removeMonitor(monitor)
             self.monitor = nil
