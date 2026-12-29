@@ -4387,4 +4387,90 @@ final class SteaMetalTests: XCTestCase {
             XCTAssertFalse(contents.contains("\u{2014}"), "\(rel) must not contain em dashes")
         }
     }
+
+    // MARK: - 48. Steam Game Logo Alpha-Trimming & Optical Area Normalization
+
+    func testSteamLogoTransparentTrimAndOpticalSizing() throws {
+        // Build a synthetic 200x100 transparent PNG with opaque ink strictly inside top-left x:20..<80, y:10..<36
+        let width = 200
+        let height = 100
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        for y in 10..<36 {
+            for x in 20..<80 {
+                let idx = (y * width + x) * 4
+                pixels[idx] = 255     // R
+                pixels[idx + 1] = 240 // G
+                pixels[idx + 2] = 230 // B
+                pixels[idx + 3] = 255 // A
+            }
+        }
+        // Add faint alpha=5 noise pixel near bottom-right corner that should be ignored by alphaThreshold=16
+        let noiseIdx = (95 * width + 190) * 4
+        pixels[noiseIdx + 3] = 5
+
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+        let ctx = try XCTUnwrap(CGContext(
+            data: &pixels,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: width * 4,
+            space: colorSpace,
+            bitmapInfo: bitmapInfo
+        ))
+        let cg = try XCTUnwrap(ctx.makeImage())
+        let paddedImage = NSImage(cgImage: cg, size: NSSize(width: width, height: height))
+
+        let trimmed = SteamImageCache.trimTransparentMargins(from: paddedImage, alphaThreshold: 16, padding: 2)
+        // Ink was 60x26; with 2px padding on all 4 sides expected size is 64x30
+        XCTAssertEqual(trimmed.size.width, 64, accuracy: 0.5)
+        XCTAssertEqual(trimmed.size.height, 30, accuracy: 0.5)
+
+        // Verify the cropped center pixel is actually the opaque ink (confirms zero vertical flip bug!)
+        var rect = CGRect(origin: .zero, size: trimmed.size)
+        let croppedCG = try XCTUnwrap(trimmed.cgImage(forProposedRect: &rect, context: nil, hints: nil))
+        var checkBuf = [UInt8](repeating: 0, count: croppedCG.width * croppedCG.height * 4)
+        let checkCtx = try XCTUnwrap(CGContext(
+            data: &checkBuf,
+            width: croppedCG.width,
+            height: croppedCG.height,
+            bitsPerComponent: 8,
+            bytesPerRow: croppedCG.width * 4,
+            space: colorSpace,
+            bitmapInfo: bitmapInfo
+        ))
+        checkCtx.draw(croppedCG, in: CGRect(x: 0, y: 0, width: croppedCG.width, height: croppedCG.height))
+        let centerIdx = ((croppedCG.height / 2) * croppedCG.width + (croppedCG.width / 2)) * 4
+        XCTAssertEqual(checkBuf[centerIdx + 3], 255)
+        XCTAssertEqual(checkBuf[centerIdx], 255)
+
+        // Optical size normalization balances compact emblems, stacked lockups, and wide scripts
+        let compact = SteamImageCache.opticalLogoSize(for: CGSize(width: 386, height: 271), maxWidth: 480, minHeight: 54, maxHeight: 74, targetArea: 17_500)
+        let deathStranding = SteamImageCache.opticalLogoSize(for: CGSize(width: 609, height: 196), maxWidth: 480, minHeight: 54, maxHeight: 74, targetArea: 17_500)
+        let gettingOverIt = SteamImageCache.opticalLogoSize(for: CGSize(width: 624, height: 124), maxWidth: 480, minHeight: 54, maxHeight: 74, targetArea: 17_500)
+        let ultraWide = SteamImageCache.opticalLogoSize(for: CGSize(width: 433, height: 54), maxWidth: 480, minHeight: 54, maxHeight: 74, targetArea: 17_500)
+
+        XCTAssertEqual(compact.height, 74)
+        XCTAssertGreaterThanOrEqual(deathStranding.height, 70)
+        XCTAssertGreaterThanOrEqual(gettingOverIt.height, 56)
+        XCTAssertLessThanOrEqual(gettingOverIt.width, 480)
+        XCTAssertLessThanOrEqual(ultraWide.width, 480)
+        XCTAssertGreaterThanOrEqual(ultraWide.height, 50)
+
+        // Zero em dashes across touched logo files
+        let packageRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        for rel in [
+            "Sources/SteaMetalCore/GameLibraryItem.swift",
+            "Sources/SteaMetalCore/MinimalSymmetricHeroBarView.swift",
+            "Sources/SteaMetalCore/ConsoleModeView.swift",
+            "Tests/SteaMetalTests/SteaMetalTests.swift"
+        ] {
+            let contents = try String(contentsOf: packageRoot.appendingPathComponent(rel), encoding: .utf8)
+            XCTAssertFalse(contents.contains("\u{2014}"), "\(rel) must not contain em dashes")
+        }
+    }
 }
