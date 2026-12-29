@@ -700,7 +700,7 @@ public final class AppFlowModel {
                     }
                     return
                 }
-                let shelfCount = min(games.count, ConsoleModeSpec.shelfVisibleCount)
+                let shelfCount = games.count
                 guard consoleMode.activeTab == .library, shelfCount > 0 else { return }
                 consoleMode.heroDirection = -1
                 withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
@@ -722,7 +722,7 @@ public final class AppFlowModel {
                     }
                     return
                 }
-                let shelfCount = min(games.count, ConsoleModeSpec.shelfVisibleCount)
+                let shelfCount = games.count
                 guard consoleMode.activeTab == .library, shelfCount > 0 else { return }
                 consoleMode.heroDirection = 1
                 withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
