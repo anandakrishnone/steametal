@@ -536,7 +536,7 @@ public final class SteamImageCache: @unchecked Sendable {
 
     private init() {
         let c = NSCache<NSString, NSImage>()
-        c.countLimit = 128
+        c.countLimit = 192
         self.cache = c
     }
 
@@ -548,6 +548,114 @@ public final class SteamImageCache: @unchecked Sendable {
         guard let loaded = NSImage(contentsOf: url) else { return nil }
         cache.setObject(loaded, forKey: key)
         return loaded
+    }
+
+    /// Loads and caches a Steam `logo.png` tightly cropped to its visible non-transparent ink bounds
+    /// so Valve exports with large empty transparent canvases render at uniform visual scale.
+    public func trimmedLogoImage(for url: URL) -> NSImage? {
+        let key = ("trimmed-logo::" + url.path) as NSString
+        if let cached = cache.object(forKey: key) {
+            return cached
+        }
+        guard let raw = image(for: url) else { return nil }
+        let trimmed = Self.trimTransparentMargins(from: raw)
+        cache.setObject(trimmed, forKey: key)
+        return trimmed
+    }
+
+    /// Strips transparent padding around a logo image using an alpha threshold (`16/255` default)
+    /// while preserving a small pixel margin around antialiased edges.
+    public static func trimTransparentMargins(
+        from image: NSImage,
+        alphaThreshold: UInt8 = 16,
+        padding: Int = 2
+    ) -> NSImage {
+        var proposedRect = CGRect(origin: .zero, size: image.size)
+        guard let cgImage = image.cgImage(forProposedRect: &proposedRect, context: nil, hints: nil) else {
+            return image
+        }
+        let width = cgImage.width
+        let height = cgImage.height
+        guard width > 4, height > 4 else { return image }
+
+        let bytesPerRow = width * 4
+        var buffer = [UInt8](repeating: 0, count: bytesPerRow * height)
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+
+        guard let ctx = CGContext(
+            data: &buffer,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: bytesPerRow,
+            space: colorSpace,
+            bitmapInfo: bitmapInfo
+        ) else {
+            return image
+        }
+        ctx.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+
+        var minX = width
+        var minY = height
+        var maxX = -1
+        var maxY = -1
+
+        for y in 0..<height {
+            let rowOffset = y * bytesPerRow
+            for x in 0..<width {
+                let alpha = buffer[rowOffset + x * 4 + 3]
+                if alpha >= alphaThreshold {
+                    if x < minX { minX = x }
+                    if x > maxX { maxX = x }
+                    if y < minY { minY = y }
+                    if y > maxY { maxY = y }
+                }
+            }
+        }
+
+        guard maxX >= minX, maxY >= minY else { return image }
+
+        let pad = max(0, padding)
+        let cropMinX = max(0, minX - pad)
+        let cropMinY = max(0, minY - pad)
+        let cropMaxX = min(width - 1, maxX + pad)
+        let cropMaxY = min(height - 1, maxY + pad)
+        let cropW = cropMaxX - cropMinX + 1
+        let cropH = cropMaxY - cropMinY + 1
+
+        // Skip cropping when image is already tightly framed.
+        if Double(cropW) >= Double(width) * 0.98 && Double(cropH) >= Double(height) * 0.98 {
+            return image
+        }
+
+        let cropRect = CGRect(x: cropMinX, y: cropMinY, width: cropW, height: cropH)
+        guard let cropped = cgImage.cropping(to: cropRect) else { return image }
+        return NSImage(cgImage: cropped, size: NSSize(width: cropped.width, height: cropped.height))
+    }
+
+    /// Computes optically balanced display dimensions for a trimmed game logo using square-root
+    /// area normalization so compact emblems, stacked titles, and wide wordmarks feel consistent.
+    public static func opticalLogoSize(
+        for imageSize: CGSize,
+        maxWidth: CGFloat,
+        minHeight: CGFloat,
+        maxHeight: CGFloat,
+        targetArea: CGFloat
+    ) -> CGSize {
+        guard imageSize.width > 0, imageSize.height > 0, maxWidth > 0, maxHeight > 0 else {
+            return CGSize(width: min(maxWidth, maxHeight * 3.0), height: maxHeight)
+        }
+        let aspect = max(0.4, imageSize.width / imageSize.height)
+        let clampedMinH = min(minHeight, maxHeight)
+        var targetH = sqrt(max(1.0, targetArea) / aspect)
+        targetH = min(maxHeight, max(clampedMinH, targetH))
+        var targetW = targetH * aspect
+        if targetW > maxWidth {
+            targetW = maxWidth
+            targetH = targetW / aspect
+        }
+        return CGSize(width: targetW.rounded(), height: targetH.rounded())
     }
 }
 
