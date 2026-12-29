@@ -9,6 +9,18 @@ public enum ControllerTesterSubTab: String, Sendable, CaseIterable, Identifiable
     public var id: String { rawValue }
 }
 
+public enum ControllerTuneFocusRow: Int, CaseIterable, Sendable, Equatable, Identifiable {
+    case deadzone = 0
+    case responseCurve = 1
+    case vibration = 2
+    case intensity = 3
+    case buttonIcons = 4
+    case recenterSticks = 5
+    case resetDefaults = 6
+
+    public var id: Int { rawValue }
+}
+
 /// Centered 960 x 557.5 floating diagnostic & tuning window opened from the tuning sliders button
 /// in `ControllersSideDrawerView`. Pairs our locked Dual-Angle Orthographic Hardware CAD + Pure Hairline Wave
 /// + always-on Stick Accuracy (`Test`) with our locked Adaptive Surface Dual Precision Stacked Actions (`Tune`)
@@ -31,12 +43,19 @@ public struct ControllerTesterWindowView: View {
 
     public let externalSelectedTab: Binding<ControllerTesterSubTab>?
     public let consolePromptInputMode: ConsolePromptInputMode?
+    public let focusedTuneRow: ControllerTuneFocusRow?
     @State private var fallbackTab: ControllerTesterSubTab
     @State private var pulsingMotorID: String?
     @State private var rumbleStatusText: String = "Ready"
 
     private var activeTab: ControllerTesterSubTab {
         externalSelectedTab?.wrappedValue ?? fallbackTab
+    }
+
+    private var isGamepadOnTestTab: Bool {
+        guard activeTab == .test, let mode = consolePromptInputMode else { return false }
+        if case .gamepad = mode { return true }
+        return false
     }
 
     private func setActiveTab(_ tab: ControllerTesterSubTab) {
@@ -53,6 +72,7 @@ public struct ControllerTesterWindowView: View {
         initialTab: ControllerTesterSubTab = .test,
         selectedTab: Binding<ControllerTesterSubTab>? = nil,
         consolePromptInputMode: ConsolePromptInputMode? = nil,
+        focusedTuneRow: ControllerTuneFocusRow? = nil,
         onClose: @escaping () -> Void,
         onResetCircularity: @escaping () -> Void = {},
         onTestRumble: @escaping (_ left: Bool, _ right: Bool) -> Void = { _, _ in },
@@ -67,6 +87,7 @@ public struct ControllerTesterWindowView: View {
         self.diagnostics = diagnostics
         self.externalSelectedTab = selectedTab
         self.consolePromptInputMode = consolePromptInputMode
+        self.focusedTuneRow = focusedTuneRow
         self._fallbackTab = State(initialValue: initialTab)
         self.onClose = onClose
         self.onResetCircularity = onResetCircularity
@@ -177,9 +198,9 @@ public struct ControllerTesterWindowView: View {
 
             Spacer(minLength: 16)
 
-            // Spring-sliding Test | Tune segmented switcher (with [LB]/[RB] prompts in Console Mode)
+            // Spring-sliding Test | Tune segmented switcher (Test tab shows LB+RB chord on gamepad; Tune shows LB/RB)
             HStack(spacing: 8) {
-                if let inputMode = consolePromptInputMode {
+                if let inputMode = consolePromptInputMode, !isGamepadOnTestTab {
                     Button {
                         withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
                             setActiveTab(activeTab == .test ? .tune : .test)
@@ -229,21 +250,39 @@ public struct ControllerTesterWindowView: View {
                 .background(Capsule().fill(segTrack))
 
                 if let inputMode = consolePromptInputMode {
-                    Button {
-                        withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
-                            setActiveTab(activeTab == .test ? .tune : .test)
+                    if isGamepadOnTestTab {
+                        HStack(spacing: 3) {
+                            ConsoleInputPromptView(glyph: .lb, inputMode: inputMode, size: 15, onLightSurface: false, compactKeyboard: true)
+                            Text("+")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(mutedInk)
+                            ConsoleInputPromptView(glyph: .rb, inputMode: inputMode, size: 15, onLightSurface: false, compactKeyboard: true)
                         }
-                    } label: {
-                        ConsoleInputPromptView(glyph: .rb, inputMode: inputMode, size: 17, onLightSurface: false, compactKeyboard: true)
+                    } else {
+                        Button {
+                            withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
+                                setActiveTab(activeTab == .test ? .tune : .test)
+                            }
+                        } label: {
+                            ConsoleInputPromptView(glyph: .rb, inputMode: inputMode, size: 17, onLightSurface: false, compactKeyboard: true)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
             }
 
             if let inputMode = consolePromptInputMode {
                 Button(action: onClose) {
-                    HStack(spacing: 6) {
-                        ConsoleInputPromptView(glyph: .b, inputMode: inputMode, size: 16, onLightSurface: false, compactKeyboard: true)
+                    HStack(spacing: 5) {
+                        if isGamepadOnTestTab {
+                            ConsoleInputPromptView(glyph: .lb, inputMode: inputMode, size: 15, onLightSurface: false, compactKeyboard: true)
+                            Text("+")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(mutedInk)
+                            ConsoleInputPromptView(glyph: .b, inputMode: inputMode, size: 15, onLightSurface: false, compactKeyboard: true)
+                        } else {
+                            ConsoleInputPromptView(glyph: .b, inputMode: inputMode, size: 16, onLightSurface: false, compactKeyboard: true)
+                        }
                         Text("Close")
                             .font(.system(size: 11.5, weight: .medium))
                             .foregroundStyle(ink)
@@ -431,6 +470,13 @@ public struct ControllerTesterWindowView: View {
 
     // MARK: - Locked Tune Pane (Dual Precision · Adaptive Surface · Stacked Actions)
 
+    private func tuneFocusBorder(for row: ControllerTuneFocusRow) -> some View {
+        let active = consolePromptInputMode != nil && focusedTuneRow == row
+        return RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .strokeBorder(active ? Color.white.opacity(0.34) : Color.clear, lineWidth: 1.2)
+            .padding(-6)
+    }
+
     private var tunePane: some View {
         HStack(spacing: 0) {
             // Left 50%: Deadzone Scope | Centered Hairline Divider | Stick Feel Live Curve + Controls
@@ -517,6 +563,7 @@ public struct ControllerTesterWindowView: View {
                             onUpdateDeadzone(Int(newVal.rounded()))
                         }
                     }
+                    .overlay(tuneFocusBorder(for: .deadzone))
 
                     HStack {
                         Text("Response Curve")
@@ -551,6 +598,7 @@ public struct ControllerTesterWindowView: View {
                         .padding(2)
                         .background(Capsule().fill(segTrack))
                     }
+                    .overlay(tuneFocusBorder(for: .responseCurve))
                 }
 
                 Spacer(minLength: 0)
@@ -587,6 +635,7 @@ public struct ControllerTesterWindowView: View {
                             action: onToggleVibration
                         )
                     }
+                    .overlay(tuneFocusBorder(for: .vibration))
 
                     VStack(spacing: 6) {
                         HStack {
@@ -612,6 +661,7 @@ public struct ControllerTesterWindowView: View {
                     }
                     .opacity(device.vibrationEnabled ? 1.0 : 0.38)
                     .animation(.easeOut(duration: 0.24), value: device.vibrationEnabled)
+                    .overlay(tuneFocusBorder(for: .intensity))
                 }
                 .padding(.bottom, 16)
 
@@ -699,6 +749,7 @@ public struct ControllerTesterWindowView: View {
                     .padding(2)
                     .background(Capsule().fill(segTrack))
                 }
+                .overlay(tuneFocusBorder(for: .buttonIcons))
                 .padding(.vertical, 14)
 
                 Rectangle().fill(hairline).frame(height: 1)
@@ -716,7 +767,12 @@ public struct ControllerTesterWindowView: View {
                             .frame(height: 34)
                             .background(
                                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .strokeBorder(outlineBorder, lineWidth: 1)
+                                    .strokeBorder(
+                                        consolePromptInputMode != nil && focusedTuneRow == .recenterSticks
+                                            ? Color.white.opacity(0.48)
+                                            : outlineBorder,
+                                        lineWidth: consolePromptInputMode != nil && focusedTuneRow == .recenterSticks ? 1.5 : 1
+                                    )
                             )
                             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
@@ -736,6 +792,15 @@ public struct ControllerTesterWindowView: View {
                             .background(
                                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                                     .fill(softSurface)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                            .strokeBorder(
+                                                consolePromptInputMode != nil && focusedTuneRow == .resetDefaults
+                                                    ? Color.white.opacity(0.42)
+                                                    : Color.clear,
+                                                lineWidth: 1.4
+                                            )
+                                    )
                             )
                             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
