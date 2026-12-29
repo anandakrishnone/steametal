@@ -4468,15 +4468,21 @@ final class SteaMetalTests: XCTestCase {
         XCTAssertLessThanOrEqual(ultraWide.width, 480)
         XCTAssertGreaterThanOrEqual(ultraWide.height, 50)
 
-        // Zero em dashes across touched logo files
+        // Zero em dashes across touched logo & notification files
         let packageRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
+        XCTAssertGreaterThanOrEqual(NotificationsSideDrawerView.minimumCheckAnimationMs, 800)
+        XCTAssertEqual(PerformanceMiniDialView.parseNumericValue(from: "21%"), 21.0)
+        XCTAssertEqual(PerformanceMiniDialView.parseNumericValue(from: "10.7"), 10.7)
+        XCTAssertNil(PerformanceMiniDialView.parseNumericValue(from: "Cool"))
         for rel in [
             "Sources/SteaMetalCore/GameLibraryItem.swift",
             "Sources/SteaMetalCore/MinimalSymmetricHeroBarView.swift",
             "Sources/SteaMetalCore/ConsoleModeView.swift",
+            "Sources/SteaMetalCore/NotificationsSideDrawerView.swift",
+            "Sources/SteaMetalCore/PerformanceStageView.swift",
             "Tests/SteaMetalTests/SteaMetalTests.swift"
         ] {
             let contents = try String(contentsOf: packageRoot.appendingPathComponent(rel), encoding: .utf8)
