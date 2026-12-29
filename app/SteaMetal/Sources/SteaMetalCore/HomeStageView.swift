@@ -1,4 +1,88 @@
 import SwiftUI
+import AppKit
+
+// MARK: - Zero-Click Keyboard Command Mapping
+
+/// Pure, testable keyboard command mapping for Desktop and Console Mode navigation.
+public enum HomeKeyAction: Sendable, Equatable {
+    case leftArrow
+    case rightArrow
+    case upArrow
+    case downArrow
+    case returnKey
+    case escape
+    case toggleConsoleMode
+    case previousConsoleTab
+    case nextConsoleTab
+    case openAllGames
+    case openCheck
+    case openConsoleMenu
+    case toggleControllers
+    case toggleNotifications
+
+    /// Translates a macOS `NSEvent` key press into a SteaMetal navigation action.
+    /// Ignores `.function`, `.numericPad`, and `.capsLock` flags so hardware arrow keys
+    /// and numpad Enter work reliably with zero prior cursor clicks.
+    public static func from(
+        keyCode: UInt16,
+        characters: String? = nil,
+        charactersIgnoringModifiers: String?,
+        modifierFlags: NSEvent.ModifierFlags,
+        isEditingText: Bool
+    ) -> HomeKeyAction? {
+        let significant = modifierFlags.intersection([.command, .control, .option, .shift])
+        let lowerUnmodified = charactersIgnoringModifiers?.lowercased() ?? ""
+
+        // Preserve typing and cursor movement inside text fields (All Games Search, etc.); allow Escape only.
+        if isEditingText {
+            if keyCode == 53 && significant.isEmpty {
+                return .escape
+            }
+            return nil
+        }
+
+        // Global shortcut: Shift+Cmd+C toggles Console Mode seamlessly.
+        if significant == [.command, .shift] && (lowerUnmodified == "c" || keyCode == 8) {
+            return .toggleConsoleMode
+        }
+
+        // Never hijack standard macOS Command, Control, or Option shortcuts (Cmd+Q, Cmd+W, Cmd+C, etc.).
+        if !significant.intersection([.command, .control, .option]).isEmpty {
+            return nil
+        }
+
+        // Support literal `<` and `>` keys (Shift+, / Shift+.) in addition to arrow keys.
+        if let chars = characters, significant == [.shift] || significant.isEmpty {
+            if chars == "<" { return .leftArrow }
+            if chars == ">" { return .rightArrow }
+        }
+
+        guard significant.isEmpty else {
+            return nil
+        }
+
+        switch keyCode {
+        case 53: return .escape
+        case 123: return .leftArrow
+        case 124: return .rightArrow
+        case 125: return .downArrow
+        case 126: return .upArrow
+        case 36, 76: return .returnKey
+        default: break
+        }
+
+        switch lowerUnmodified {
+        case "[": return .previousConsoleTab
+        case "]": return .nextConsoleTab
+        case "/": return .openAllGames
+        case "i": return .openCheck
+        case "m": return .openConsoleMenu
+        case "c": return .toggleControllers
+        case "n": return .toggleNotifications
+        default: return nil
+        }
+    }
+}
 
 // MARK: - Home Stage Shell (Locked Adaptive Count Physics, Deep Cast, Hero Bar, Editorial Header & All Games)
 
@@ -472,76 +556,12 @@ public struct HomeStageView: View {
             .animation(isSnapshot ? nil : SteaMetalTheme.Motion.glide, value: isNotificationsPanelOpen)
             .animation(isSnapshot ? nil : .spring(response: 0.42, dampingFraction: 0.86), value: isConsoleModeActive)
         }
-        .focusable()
-        .focusEffectDisabled()
-        .onKeyPress(phases: .down) { press in
-            // Silent global shortcut Shift+Cmd+C toggles Console Mode seamlessly
-            if press.characters.lowercased() == "c"
-                && press.modifiers.contains(.command)
-                && press.modifiers.contains(.shift) {
-                setConsoleModeActive(!isConsoleModeActive)
-                return .handled
-            }
-
-            if isConsoleModeActive {
-                return handleConsoleKeyPress(press)
-            }
-
-            if press.key == .escape {
-                if playabilitySheetGame != nil {
-                    onClosePlayabilitySheet?()
-                    return .handled
+        .background {
+            if !isSnapshot {
+                HomeKeyMonitorBridgeView { action in
+                    handleHomeKeyAction(action)
                 }
-                if testerDevice != nil {
-                    onCloseControllerTester?()
-                    return .handled
-                }
-                if isNotificationsPanelOpen {
-                    setNotificationsPanelOpen(false)
-                    return .handled
-                }
-                if isControllersPanelOpen {
-                    setControllersPanelOpen(false)
-                    return .handled
-                }
-                if effectiveAllGamesOpen {
-                    setAllGamesOpen(false)
-                    return .handled
-                }
-                return .ignored
             }
-
-            if press.characters.lowercased() == "n" && press.modifiers.isEmpty && !effectiveAllGamesOpen {
-                toggleNotificationsPanel()
-                return .handled
-            }
-
-            if press.characters.lowercased() == "c" && press.modifiers.isEmpty && !effectiveAllGamesOpen {
-                toggleControllersPanel()
-                return .handled
-            }
-
-            guard !effectiveAllGamesOpen, !games.isEmpty else { return .ignored }
-
-            if press.key == .leftArrow {
-                stepGame(-1)
-                return .handled
-            }
-            if press.key == .rightArrow {
-                stepGame(1)
-                return .handled
-            }
-            if press.characters == "/" && press.modifiers.isEmpty {
-                setAllGamesOpen(true)
-                return .handled
-            }
-            if press.characters.lowercased() == "i" && press.modifiers.isEmpty {
-                if let game = activeGame {
-                    onTuneGame?(game)
-                }
-                return .handled
-            }
-            return .ignored
         }
     }
 
@@ -715,9 +735,95 @@ public struct HomeStageView: View {
         consoleModeBinding.wrappedValue = cur
     }
 
-    private func handleConsoleKeyPress(_ press: KeyPress) -> KeyPress.Result {
+    private func handleHomeKeyAction(_ action: HomeKeyAction) -> Bool {
+        if action == .toggleConsoleMode {
+            setConsoleModeActive(!isConsoleModeActive)
+            return true
+        }
+
+        // Escape dismisses active modal sheets cleanly across both Desktop and Console Mode.
+        if action == .escape {
+            if playabilitySheetGame != nil {
+                onClosePlayabilitySheet?()
+                return true
+            }
+            if testerDevice != nil {
+                onCloseControllerTester?()
+                return true
+            }
+        }
+
+        // While a modal sheet is open, prevent background carousel or drawer navigation.
+        if playabilitySheetGame != nil || testerDevice != nil {
+            return false
+        }
+
+        if isConsoleModeActive {
+            return handleConsoleKeyAction(action)
+        }
+
+        if action == .escape {
+            if isNotificationsPanelOpen {
+                setNotificationsPanelOpen(false)
+                return true
+            }
+            if isControllersPanelOpen {
+                setControllersPanelOpen(false)
+                return true
+            }
+            if effectiveAllGamesOpen {
+                setAllGamesOpen(false)
+                return true
+            }
+            return false
+        }
+
+        if action == .toggleNotifications && !effectiveAllGamesOpen {
+            toggleNotificationsPanel()
+            return true
+        }
+
+        if action == .toggleControllers && !effectiveAllGamesOpen {
+            toggleControllersPanel()
+            return true
+        }
+
+        guard !isNotificationsPanelOpen,
+              !isControllersPanelOpen,
+              !effectiveAllGamesOpen,
+              currentTab == .library,
+              !games.isEmpty else {
+            return false
+        }
+
+        switch action {
+        case .leftArrow:
+            stepGame(-1)
+            return true
+        case .rightArrow:
+            stepGame(1)
+            return true
+        case .returnKey:
+            if let game = activeGame {
+                onPlayGame?(game)
+            }
+            return true
+        case .openAllGames:
+            setAllGamesOpen(true)
+            return true
+        case .openCheck:
+            if let game = activeGame {
+                onTuneGame?(game)
+            }
+            return true
+        default:
+            return false
+        }
+    }
+
+    private func handleConsoleKeyAction(_ action: HomeKeyAction) -> Bool {
         var cur = consoleModeBinding.wrappedValue
-        if press.key == .escape {
+        if action == .escape {
             if cur.isMenuOpen {
                 cur.isMenuOpen = false
                 consoleModeBinding.wrappedValue = cur
@@ -730,30 +836,32 @@ public struct HomeStageView: View {
             } else {
                 setConsoleModeActive(false)
             }
-            return .handled
+            return true
         }
+
         if cur.isMenuOpen {
-            if press.key == .upArrow {
+            switch action {
+            case .openConsoleMenu:
+                cur.isMenuOpen = false
+                consoleModeBinding.wrappedValue = cur
+                return true
+            case .upArrow:
                 cur.moveMenuFocus(delta: -1)
                 consoleModeBinding.wrappedValue = cur
-                return .handled
-            }
-            if press.key == .downArrow {
+                return true
+            case .downArrow:
                 cur.moveMenuFocus(delta: 1)
                 consoleModeBinding.wrappedValue = cur
-                return .handled
-            }
-            if press.key == .leftArrow {
+                return true
+            case .leftArrow:
                 cur.stepFocusedMenuSetting(delta: -1)
                 consoleModeBinding.wrappedValue = cur
-                return .handled
-            }
-            if press.key == .rightArrow {
+                return true
+            case .rightArrow:
                 cur.stepFocusedMenuSetting(delta: 1)
                 consoleModeBinding.wrappedValue = cur
-                return .handled
-            }
-            if press.key == .return {
+                return true
+            case .returnKey:
                 let outcome = cur.activateFocusedMenuRow()
                 consoleModeBinding.wrappedValue = cur
                 if outcome == .openControllerTune {
@@ -764,104 +872,107 @@ public struct HomeStageView: View {
                         setControllersPanelOpen(true)
                     }
                 }
-                return .handled
+                return true
+            default:
+                return false
             }
-            return .ignored
         }
 
-        if press.characters == "[" && press.modifiers.isEmpty {
+        if action == .previousConsoleTab {
             cur.switchTab(delta: -1)
             consoleModeBinding.wrappedValue = cur
-            return .handled
+            return true
         }
-        if press.characters == "]" && press.modifiers.isEmpty {
+        if action == .nextConsoleTab {
             cur.switchTab(delta: 1)
             consoleModeBinding.wrappedValue = cur
-            return .handled
+            return true
+        }
+        if action == .openConsoleMenu {
+            cur.isMenuOpen = true
+            consoleModeBinding.wrappedValue = cur
+            return true
         }
 
         if cur.activeTab == .performance {
-            if press.key == .leftArrow {
+            if action == .leftArrow {
                 cur.stepPerformanceSubTab(delta: -1)
                 consoleModeBinding.wrappedValue = cur
-                return .handled
+                return true
             }
-            if press.key == .rightArrow {
+            if action == .rightArrow {
                 cur.stepPerformanceSubTab(delta: 1)
                 consoleModeBinding.wrappedValue = cur
-                return .handled
+                return true
             }
         } else if cur.activeTab == .system {
-            if press.key == .upArrow {
+            if action == .upArrow {
                 cur.moveSystemFocus(delta: -1)
                 consoleModeBinding.wrappedValue = cur
-                return .handled
+                return true
             }
-            if press.key == .downArrow {
+            if action == .downArrow {
                 cur.moveSystemFocus(delta: 1)
                 consoleModeBinding.wrappedValue = cur
-                return .handled
+                return true
             }
-            if press.key == .leftArrow || press.key == .rightArrow {
-                let delta = press.key == .rightArrow ? 1 : -1
+            if action == .leftArrow || action == .rightArrow {
+                let delta = action == .rightArrow ? 1 : -1
                 if cur.focusedSystemRow == .gpuGuard {
                     if let onActivateConsoleSystemRow {
                         onActivateConsoleSystemRow(.gpuGuard)
                     } else {
                         onToggleGpuGuard?()
                     }
-                    return .handled
+                    return true
                 }
                 if cur.focusedSystemRow == .graphicsEngine {
                     cur.cycleGraphicsEngine(delta: delta)
                     consoleModeBinding.wrappedValue = cur
-                    return .handled
+                    return true
                 }
             }
-            if press.key == .return {
+            if action == .returnKey {
                 if let onActivateConsoleSystemRow {
                     onActivateConsoleSystemRow(cur.focusedSystemRow)
                 } else {
                     activateConsoleSystemRowLocally(cur.focusedSystemRow)
                 }
-                return .handled
+                return true
             }
         }
 
-        if press.key == .leftArrow && cur.activeTab == .library {
-            let count = min(games.count, ConsoleModeSpec.shelfVisibleCount)
-            guard count > 0 else { return .handled }
-            cur.heroDirection = -1
-            consoleModeBinding.wrappedValue = cur
-            activeGameIndex = (clampedActiveIndex - 1 + count) % count
-            return .handled
-        }
-        if press.key == .rightArrow && cur.activeTab == .library {
-            let count = min(games.count, ConsoleModeSpec.shelfVisibleCount)
-            guard count > 0 else { return .handled }
-            cur.heroDirection = 1
-            consoleModeBinding.wrappedValue = cur
-            activeGameIndex = (clampedActiveIndex + 1) % count
-            return .handled
-        }
-        if press.key == .return && cur.activeTab == .library {
-            if let game = activeGame {
-                onPlayGame?(game)
+        if cur.activeTab == .library {
+            if action == .leftArrow {
+                let count = min(games.count, ConsoleModeSpec.shelfVisibleCount)
+                guard count > 0 else { return true }
+                cur.heroDirection = -1
+                consoleModeBinding.wrappedValue = cur
+                activeGameIndex = (clampedActiveIndex - 1 + count) % count
+                return true
             }
-            return .handled
-        }
-        if press.characters.lowercased() == "i" && press.modifiers.isEmpty && cur.activeTab == .library {
-            if let game = activeGame {
-                onTuneGame?(game)
+            if action == .rightArrow {
+                let count = min(games.count, ConsoleModeSpec.shelfVisibleCount)
+                guard count > 0 else { return true }
+                cur.heroDirection = 1
+                consoleModeBinding.wrappedValue = cur
+                activeGameIndex = (clampedActiveIndex + 1) % count
+                return true
             }
-            return .handled
+            if action == .returnKey {
+                if let game = activeGame {
+                    onPlayGame?(game)
+                }
+                return true
+            }
+            if action == .openCheck {
+                if let game = activeGame {
+                    onTuneGame?(game)
+                }
+                return true
+            }
         }
-        if press.characters.lowercased() == "m" && press.modifiers.isEmpty {
-            cur.isMenuOpen = true
-            consoleModeBinding.wrappedValue = cur
-            return .handled
-        }
-        return .ignored
+        return false
     }
 
     // MARK: - View A: Locked Center Stage Carousel + Symmetric Hero Bar + Adaptive Bottom Hairline
@@ -1080,5 +1191,84 @@ private struct DrawerSlideTransitionModifier: ViewModifier {
             .scaleEffect(scale)
             .offset(x: offsetX)
             .opacity(opacity)
+    }
+}
+
+// MARK: - Window-Scoped Zero-Click AppKit Keyboard Monitor Bridge
+
+private struct HomeKeyMonitorBridgeView: NSViewRepresentable {
+    let onKeyAction: (HomeKeyAction) -> Bool
+
+    func makeNSView(context: Context) -> KeyDownReceiverView {
+        let view = KeyDownReceiverView()
+        view.onKeyAction = onKeyAction
+        return view
+    }
+
+    func updateNSView(_ nsView: KeyDownReceiverView, context: Context) {
+        nsView.onKeyAction = onKeyAction
+    }
+
+    static func dismantleNSView(_ nsView: KeyDownReceiverView, coordinator: ()) {
+        nsView.removeMonitor()
+    }
+}
+
+private final class KeyDownReceiverView: NSView {
+    var onKeyAction: ((HomeKeyAction) -> Bool)?
+    private var monitor: Any?
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow == nil {
+            removeMonitor()
+        }
+        super.viewWillMove(toWindow: newWindow)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        removeMonitor()
+        guard window != nil, ConsoleWindowManager.shared.isInteractiveDesktopProcess else {
+            return
+        }
+
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard Thread.isMainThread else { return event }
+            let eventWindowNumber = event.windowNumber
+            let keyCode = event.keyCode
+            let characters = event.characters
+            let charactersIgnoringModifiers = event.charactersIgnoringModifiers
+            let modifierRawValue = event.modifierFlags.rawValue
+
+            let shouldConsume: Bool = MainActor.assumeIsolated {
+                guard let self, let window = self.window, window.windowNumber == eventWindowNumber else {
+                    return false
+                }
+                let isEditingText = (window.firstResponder is NSTextView)
+                let modifierFlags = NSEvent.ModifierFlags(rawValue: modifierRawValue)
+                guard let action = HomeKeyAction.from(
+                    keyCode: keyCode,
+                    characters: characters,
+                    charactersIgnoringModifiers: charactersIgnoringModifiers,
+                    modifierFlags: modifierFlags,
+                    isEditingText: isEditingText
+                ) else {
+                    return false
+                }
+                return self.onKeyAction?(action) ?? false
+            }
+            return shouldConsume ? nil : event
+        }
+    }
+
+    func removeMonitor() {
+        if let monitor {
+            NSEvent.removeMonitor(monitor)
+            self.monitor = nil
+        }
     }
 }
