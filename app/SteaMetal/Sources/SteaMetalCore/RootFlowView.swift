@@ -367,13 +367,19 @@ public final class AppFlowModel {
         consoleMode.systemFocusIndex = row.rawValue
 
         switch row {
+        case .steamAccount:
+            triggerLibrarySync()
         case .updates:
             triggerConsoleUpdateRow(silentDelayMs: silentDelayMs)
         case .gpuGuard:
-            isGpuGuardEnabled.toggle()
+            withAnimation(.spring(response: 0.30, dampingFraction: 0.78)) {
+                isGpuGuardEnabled.toggle()
+            }
             showConsoleToast("GPU Guard · \(isGpuGuardEnabled ? "On" : "Off")")
         case .graphicsEngine:
-            consoleMode.cycleGraphicsEngine(delta: 1)
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
+                consoleMode.cycleGraphicsEngine(delta: 1)
+            }
             showConsoleToast("Graphics Engine · \(consoleMode.graphicsEngine.rawValue)")
         case .shaderCache:
             consoleMode.toggleShaderCacheCleared()
@@ -669,6 +675,7 @@ public final class AppFlowModel {
                 isNotificationsPanelOpen = false
                 isAllGamesOpen = false
                 syncConsoleUpdateStageFromChecker()
+                SteamImageCache.shared.prewarm(games: games)
             }
         }
         ConsoleWindowManager.shared.syncConsoleModeFullScreen(isActive: consoleMode.isActive)
@@ -694,6 +701,10 @@ public final class AppFlowModel {
         }
         guard beat == .home else { return }
 
+        if consoleMode.isActive {
+            ConsoleWindowManager.shared.setCursorHiddenUntilMouseMoves(true)
+        }
+
         // Physical controller Guide / PS / Home button seamlessly toggles Console Mode anywhere on Home
         if command == .toggleConsoleMode {
             if playabilitySheetGame != nil {
@@ -709,14 +720,15 @@ public final class AppFlowModel {
         }
 
         if controllerHub.isTesterWindowOpen {
-            if activeTesterTab == .tune {
-                if command == .previousTab || command == .nextTab {
-                    withAnimation(.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.32)) {
-                        activeTesterTab = .test
-                    }
-                } else if command == .back {
-                    controllerHub.closeConfigureTester()
+            switch command {
+            case .previousTab, .nextTab:
+                withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
+                    activeTesterTab = (activeTesterTab == .test) ? .tune : .test
                 }
+            case .back:
+                controllerHub.closeConfigureTester()
+            default:
+                break
             }
             return
         }
@@ -831,7 +843,7 @@ public final class AppFlowModel {
                 let shelfCount = games.count
                 guard consoleMode.activeTab == .library, shelfCount > 0 else { return }
                 consoleMode.heroDirection = -1
-                withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
+                withAnimation(.easeOut(duration: 0.22)) {
                     activeGameIndex = (activeGameIndex - 1 + shelfCount) % shelfCount
                 }
             case .moveRight:
@@ -845,7 +857,9 @@ public final class AppFlowModel {
                     if consoleMode.focusedSystemRow == .gpuGuard {
                         activateConsoleSystemRow(.gpuGuard)
                     } else if consoleMode.focusedSystemRow == .graphicsEngine {
-                        consoleMode.cycleGraphicsEngine(delta: 1)
+                        withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
+                            consoleMode.cycleGraphicsEngine(delta: 1)
+                        }
                         showConsoleToast("Graphics Engine · \(consoleMode.graphicsEngine.rawValue)")
                     }
                     return
@@ -853,7 +867,7 @@ public final class AppFlowModel {
                 let shelfCount = games.count
                 guard consoleMode.activeTab == .library, shelfCount > 0 else { return }
                 consoleMode.heroDirection = 1
-                withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
+                withAnimation(.easeOut(duration: 0.22)) {
                     activeGameIndex = (activeGameIndex + 1) % shelfCount
                 }
             case .confirm:
