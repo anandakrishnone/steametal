@@ -336,19 +336,19 @@ final class SteaMetalTests: XCTestCase {
             "120 FPS · Native Metal · 1440p · 9.2 GB · 5 days ago"
         )
 
-        // Uninstalled owned games show Owned, size, engine, and fps
+        // Uninstalled owned games omit redundant "Owned" prefix and show clean size, engine, and fps
         XCTAssertEqual(
             games[8].infoSummary,
-            "Owned · 70.1 GB · D3DMetal 4 · 60 FPS"
+            "70.1 GB · D3DMetal 4 · 60 FPS"
         )
         XCTAssertEqual(
             games[9].infoSummary,
-            "Owned · 15.4 GB · DXMT + MSync · 120 FPS"
+            "15.4 GB · DXMT + MSync · 120 FPS"
         )
-        XCTAssertEqual(games[8].gridEyebrowLine, "Owned · 70.1 GB")
+        XCTAssertEqual(games[8].gridEyebrowLine, "70.1 GB")
         XCTAssertEqual(GameLibraryFilter.cloud.rawValue, "Owned")
 
-        // Uninstalled owned game without concrete size omits duplicate placeholder in infoSummary & eyebrow
+        // Uninstalled owned game without concrete size omits placeholder in infoSummary & eyebrow
         let uncachedOwned = GameLibraryItem(
             id: "999100",
             title: "Unfetched Owned",
@@ -359,11 +359,11 @@ final class SteaMetalTests: XCTestCase {
             resolutionLabel: "1080p",
             sizeLabel: "Steam Library",
             playedDetail: "Not installed",
-            metaSummary: "Owned",
+            metaSummary: "",
             cover: games[8].cover
         )
-        XCTAssertEqual(uncachedOwned.infoSummary, "Owned · DXMT + MSync · 60 FPS")
-        XCTAssertEqual(uncachedOwned.gridEyebrowLine, "Owned")
+        XCTAssertEqual(uncachedOwned.infoSummary, "DXMT + MSync · 60 FPS")
+        XCTAssertEqual(uncachedOwned.gridEyebrowLine, "")
         XCTAssertEqual(
             LiveSteamLibrarySyncService.formatRecency(lastPlayedEpoch: 0, installed: false, playtimeMinutes: 0),
             "Not installed"
@@ -4053,6 +4053,126 @@ final class SteaMetalTests: XCTestCase {
             "Sources/SteaMetalCore/HomeStageView.swift",
             "Sources/SteaMetalCore/CenterStageCarouselView.swift",
             "Sources/SteaMetalApp/SteaMetalApp.swift",
+            "Tests/SteaMetalTests/SteaMetalTests.swift"
+        ] {
+            let contents = try String(contentsOf: packageRoot.appendingPathComponent(rel), encoding: .utf8)
+            XCTAssertFalse(contents.contains("\u{2014}"), "\(rel) must not contain em dashes")
+        }
+    }
+
+    // MARK: - 45. Size-Only Uninstalled Cards, Full Console Library Shelf, Drawer Header Clarity & Home Logo
+
+    @MainActor
+    func testSizeOnlyUninstalledEyebrowFullConsoleShelfWrappingAndZeroEmDashes() throws {
+        let baseCover = GameLibraryCatalog.defaultGames(resolveLocalArt: false)[0].cover
+
+        // 1. Uninstalled gridEyebrowLine renders size only (or empty string when size is unknown), never "Owned"
+        let sizedUninstalled = GameLibraryItem(
+            id: "20920",
+            title: "The Witcher 2",
+            installed: false,
+            tag: "Owned",
+            fpsLabel: "84 FPS",
+            engineLabel: "DXMT + MSync",
+            resolutionLabel: "1440p",
+            sizeLabel: "25.0 GB",
+            playedDetail: "Not installed",
+            metaSummary: "25.0 GB",
+            cover: baseCover
+        )
+        XCTAssertEqual(sizedUninstalled.gridEyebrowLine, "25.0 GB")
+        XCTAssertFalse(sizedUninstalled.gridEyebrowLine.contains("Owned"))
+        XCTAssertEqual(sizedUninstalled.infoSummary, "25.0 GB · DXMT + MSync · 84 FPS")
+
+        let unknownSizeUninstalled = GameLibraryItem(
+            id: "999201",
+            title: "Cloud Only Title",
+            installed: false,
+            tag: "Owned",
+            fpsLabel: "60 FPS",
+            engineLabel: "DXMT + MSync",
+            resolutionLabel: "1080p",
+            sizeLabel: "Steam Library",
+            playedDetail: "Not installed",
+            metaSummary: "",
+            cover: baseCover
+        )
+        XCTAssertEqual(unknownSizeUninstalled.gridEyebrowLine, "")
+        XCTAssertFalse(unknownSizeUninstalled.gridEyebrowLine.contains("Owned"))
+        XCTAssertEqual(unknownSizeUninstalled.infoSummary, "DXMT + MSync · 60 FPS")
+
+        let enrichedWithSize = unknownSizeUninstalled.withPlayabilityEnrichment(
+            fpsLabel: "90 FPS",
+            engineLabel: "DXMT + MSync",
+            resolutionLabel: "1440p",
+            sizeLabel: "18.5 GB"
+        )
+        XCTAssertEqual(enrichedWithSize.metaSummary, "18.5 GB")
+        XCTAssertEqual(enrichedWithSize.gridEyebrowLine, "18.5 GB")
+
+        let enrichedStillUnknown = unknownSizeUninstalled.withPlayabilityEnrichment(
+            fpsLabel: "60 FPS",
+            engineLabel: "DXMT + MSync",
+            resolutionLabel: "1080p",
+            sizeLabel: nil
+        )
+        XCTAssertEqual(enrichedStillUnknown.metaSummary, "")
+        XCTAssertEqual(enrichedStillUnknown.gridEyebrowLine, "")
+
+        // 2. Console Mode shelf navigation wraps cleanly across all 20 games (not truncated at 6!)
+        let twentyGames: [GameLibraryItem] = (0..<20).map { i in
+            GameLibraryItem(
+                id: "\(1000 + i)",
+                title: "Game \(i + 1)",
+                installed: i < 8,
+                tag: i < 8 ? "Metal" : "Owned",
+                fpsLabel: "60 FPS",
+                engineLabel: "DXMT + MSync",
+                resolutionLabel: "1080p",
+                sizeLabel: "\(10 + i).0 GB",
+                playedDetail: i < 8 ? "Played today" : "Not installed",
+                metaSummary: i < 8 ? "DXMT + MSync · 60 FPS" : "\(10 + i).0 GB",
+                cover: baseCover
+            )
+        }
+        let model = AppFlowModel(games: twentyGames, initialBeat: .home)
+        model.consoleMode.isActive = true
+        model.activeGameIndex = 5
+
+        // Stepping right past index 5 advances to 6..19 and wraps 19 -> 0
+        for expected in 6..<20 {
+            model.handleControllerCommand(.moveRight)
+            XCTAssertEqual(model.activeGameIndex, expected)
+        }
+        model.handleControllerCommand(.moveRight)
+        XCTAssertEqual(model.activeGameIndex, 0)
+
+        // Stepping left from 0 wraps cleanly to 19
+        model.handleControllerCommand(.moveLeft)
+        XCTAssertEqual(model.activeGameIndex, 19)
+
+        // Snapshot sliding window stays exactly 6 tiles wide and always contains activeIndex
+        for idx in 0..<20 {
+            let window = ConsoleModeSpec.snapshotShelfWindow(gamesCount: 20, activeIndex: idx)
+            XCTAssertEqual(window.count, ConsoleModeSpec.shelfVisibleCount)
+            XCTAssertTrue(window.contains(idx))
+        }
+        XCTAssertEqual(ConsoleModeSpec.snapshotShelfWindow(gamesCount: 4, activeIndex: 2), 0..<4)
+
+        // 3. Zero em dashes across all touched files in this batch
+        let packageRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        for rel in [
+            "Sources/SteaMetalCore/HomeHeaderView.swift",
+            "Sources/SteaMetalCore/HomeStageView.swift",
+            "Sources/SteaMetalCore/GameLibraryItem.swift",
+            "Sources/SteaMetalCore/SteamLibrarySyncService.swift",
+            "Sources/SteaMetalCore/AllGamesLibraryView.swift",
+            "Sources/SteaMetalCore/ConsoleModeView.swift",
+            "Sources/SteaMetalCore/RootFlowView.swift",
+            "Sources/SteaMetalCore/MinimalSymmetricHeroBarView.swift",
             "Tests/SteaMetalTests/SteaMetalTests.swift"
         ] {
             let contents = try String(contentsOf: packageRoot.appendingPathComponent(rel), encoding: .utf8)
