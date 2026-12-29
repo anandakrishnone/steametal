@@ -1118,11 +1118,20 @@ public struct ConsoleModeView: View {
 
     @ViewBuilder
     private func gameLogoLockup(game: GameLibraryItem) -> some View {
-        if !isSnapshot, let logoURL = game.localLogoURL, let nsImage = SteamImageCache.shared.image(for: logoURL) {
+        if !isSnapshot,
+           let logoURL = game.localLogoURL,
+           let nsImage = SteamImageCache.shared.trimmedLogoImage(for: logoURL) {
+            let displaySize = SteamImageCache.opticalLogoSize(
+                for: nsImage.size,
+                maxWidth: (360.0 * cs).rounded(),
+                minHeight: (52.0 * cs).rounded(),
+                maxHeight: (82.0 * cs).rounded(),
+                targetArea: 18_000.0 * cs * cs
+            )
             Image(nsImage: nsImage)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
-                .frame(maxWidth: (310.0 * cs).rounded(), maxHeight: (78.0 * cs).rounded(), alignment: .leading)
+                .frame(width: displaySize.width, height: displaySize.height, alignment: .leading)
                 .shadow(color: Color.black.opacity(0.65), radius: 12, x: 0, y: 4)
         } else {
             Text(game.title)
