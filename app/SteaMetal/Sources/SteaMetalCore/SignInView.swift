@@ -15,6 +15,8 @@ public struct SignInView: View {
     public let isPasswordVisible: Bool
     public let qrChallengeURL: String?
     public let guardCodePrompt: String?
+    public let isAwaitingDeviceConfirmation: Bool
+    public let canSwitchToGuardCode: Bool
     public let isAuthenticating: Bool
     public let errorMessage: String?
     public let shakeProgress: CGFloat
@@ -26,6 +28,7 @@ public struct SignInView: View {
     public let onQRScan: () -> Void
     public let onSubmit: () -> Void
     public let onSubmitGuardCode: (() -> Void)?
+    public let onSwitchToGuardCode: (() -> Void)?
     public let onBackToWelcome: (() -> Void)?
 
     @FocusState private var focusedField: Field?
@@ -45,6 +48,8 @@ public struct SignInView: View {
         isPasswordVisible: Bool = false,
         qrChallengeURL: String? = nil,
         guardCodePrompt: String? = nil,
+        isAwaitingDeviceConfirmation: Bool = false,
+        canSwitchToGuardCode: Bool = false,
         isAuthenticating: Bool = false,
         errorMessage: String? = nil,
         shakeProgress: CGFloat = 0,
@@ -56,6 +61,7 @@ public struct SignInView: View {
         onQRScan: @escaping () -> Void,
         onSubmit: @escaping () -> Void,
         onSubmitGuardCode: (() -> Void)? = nil,
+        onSwitchToGuardCode: (() -> Void)? = nil,
         onBackToWelcome: (() -> Void)? = nil
     ) {
         self._accountName = accountName
@@ -64,6 +70,8 @@ public struct SignInView: View {
         self.isPasswordVisible = isPasswordVisible
         self.qrChallengeURL = qrChallengeURL
         self.guardCodePrompt = guardCodePrompt
+        self.isAwaitingDeviceConfirmation = isAwaitingDeviceConfirmation
+        self.canSwitchToGuardCode = canSwitchToGuardCode
         self.isAuthenticating = isAuthenticating
         self.errorMessage = errorMessage
         self.shakeProgress = shakeProgress
@@ -75,6 +83,7 @@ public struct SignInView: View {
         self.onQRScan = onQRScan
         self.onSubmit = onSubmit
         self.onSubmitGuardCode = onSubmitGuardCode
+        self.onSwitchToGuardCode = onSwitchToGuardCode
         self.onBackToWelcome = onBackToWelcome
     }
 
@@ -132,8 +141,19 @@ public struct SignInView: View {
                     groupedCredentialsBox
                         .modifier(SpringShakeEffect(progress: shakeProgress))
 
-                    // Minimal inline 5-character Steam Guard code entry when requested by Valve
-                    if let guardCodePrompt {
+                    // Steam Guard mobile approval banner OR 5-character code entry
+                    if isAwaitingDeviceConfirmation {
+                        steamDeviceConfirmationBox(
+                            prompt: guardCodePrompt ?? "Approve this sign-in in your Steam mobile app."
+                        )
+                        .padding(.top, 10)
+                        .transition(
+                            .asymmetric(
+                                insertion: .opacity.combined(with: .offset(y: -4)),
+                                removal: .opacity
+                            )
+                        )
+                    } else if let guardCodePrompt {
                         steamGuardInlineBox(prompt: guardCodePrompt)
                             .padding(.top, 10)
                             .transition(
@@ -161,6 +181,9 @@ public struct SignInView: View {
 
                     // Full-width solid flat Sign in pill (zero >, zero arrows, zero shadows)
                     Button {
+                        if isAwaitingDeviceConfirmation {
+                            return
+                        }
                         if guardCodePrompt != nil, let onSubmitGuardCode {
                             onSubmitGuardCode()
                         } else {
@@ -168,17 +191,20 @@ public struct SignInView: View {
                         }
                     } label: {
                         Text(
-                            guardCodePrompt != nil
-                                ? "Verify Steam Guard"
-                                : (isAuthenticating ? "Signing in..." : "Sign in")
+                            isAwaitingDeviceConfirmation
+                                ? "Waiting for phone approval..."
+                                : (guardCodePrompt != nil
+                                    ? "Verify Steam Guard"
+                                    : (isAuthenticating ? "Signing in..." : "Sign in"))
                         )
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(theme.ctaForeground)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, (14.0 * SteaMetalViewport.clamp(s, 0.88, 1.08)).rounded())
-                            .background(Capsule().fill(theme.ctaBackground))
+                            .background(Capsule().fill(theme.ctaBackground.opacity(isAwaitingDeviceConfirmation ? 0.52 : 1.0)))
                     }
                     .buttonStyle(FlatTactileButtonStyle())
+                    .disabled(isAwaitingDeviceConfirmation)
                     .padding(.top, (16.0 * s).rounded())
                 }
                 .frame(maxWidth: formWidth)
@@ -327,6 +353,33 @@ public struct SignInView: View {
         .padding(.leading, 18)
         .padding(.trailing, 12)
         .frame(height: 50)
+    }
+
+    private func steamDeviceConfirmationBox(prompt: String) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        return VStack(spacing: 8) {
+            HStack(spacing: 10) {
+                ProgressView()
+                    .controlSize(.small)
+                    .tint(theme.primaryInk)
+                Text(prompt)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(theme.primaryInk)
+                    .multilineTextAlignment(.leading)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(shape.fill(theme.groupedBackground(isFocused: true, isError: false)))
+            .overlay(shape.strokeBorder(theme.groupedHairline(isFocused: true, isError: false), lineWidth: 1))
+
+            if canSwitchToGuardCode, let onSwitchToGuardCode {
+                Button("Enter Steam Guard code instead", action: onSwitchToGuardCode)
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(theme.mutedInk)
+            }
+        }
     }
 
     private func steamGuardInlineBox(prompt: String) -> some View {
