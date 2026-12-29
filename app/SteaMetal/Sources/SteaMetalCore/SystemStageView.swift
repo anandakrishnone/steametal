@@ -1194,7 +1194,7 @@ public struct SystemStageView: View {
                     onToggleAppearance()
                 }
             case .system:
-                let osIsDark = NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) != .aqua
+                let osIsDark = SteaMetalSystemAppearance.currentOSIsDarkMode()
                 let resolved: SteaMetalAppearance = osIsDark ? .dark : .light
                 if let onSelectAppearance {
                     onSelectAppearance(resolved)
