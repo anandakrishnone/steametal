@@ -52,6 +52,7 @@ public final class AppFlowModel {
     public var activeTesterTab: ControllerTesterSubTab = .test
     public var focusedTuneRow: ControllerTuneFocusRow = .deadzone
     @ObservationIgnored private var tuneSliderAccum: Double = 0
+    @ObservationIgnored private var hasNotifiedSessionExpired: Bool = false
     public var telemetrySnapshot: SystemTelemetrySnapshot = .zero
     public var frametimesMs: [Double] = []
     public var frametimeMetrics: FrametimeMetrics = .empty
@@ -259,8 +260,10 @@ public final class AppFlowModel {
         specPrefetchTask?.cancel()
         playabilityEnrichTask?.cancel()
         try? sessionStore.clear()
+        librarySyncService.clearOwnedCache()
         currentSession = nil
         syncedAccountName = nil
+        hasNotifiedSessionExpired = false
         accountName = ""
         password = ""
         steamGuardCode = ""
@@ -1687,14 +1690,30 @@ public final class AppFlowModel {
                 }
             }
 
-            let ownedSuffix = result.syncedFromCloud ? ", \(result.cloudOwnedCount) owned" : ""
+            let ownedSuffix: String = {
+                if result.syncedFromCloud {
+                    return ", \(result.cloudOwnedCount) owned"
+                }
+                if result.usedCachedCloudLibrary {
+                    return ", \(result.cloudOwnedCount) cached owned"
+                }
+                return ""
+            }()
             self.logStore.append(
                 level: .info,
                 category: .engine,
                 message: "Synced \(result.games.count) Steam games (\(result.localInstalledCount) installed\(ownedSuffix))."
             )
             if let note = result.cloudSyncNote {
-                self.logStore.append(level: .info, category: .engine, message: note)
+                self.logStore.append(level: result.needsReauthentication ? .warning : .info, category: .engine, message: note)
+            }
+            if result.syncedFromCloud {
+                self.hasNotifiedSessionExpired = false
+            } else if result.needsReauthentication && !self.hasNotifiedSessionExpired {
+                self.hasNotifiedSessionExpired = true
+                if self.canInterruptWithDesktopNotifications {
+                    self.notifySessionExpired(reason: .expired)
+                }
             }
             self.recordNotificationActivity(
                 kind: .sync,
@@ -1967,6 +1986,7 @@ public final class AppFlowModel {
         qrPollTask?.cancel()
         currentSession = session
         syncedAccountName = session.accountName
+        hasNotifiedSessionExpired = false
         try? sessionStore.save(session)
         completeAuthentication(accountName: session.accountName)
         if !(librarySyncService is PreviewSteamLibrarySyncService) {
