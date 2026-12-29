@@ -143,6 +143,10 @@ public struct ControllerTesterWindowView: View {
                                 .font(.system(size: 11, weight: .medium).monospacedDigit())
                                 .foregroundStyle(mutedInk)
                         }
+                    } else {
+                        Text("Wireless")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(mutedInk)
                     }
 
                     let hz = diagnostics.pollingRateHz > 0 ? Int(diagnostics.pollingRateHz.rounded()) : 250
