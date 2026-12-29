@@ -85,18 +85,19 @@ public struct SteamKeychainStore: SteamSessionStoring {
     }
 
     public func load() -> SteamAuthSession? {
-        let keychainSession = loadFromKeychain()
-        let fileSession = loadFromFallbackFile()
-        switch (keychainSession, fileSession) {
-        case let (kc?, file?):
-            return file.savedAt > kc.savedAt ? file : kc
-        case let (kc?, nil):
-            return kc
-        case let (nil, file?):
-            return file
-        case (nil, nil):
+        // Prefer the owner-only (0600) local session file when present so ad-hoc beta upgrades
+        // never trigger a macOS SecurityAgent Keychain password prompt on CDHash changes.
+        if let fileSession = loadFromFallbackFile() {
+            return fileSession
+        }
+        guard let keychainSession = loadFromKeychain() else {
             return nil
         }
+        // One-time seamless migration from legacy Keychain-only beta installs to 0600 local store.
+        if let data = try? JSONEncoder().encode(keychainSession) {
+            _ = saveToFallbackFile(data)
+        }
+        return keychainSession
     }
 
     public func save(_ session: SteamAuthSession) throws {
