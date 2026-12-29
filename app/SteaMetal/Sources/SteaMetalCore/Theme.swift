@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 /// Explicit appearance selection so views support both live macOS system colorScheme
 /// and deterministic offscreen Dark / Light snapshot rendering.
@@ -32,6 +33,44 @@ public enum SteaMetalAppearancePreference: String, CaseIterable, Sendable, Equat
         case .system: return nil
         case .dark: return .dark
         case .light: return .light
+        }
+    }
+}
+
+/// Reads macOS's true global Light/Dark setting directly from the user's global domain
+/// (unaffected by in-app `.preferredColorScheme` overrides) and synchronizes AppKit windows.
+public enum SteaMetalSystemAppearance {
+    public static let themeChangedNotification = Notification.Name("AppleInterfaceThemeChangedNotification")
+
+    public static func parseOSIsDarkMode(appleInterfaceStyle: String?) -> Bool {
+        guard let style = appleInterfaceStyle?.trimmingCharacters(in: .whitespacesAndNewlines) else {
+            return false
+        }
+        return style.caseInsensitiveCompare("dark") == .orderedSame
+    }
+
+    public static func currentOSIsDarkMode() -> Bool {
+        let globalDomain = UserDefaults.standard.persistentDomain(forName: UserDefaults.globalDomain)
+        let rawStyle = (globalDomain?["AppleInterfaceStyle"] as? String)
+            ?? UserDefaults.standard.string(forKey: "AppleInterfaceStyle")
+        return parseOSIsDarkMode(appleInterfaceStyle: rawStyle)
+    }
+
+    @MainActor
+    public static func applyToAppKit(preference: SteaMetalAppearancePreference) {
+        guard let app = NSApp else { return }
+        let target: NSAppearance?
+        switch preference {
+        case .system:
+            target = nil
+        case .dark:
+            target = NSAppearance(named: .darkAqua)
+        case .light:
+            target = NSAppearance(named: .aqua)
+        }
+        app.appearance = target
+        for window in app.windows {
+            window.appearance = target
         }
     }
 }
