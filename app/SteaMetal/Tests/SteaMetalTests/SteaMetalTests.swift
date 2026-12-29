@@ -3935,4 +3935,128 @@ final class SteaMetalTests: XCTestCase {
             XCTAssertFalse(contents.contains("\u{2014}"), "\(rel) must not contain em dashes")
         }
     }
+
+    func testZeroClickHomeKeyActionMapping() throws {
+        // 1. Hardware arrow keys include .numericPad and .function flags on macOS and must work cleanly
+        let arrowFlags: NSEvent.ModifierFlags = [.numericPad, .function]
+        XCTAssertEqual(
+            HomeKeyAction.from(keyCode: 123, characters: nil, charactersIgnoringModifiers: nil, modifierFlags: arrowFlags, isEditingText: false),
+            .leftArrow
+        )
+        XCTAssertEqual(
+            HomeKeyAction.from(keyCode: 124, characters: nil, charactersIgnoringModifiers: nil, modifierFlags: arrowFlags, isEditingText: false),
+            .rightArrow
+        )
+        XCTAssertEqual(
+            HomeKeyAction.from(keyCode: 125, characters: nil, charactersIgnoringModifiers: nil, modifierFlags: arrowFlags, isEditingText: false),
+            .downArrow
+        )
+        XCTAssertEqual(
+            HomeKeyAction.from(keyCode: 126, characters: nil, charactersIgnoringModifiers: nil, modifierFlags: arrowFlags, isEditingText: false),
+            .upArrow
+        )
+
+        // 2. Literal < and > keys also step left and right when not typing in a text field
+        XCTAssertEqual(
+            HomeKeyAction.from(keyCode: 43, characters: "<", charactersIgnoringModifiers: ",", modifierFlags: [.shift], isEditingText: false),
+            .leftArrow
+        )
+        XCTAssertEqual(
+            HomeKeyAction.from(keyCode: 47, characters: ">", charactersIgnoringModifiers: ".", modifierFlags: [.shift], isEditingText: false),
+            .rightArrow
+        )
+
+        // 3. Return, numpad Enter, Escape, Console toggle, and single-key shortcuts work even with Caps Lock active
+        XCTAssertEqual(
+            HomeKeyAction.from(keyCode: 36, characters: "\r", charactersIgnoringModifiers: "\r", modifierFlags: [.capsLock], isEditingText: false),
+            .returnKey
+        )
+        XCTAssertEqual(
+            HomeKeyAction.from(keyCode: 76, characters: "\u{3}", charactersIgnoringModifiers: "\u{3}", modifierFlags: [.numericPad], isEditingText: false),
+            .returnKey
+        )
+        XCTAssertEqual(
+            HomeKeyAction.from(keyCode: 53, characters: "\u{1B}", charactersIgnoringModifiers: "\u{1B}", modifierFlags: [], isEditingText: false),
+            .escape
+        )
+        XCTAssertEqual(
+            HomeKeyAction.from(keyCode: 8, characters: "C", charactersIgnoringModifiers: "c", modifierFlags: [.command, .shift], isEditingText: false),
+            .toggleConsoleMode
+        )
+        XCTAssertEqual(
+            HomeKeyAction.from(keyCode: 33, characters: "[", charactersIgnoringModifiers: "[", modifierFlags: [], isEditingText: false),
+            .previousConsoleTab
+        )
+        XCTAssertEqual(
+            HomeKeyAction.from(keyCode: 30, characters: "]", charactersIgnoringModifiers: "]", modifierFlags: [], isEditingText: false),
+            .nextConsoleTab
+        )
+        XCTAssertEqual(
+            HomeKeyAction.from(keyCode: 44, characters: "/", charactersIgnoringModifiers: "/", modifierFlags: [], isEditingText: false),
+            .openAllGames
+        )
+        XCTAssertEqual(
+            HomeKeyAction.from(keyCode: 34, characters: "i", charactersIgnoringModifiers: "i", modifierFlags: [.capsLock], isEditingText: false),
+            .openCheck
+        )
+        XCTAssertEqual(
+            HomeKeyAction.from(keyCode: 46, characters: "m", charactersIgnoringModifiers: "m", modifierFlags: [], isEditingText: false),
+            .openConsoleMenu
+        )
+        XCTAssertEqual(
+            HomeKeyAction.from(keyCode: 8, characters: "c", charactersIgnoringModifiers: "c", modifierFlags: [], isEditingText: false),
+            .toggleControllers
+        )
+        XCTAssertEqual(
+            HomeKeyAction.from(keyCode: 45, characters: "n", charactersIgnoringModifiers: "n", modifierFlags: [], isEditingText: false),
+            .toggleNotifications
+        )
+
+        // 4. Editing text (e.g. All Games Search) passes through arrows, letters, <, >, and Return untouched; Escape still works
+        XCTAssertNil(
+            HomeKeyAction.from(keyCode: 123, characters: nil, charactersIgnoringModifiers: nil, modifierFlags: arrowFlags, isEditingText: true)
+        )
+        XCTAssertNil(
+            HomeKeyAction.from(keyCode: 43, characters: "<", charactersIgnoringModifiers: ",", modifierFlags: [.shift], isEditingText: true)
+        )
+        XCTAssertNil(
+            HomeKeyAction.from(keyCode: 8, characters: "c", charactersIgnoringModifiers: "c", modifierFlags: [], isEditingText: true)
+        )
+        XCTAssertNil(
+            HomeKeyAction.from(keyCode: 36, characters: "\r", charactersIgnoringModifiers: "\r", modifierFlags: [], isEditingText: true)
+        )
+        XCTAssertEqual(
+            HomeKeyAction.from(keyCode: 53, characters: "\u{1B}", charactersIgnoringModifiers: "\u{1B}", modifierFlags: [], isEditingText: true),
+            .escape
+        )
+
+        // 5. Standard macOS shortcuts (Cmd+Q, Cmd+W, Cmd+C, Shift+Cmd+S) are never hijacked
+        XCTAssertNil(
+            HomeKeyAction.from(keyCode: 12, characters: "q", charactersIgnoringModifiers: "q", modifierFlags: [.command], isEditingText: false)
+        )
+        XCTAssertNil(
+            HomeKeyAction.from(keyCode: 13, characters: "w", charactersIgnoringModifiers: "w", modifierFlags: [.command], isEditingText: false)
+        )
+        XCTAssertNil(
+            HomeKeyAction.from(keyCode: 8, characters: "c", charactersIgnoringModifiers: "c", modifierFlags: [.command], isEditingText: false)
+        )
+        XCTAssertNil(
+            HomeKeyAction.from(keyCode: 1, characters: "S", charactersIgnoringModifiers: "s", modifierFlags: [.command, .shift], isEditingText: false)
+        )
+
+        // 6. Zero em dashes across touched keyboard focus files
+        let packageRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        for rel in [
+            "Sources/SteaMetalCore/HomeStageView.swift",
+            "Sources/SteaMetalCore/CenterStageCarouselView.swift",
+            "Sources/SteaMetalApp/SteaMetalApp.swift",
+            "Tests/SteaMetalTests/SteaMetalTests.swift"
+        ] {
+            let contents = try String(contentsOf: packageRoot.appendingPathComponent(rel), encoding: .utf8)
+            XCTAssertFalse(contents.contains("\u{2014}"), "\(rel) must not contain em dashes")
+        }
+    }
 }
