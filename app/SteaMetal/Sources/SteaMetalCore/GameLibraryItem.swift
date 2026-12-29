@@ -152,7 +152,7 @@ public struct GameLibraryItem: Sendable, Identifiable, Equatable {
         let hasSize = Self.isConcreteSizeLabel(resolvedSize)
         let updatedMeta = installed
             ? "\(newEngine) · \(newFPS)"
-            : (hasSize ? "Owned · \(resolvedSize)" : "Owned")
+            : (hasSize ? resolvedSize : "")
         return GameLibraryItem(
             id: id,
             title: title,
@@ -204,20 +204,17 @@ public struct GameLibraryItem: Sendable, Identifiable, Equatable {
             return "\(fpsLabel) · \(engineLabel) · \(resolutionLabel) · \(sizeLabel) · \(playedShortLabel)"
         }
         if Self.isConcreteSizeLabel(sizeLabel) {
-            return "Owned · \(sizeLabel) · \(engineLabel) · \(fpsLabel)"
+            return "\(sizeLabel) · \(engineLabel) · \(fpsLabel)"
         }
-        return "Owned · \(engineLabel) · \(fpsLabel)"
+        return "\(engineLabel) · \(fpsLabel)"
     }
 
-    /// Compact eyebrow shown inside All Games grid cards.
+    /// Compact eyebrow shown inside All Games grid cards (size only for uninstalled titles).
     public var gridEyebrowLine: String {
         if installed {
             return "\(fpsLabel) · \(resolutionLabel)"
         }
-        if Self.isConcreteSizeLabel(sizeLabel) {
-            return "Owned · \(sizeLabel)"
-        }
-        return "Owned"
+        return Self.isConcreteSizeLabel(sizeLabel) ? sizeLabel : ""
     }
 
     /// Clean Console Mode Cinema Shelf subtitle: strictly last-played recency with zero telemetry clutter.
@@ -488,22 +485,22 @@ public enum GameLibraryCatalog {
             ),
             (
                 "1091500", "Cyberpunk 2077", false, "Open World", "60 FPS", "D3DMetal 4", "1080p", "70.1 GB",
-                "Owned · 70.1 GB", "Ready to install · D3DMetal 4 · 60 FPS",
+                "70.1 GB", "Ready to install · D3DMetal 4 · 60 FPS",
                 GameCoverSpec(bgTopHex: 0x120F1E, bgBottomHex: 0x1D1420, accentPrimaryHex: 0xFCEE09, accentSecondaryHex: 0x00F0FF, motif: .cyber)
             ),
             (
                 "1057090", "Ori and the Will of the Wisps", false, "Platformer", "120 FPS", "DXMT + MSync", "1440p", "15.4 GB",
-                "Owned · 15.4 GB", "Ready to install · DXMT + MSync · 120 FPS",
+                "15.4 GB", "Ready to install · DXMT + MSync · 120 FPS",
                 GameCoverSpec(bgTopHex: 0x0C1824, bgBottomHex: 0x152B3B, accentPrimaryHex: 0x7CE2FF, accentSecondaryHex: 0xB8F2FF, motif: .wisp)
             ),
             (
                 "413150", "Stardew Valley", false, "Co-op", "120 FPS", "Native Metal", "1440p", "0.7 GB",
-                "Owned · 0.7 GB", "Ready to install · Native Metal · 120 FPS",
+                "0.7 GB", "Ready to install · Native Metal · 120 FPS",
                 GameCoverSpec(bgTopHex: 0x142228, bgBottomHex: 0x1F3528, accentPrimaryHex: 0xF6C967, accentSecondaryHex: 0x69C786, motif: .valley)
             ),
             (
                 "870780", "Control", false, "Action", "60 FPS", "D3DMetal 4", "1080p", "42.0 GB",
-                "Owned · 42.0 GB", "Ready to install · D3DMetal 4 · 60 FPS",
+                "42.0 GB", "Ready to install · D3DMetal 4 · 60 FPS",
                 GameCoverSpec(bgTopHex: 0x151518, bgBottomHex: 0x261216, accentPrimaryHex: 0xFF4A57, accentSecondaryHex: 0xD9DCE2, motif: .prism)
             )
         ]
