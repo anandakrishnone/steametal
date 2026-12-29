@@ -1,10 +1,106 @@
 import SwiftUI
+import Observation
 
 // MARK: - Locked Two-Tab Expected & Original Benchmark Sheet (680 x 446 pt, SF Pro Rounded)
 
 public enum PlayabilitySheetTab: String, CaseIterable, Sendable, Equatable {
     case expected = "Expected"
     case benchmark = "Benchmark"
+}
+
+public enum PlayabilityPresetFocusRow: Int, CaseIterable, Sendable, Equatable {
+    case resolution = 0
+    case quality = 1
+}
+
+/// Shared observable state enabling full mouse, keyboard, and gamepad navigation inside
+/// `PlayabilityReportSheetView` (tab switching, 3D cover flip, Resolution/Quality tubes, Reset, Done).
+@MainActor
+@Observable
+public final class PlayabilitySheetControlState {
+    public var selectedTab: PlayabilitySheetTab
+    public var isPresetFlipped: Bool
+    public var focusedPresetRow: PlayabilityPresetFocusRow
+    public var selectedResolution: PlayabilityResolutionTarget
+    public var selectedQuality: PlayabilityQualityTarget
+    public var hasCustomPreset: Bool
+
+    public init(
+        initialTab: PlayabilitySheetTab = .expected,
+        resolution: PlayabilityResolutionTarget = .hd1080,
+        quality: PlayabilityQualityTarget = .high
+    ) {
+        self.selectedTab = initialTab
+        self.isPresetFlipped = false
+        self.focusedPresetRow = .resolution
+        self.selectedResolution = resolution
+        self.selectedQuality = quality
+        self.hasCustomPreset = false
+    }
+
+    public func reset(to report: PlayabilityReport, initialTab: PlayabilitySheetTab = .expected) {
+        selectedTab = initialTab
+        isPresetFlipped = false
+        focusedPresetRow = .resolution
+        selectedResolution = report.targetResolution
+        selectedQuality = report.targetQuality
+        hasCustomPreset = false
+    }
+
+    public func switchTab(delta: Int) {
+        let tabs = PlayabilitySheetTab.allCases
+        guard let idx = tabs.firstIndex(of: selectedTab), !tabs.isEmpty else { return }
+        let next = ((idx + delta) % tabs.count + tabs.count) % tabs.count
+        selectedTab = tabs[next]
+        if selectedTab != .expected {
+            isPresetFlipped = false
+        }
+    }
+
+    public func toggleFlip(canFlip: Bool) {
+        guard canFlip else {
+            isPresetFlipped = false
+            return
+        }
+        if selectedTab != .expected {
+            selectedTab = .expected
+            isPresetFlipped = true
+            return
+        }
+        isPresetFlipped.toggle()
+    }
+
+    public func movePresetFocus(delta: Int) {
+        let rows = PlayabilityPresetFocusRow.allCases
+        let next = ((focusedPresetRow.rawValue + delta) % rows.count + rows.count) % rows.count
+        focusedPresetRow = PlayabilityPresetFocusRow(rawValue: next) ?? .resolution
+    }
+
+    public func stepFocusedPreset(delta: Int) {
+        let step = delta >= 0 ? 1 : -1
+        switch focusedPresetRow {
+        case .resolution:
+            let all = PlayabilityResolutionTarget.allCases
+            if let idx = all.firstIndex(of: selectedResolution) {
+                let next = max(0, min(all.count - 1, idx + step))
+                selectedResolution = all[next]
+                hasCustomPreset = true
+            }
+        case .quality:
+            let all = PlayabilityQualityTarget.allCases
+            if let idx = all.firstIndex(of: selectedQuality) {
+                let next = max(0, min(all.count - 1, idx + step))
+                selectedQuality = all[next]
+                hasCustomPreset = true
+            }
+        }
+    }
+
+    public func resetPreset(to report: PlayabilityReport) {
+        selectedResolution = report.targetResolution
+        selectedQuality = report.targetQuality
+        hasCustomPreset = false
+    }
 }
 
 public struct PlayabilityReportSheetView: View {
@@ -17,14 +113,12 @@ public struct PlayabilityReportSheetView: View {
     public let hardware: MacHardwareSpec
     public let report: PlayabilityReport
     public let recordedBenchmark: RecordedGameBenchmark?
+    public let externalControlState: PlayabilitySheetControlState?
+    public let consolePromptInputMode: ConsolePromptInputMode?
     public let onClose: () -> Void
     public let onProceedInstallOrPlay: () -> Void
 
-    @State private var selectedTab: PlayabilitySheetTab
-    @State private var isPresetFlipped: Bool = false
-    @State private var selectedResolution: PlayabilityResolutionTarget
-    @State private var selectedQuality: PlayabilityQualityTarget
-    @State private var hasCustomPreset: Bool = false
+    @State private var fallbackControlState: PlayabilitySheetControlState
     @State private var isChipHovered: Bool = false
     @State private var isResetHovered: Bool = false
     @State private var isDoneHovered: Bool = false
@@ -35,6 +129,8 @@ public struct PlayabilityReportSheetView: View {
         report: PlayabilityReport,
         recordedBenchmark: RecordedGameBenchmark? = nil,
         initialTab: PlayabilitySheetTab = .expected,
+        controlState: PlayabilitySheetControlState? = nil,
+        consolePromptInputMode: ConsolePromptInputMode? = nil,
         onClose: @escaping () -> Void,
         onProceedInstallOrPlay: @escaping () -> Void
     ) {
@@ -42,12 +138,28 @@ public struct PlayabilityReportSheetView: View {
         self.hardware = hardware
         self.report = report
         self.recordedBenchmark = recordedBenchmark
-        self._selectedTab = State(initialValue: initialTab)
-        self._selectedResolution = State(initialValue: report.targetResolution)
-        self._selectedQuality = State(initialValue: report.targetQuality)
+        self.externalControlState = controlState
+        self.consolePromptInputMode = consolePromptInputMode
+        self._fallbackControlState = State(
+            initialValue: PlayabilitySheetControlState(
+                initialTab: initialTab,
+                resolution: report.targetResolution,
+                quality: report.targetQuality
+            )
+        )
         self.onClose = onClose
         self.onProceedInstallOrPlay = onProceedInstallOrPlay
     }
+
+    private var control: PlayabilitySheetControlState {
+        externalControlState ?? fallbackControlState
+    }
+
+    private var selectedTab: PlayabilitySheetTab { control.selectedTab }
+    private var isPresetFlipped: Bool { control.isPresetFlipped }
+    private var selectedResolution: PlayabilityResolutionTarget { control.selectedResolution }
+    private var selectedQuality: PlayabilityQualityTarget { control.selectedQuality }
+    private var hasCustomPreset: Bool { control.hasCustomPreset }
 
     nonisolated public static let windowWidth: CGFloat = 680
     nonisolated public static let windowHeight: CGFloat = 446
@@ -118,24 +230,24 @@ public struct PlayabilityReportSheetView: View {
     }
 
     private func selectResolution(_ target: PlayabilityResolutionTarget) {
-        selectedResolution = target
-        hasCustomPreset = true
+        control.focusedPresetRow = .resolution
+        control.selectedResolution = target
+        control.hasCustomPreset = true
     }
 
     private func selectQuality(_ target: PlayabilityQualityTarget) {
-        selectedQuality = target
-        hasCustomPreset = true
+        control.focusedPresetRow = .quality
+        control.selectedQuality = target
+        control.hasCustomPreset = true
     }
 
     private func resetPreset() {
-        selectedResolution = report.targetResolution
-        selectedQuality = report.targetQuality
-        hasCustomPreset = false
+        control.resetPreset(to: report)
     }
 
     private func setFlipped(_ flipped: Bool) {
         guard report.verdict != .unsupported || !flipped else { return }
-        isPresetFlipped = flipped
+        control.isPresetFlipped = flipped
     }
 
     public var body: some View {
@@ -174,15 +286,14 @@ public struct PlayabilityReportSheetView: View {
         .overlay(shape.strokeBorder(surfBorder, lineWidth: 1))
         .clipShape(shape)
         .onChange(of: report.appID) { _, _ in
-            isPresetFlipped = false
-            hasCustomPreset = false
-            selectedResolution = report.targetResolution
-            selectedQuality = report.targetQuality
+            if externalControlState == nil {
+                fallbackControlState.reset(to: report)
+            }
         }
         .onChange(of: report) { _, updated in
-            if !hasCustomPreset {
-                selectedResolution = updated.targetResolution
-                selectedQuality = updated.targetQuality
+            if !control.hasCustomPreset {
+                control.selectedResolution = updated.targetResolution
+                control.selectedQuality = updated.targetQuality
             }
         }
     }
@@ -229,7 +340,10 @@ public struct PlayabilityReportSheetView: View {
                 let isSelected = selectedTab == tab
                 Button {
                     withAnimation(.spring(response: 0.32, dampingFraction: 0.80)) {
-                        selectedTab = tab
+                        control.selectedTab = tab
+                        if tab != .expected {
+                            control.isPresetFlipped = false
+                        }
                     }
                 } label: {
                     Text(tab.rawValue)
@@ -537,7 +651,8 @@ public struct PlayabilityReportSheetView: View {
     }
 
     private var resolutionTravelingTube: some View {
-        HStack(spacing: 0) {
+        let showFocusRing = consolePromptInputMode != nil && control.focusedPresetRow == .resolution
+        return HStack(spacing: 0) {
             ForEach(PlayabilityResolutionTarget.allCases, id: \.self) { option in
                 let isSelected = selectedResolution == option
                 Button {
@@ -564,13 +679,20 @@ public struct PlayabilityReportSheetView: View {
         .background(
             Capsule()
                 .fill(Color.black.opacity(0.28))
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.11), lineWidth: 1))
+                .overlay(
+                    Capsule()
+                        .strokeBorder(
+                            Color.white.opacity(showFocusRing ? 0.36 : 0.11),
+                            lineWidth: showFocusRing ? 1.2 : 1.0
+                        )
+                )
         )
         .animation(.spring(response: 0.34, dampingFraction: 0.78), value: selectedResolution)
     }
 
     private var qualityTravelingTube: some View {
-        HStack(spacing: 0) {
+        let showFocusRing = consolePromptInputMode != nil && control.focusedPresetRow == .quality
+        return HStack(spacing: 0) {
             ForEach(PlayabilityQualityTarget.allCases, id: \.self) { option in
                 let isSelected = selectedQuality == option
                 Button {
@@ -597,7 +719,13 @@ public struct PlayabilityReportSheetView: View {
         .background(
             Capsule()
                 .fill(Color.black.opacity(0.28))
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.11), lineWidth: 1))
+                .overlay(
+                    Capsule()
+                        .strokeBorder(
+                            Color.white.opacity(showFocusRing ? 0.36 : 0.11),
+                            lineWidth: showFocusRing ? 1.2 : 1.0
+                        )
+                )
         )
         .animation(.spring(response: 0.34, dampingFraction: 0.78), value: selectedQuality)
     }
@@ -766,10 +894,42 @@ public struct PlayabilityReportSheetView: View {
         .padding(.vertical, 24)
     }
 
-    // MARK: - Footer (Clean Right-Aligned Actions, No Redundant Hardware Footnote)
+    // MARK: - Footer (Adaptive Console Prompt Hints Left + Right-Aligned Actions)
 
     private var footerBar: some View {
         HStack(spacing: 8) {
+            if let inputMode = consolePromptInputMode {
+                HStack(spacing: 12) {
+                    if isPresetFlipped {
+                        HStack(spacing: 5) {
+                            ConsoleInputPromptView(glyph: .dpad, inputMode: inputMode, size: 15, onLightSurface: false, compactKeyboard: true)
+                            Text("Tune")
+                        }
+                        HStack(spacing: 5) {
+                            ConsoleInputPromptView(glyph: .y, inputMode: inputMode, size: 15, onLightSurface: false, compactKeyboard: true)
+                            Text("Reset")
+                        }
+                        HStack(spacing: 5) {
+                            ConsoleInputPromptView(glyph: .a, inputMode: inputMode, size: 15, onLightSurface: false, compactKeyboard: true)
+                            Text("Done")
+                        }
+                    } else {
+                        HStack(spacing: 5) {
+                            ConsoleInputPromptView(glyph: .lb, inputMode: inputMode, size: 15, onLightSurface: false, compactKeyboard: true)
+                            Text("Tab")
+                        }
+                        if activeReport.verdict != .unsupported && selectedTab == .expected {
+                            HStack(spacing: 5) {
+                                ConsoleInputPromptView(glyph: .x, inputMode: inputMode, size: 15, onLightSurface: false, compactKeyboard: true)
+                                Text("Preset")
+                            }
+                        }
+                    }
+                }
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(mutedInk)
+            }
+
             Spacer()
 
             Button(action: onClose) {
