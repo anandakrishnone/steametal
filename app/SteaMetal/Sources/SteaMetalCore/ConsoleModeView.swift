@@ -324,6 +324,22 @@ public enum ConsoleModeSpec {
             progress: 0.78
         )
     }
+
+    /// Computes a static sliding window of `visibleCount` tiles anchored around `activeIndex`
+    /// for deterministic headless snapshots while live Console Mode scrolls across the full library.
+    public static func snapshotShelfWindow(
+        gamesCount: Int,
+        activeIndex: Int,
+        visibleCount: Int = shelfVisibleCount
+    ) -> Range<Int> {
+        guard gamesCount > 0 else { return 0..<0 }
+        let cappedVisible = max(1, visibleCount)
+        guard gamesCount > cappedVisible else { return 0..<gamesCount }
+        let clamped = max(0, min(gamesCount - 1, activeIndex))
+        let half = cappedVisible / 2
+        let start = max(0, min(gamesCount - cappedVisible, clamped - half))
+        return start..<(start + cappedVisible)
+    }
 }
 
 // MARK: - Full-Screen Living-Room Console Mode (`Cinema Shelf` + `Pure Floating` + `Editorial About` + `[M]enu`)
@@ -410,7 +426,7 @@ public struct ConsoleModeView: View {
     }
 
     private var shelfGames: [GameLibraryItem] {
-        Array(games.prefix(ConsoleModeSpec.shelfVisibleCount))
+        games
     }
 
     private var clampedShelfIndex: Int {
@@ -1007,39 +1023,58 @@ public struct ConsoleModeView: View {
                 }
                 .padding(.bottom, (22.0 * cs).rounded())
 
-                // Bottom Poster Shelf: exact 1/6th live display width for sparse and full libraries alike
-                HStack(spacing: viewport.consoleShelfSpacing) {
-                    ForEach(Array(shelfGames.enumerated()), id: \.element.id) { idx, item in
-                        let isFocused = idx == clampedShelfIndex
-                        VStack(spacing: (6.0 * cs).rounded()) {
-                            Button {
-                                selectShelfGame(idx)
-                            } label: {
-                                shelfPosterTile(item: item, isFocused: isFocused, tileHeight: tileHeight)
-                            }
-                            .buttonStyle(.plain)
-
-                            // Thin white indicator pip underneath focused tile
-                            Capsule()
-                                .fill(Color.white)
-                                .frame(width: isFocused ? (24.0 * cs).rounded() : 0, height: 2.5)
-                                .opacity(isFocused ? 0.92 : 0)
-                                .animation(isSnapshot ? nil : .spring(response: 0.34, dampingFraction: 0.84), value: isFocused)
+                // Bottom Poster Shelf: exact 1/6th live display width scrolling smoothly across the full library
+                if isSnapshot {
+                    let windowRange = ConsoleModeSpec.snapshotShelfWindow(
+                        gamesCount: shelfGames.count,
+                        activeIndex: clampedShelfIndex
+                    )
+                    HStack(spacing: viewport.consoleShelfSpacing) {
+                        ForEach(windowRange, id: \.self) { idx in
+                            shelfTileColumn(
+                                idx: idx,
+                                item: shelfGames[idx],
+                                tileWidth: tileWidth,
+                                tileHeight: tileHeight
+                            )
                         }
-                        .frame(
-                            width: shelfGames.count < ConsoleModeSpec.shelfVisibleCount ? tileWidth : nil,
-                            alignment: .center
-                        )
-                        .frame(
-                            maxWidth: shelfGames.count < ConsoleModeSpec.shelfVisibleCount ? nil : .infinity
-                        )
+                        if windowRange.count < ConsoleModeSpec.shelfVisibleCount {
+                            Spacer(minLength: 0)
+                        }
                     }
-
-                    if shelfGames.count < ConsoleModeSpec.shelfVisibleCount {
-                        Spacer(minLength: 0)
+                    .padding(.bottom, (16.0 * cs).rounded())
+                } else {
+                    ScrollViewReader { scrollProxy in
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: viewport.consoleShelfSpacing) {
+                                ForEach(Array(shelfGames.enumerated()), id: \.element.id) { idx, item in
+                                    shelfTileColumn(
+                                        idx: idx,
+                                        item: item,
+                                        tileWidth: tileWidth,
+                                        tileHeight: tileHeight
+                                    )
+                                    .id(item.id)
+                                }
+                            }
+                            .padding(.top, 12)
+                            .padding(.bottom, 4)
+                            .padding(.horizontal, 4)
+                        }
+                        .onChange(of: clampedShelfIndex) { _, nextIdx in
+                            guard shelfGames.indices.contains(nextIdx) else { return }
+                            withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
+                                scrollProxy.scrollTo(shelfGames[nextIdx].id, anchor: .center)
+                            }
+                        }
+                        .onAppear {
+                            guard shelfGames.indices.contains(clampedShelfIndex) else { return }
+                            scrollProxy.scrollTo(shelfGames[clampedShelfIndex].id, anchor: .center)
+                        }
                     }
+                    .padding(.top, -12)
+                    .padding(.bottom, (12.0 * cs).rounded())
                 }
-                .padding(.bottom, (16.0 * cs).rounded())
 
                 // Bottom Whisper Hints
                 HStack {
@@ -1096,6 +1131,31 @@ public struct ConsoleModeView: View {
                 .foregroundStyle(ConsoleModeSpec.theaterInk)
                 .lineLimit(1)
         }
+    }
+
+    private func shelfTileColumn(
+        idx: Int,
+        item: GameLibraryItem,
+        tileWidth: CGFloat,
+        tileHeight: CGFloat
+    ) -> some View {
+        let isFocused = idx == clampedShelfIndex
+        return VStack(spacing: (6.0 * cs).rounded()) {
+            Button {
+                selectShelfGame(idx)
+            } label: {
+                shelfPosterTile(item: item, isFocused: isFocused, tileHeight: tileHeight)
+            }
+            .buttonStyle(.plain)
+
+            // Thin white indicator pip underneath focused tile
+            Capsule()
+                .fill(Color.white)
+                .frame(width: isFocused ? (24.0 * cs).rounded() : 0, height: 2.5)
+                .opacity(isFocused ? 0.92 : 0)
+                .animation(isSnapshot ? nil : .spring(response: 0.34, dampingFraction: 0.84), value: isFocused)
+        }
+        .frame(width: tileWidth, alignment: .center)
     }
 
     private func shelfPosterTile(item: GameLibraryItem, isFocused: Bool, tileHeight: CGFloat) -> some View {
