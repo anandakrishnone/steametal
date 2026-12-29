@@ -2334,9 +2334,11 @@ final class SteaMetalTests: XCTestCase {
         // Switch to System tab (Library -> Performance -> System)
         hub.dispatchNav(.previousTab)
         XCTAssertEqual(model.consoleMode.activeTab, .system)
-        XCTAssertEqual(model.consoleMode.focusedSystemRow, .updates)
+        XCTAssertEqual(model.consoleMode.focusedSystemRow, .steamAccount)
 
-        // Activating Row 0 while available transitions available -> installing -> installed silently
+        // Move down to Updates row and activate while available: available -> installing -> installed silently
+        hub.dispatchNav(.moveDown)
+        XCTAssertEqual(model.consoleMode.focusedSystemRow, .updates)
         model.activateConsoleSystemRow(.updates, silentDelayMs: 25)
         XCTAssertEqual(model.consoleMode.systemUpdateStage, .installing(version: "0.4.1"))
         XCTAssertEqual(model.consoleMode.systemUpdateStage.valueLabel, "Installing...")
@@ -2354,7 +2356,7 @@ final class SteaMetalTests: XCTestCase {
         XCTAssertEqual(model.consoleMode.systemUpdateStage, .current)
         XCTAssertEqual(model.consoleMode.systemUpdateStage.valueLabel, "Up to date")
 
-        // D-pad Up/Down navigation wraps cleanly across all 4 rows (0 -> 1 -> 2 -> 3 -> 0 -> 3)
+        // D-pad Up/Down navigation wraps cleanly across all 5 rows (steamAccount -> updates -> gpuGuard -> graphicsEngine -> shaderCache -> steamAccount)
         hub.dispatchNav(.moveDown)
         XCTAssertEqual(model.consoleMode.focusedSystemRow, .gpuGuard)
         XCTAssertTrue(model.isGpuGuardEnabled)
@@ -2381,7 +2383,7 @@ final class SteaMetalTests: XCTestCase {
         XCTAssertEqual(model.consoleMode.displayShaderCacheLabel, "Clean")
 
         hub.dispatchNav(.moveDown)
-        XCTAssertEqual(model.consoleMode.focusedSystemRow, .updates)
+        XCTAssertEqual(model.consoleMode.focusedSystemRow, .steamAccount)
         hub.dispatchNav(.moveUp)
         XCTAssertEqual(model.consoleMode.focusedSystemRow, .shaderCache)
 
@@ -4553,14 +4555,37 @@ final class SteaMetalTests: XCTestCase {
             HomeKeyAction.from(keyCode: 3, characters: "f", charactersIgnoringModifiers: "f", modifierFlags: [], isEditingText: true)
         )
 
-        // 7. Zero em dashes across all Console Mode parity files
+        // 7. Controller Tester Test <-> Tune switching via LB/RB works from BOTH tabs, and B closes cleanly
+        let pad = ConnectedControllerDevice(id: "pad-1", kind: .xbox, name: "Xbox Wireless", connection: .bluetooth, batteryPercent: 80)
+        let padHub = ControllerHubModel(initialDevices: [pad])
+        let padModel = AppFlowModel(games: games, initialBeat: .home, controllerHub: padHub)
+        padModel.enterConsoleMode()
+        padHub.openConfigureTester(for: pad.id)
+        XCTAssertTrue(padHub.isTesterWindowOpen)
+        XCTAssertEqual(padModel.activeTesterTab, .test)
+
+        // LB / RB from Test switches to Tune, and again switches back to Test
+        padModel.handleControllerCommand(.nextTab)
+        XCTAssertEqual(padModel.activeTesterTab, .tune)
+        padModel.handleControllerCommand(.previousTab)
+        XCTAssertEqual(padModel.activeTesterTab, .test)
+
+        // B (.back) closes Tester cleanly from Test tab too
+        padModel.handleControllerCommand(.back)
+        XCTAssertFalse(padHub.isTesterWindowOpen)
+
+        // 8. Zero em dashes across all Console Mode parity files
         let packageRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
         for rel in [
+            "Sources/SteaMetalCore/ConsoleWindowManager.swift",
+            "Sources/SteaMetalCore/GameLibraryItem.swift",
             "Sources/SteaMetalCore/PlayabilityReportSheetView.swift",
             "Sources/SteaMetalCore/ControllerTesterWindowView.swift",
+            "Sources/SteaMetalCore/NotificationsSideDrawerView.swift",
+            "Sources/SteaMetalCore/ControllersSideDrawerView.swift",
             "Sources/SteaMetalCore/ConsoleModeView.swift",
             "Sources/SteaMetalCore/HomeStageView.swift",
             "Sources/SteaMetalCore/RootFlowView.swift",
