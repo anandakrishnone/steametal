@@ -332,7 +332,7 @@ public struct LiveSteamLibrarySyncService: SteamLibrarySyncing {
             let hasConcreteSize = GameLibraryItem.isConcreteSizeLabel(sizeLabel)
             let metaSummary = installed
                 ? "\(resolvedEngine) · \(resolvedFPS)"
-                : (hasConcreteSize ? "Owned · \(sizeLabel)" : "Owned")
+                : (hasConcreteSize ? sizeLabel : "")
             let tag = platform == .macOSNative ? "Native" : (installed ? "Metal" : "Owned")
 
             let heroURL = GameLibraryCatalog.discoverLocalArtworkURL(appId: appID, homeDirectory: homeDirectory)
