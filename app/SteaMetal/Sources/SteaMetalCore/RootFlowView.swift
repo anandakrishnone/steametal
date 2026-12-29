@@ -50,6 +50,8 @@ public final class AppFlowModel {
     public var playabilitySheetBenchmark: RecordedGameBenchmark? = nil
     public let playabilitySheetControl = PlayabilitySheetControlState()
     public var activeTesterTab: ControllerTesterSubTab = .test
+    public var focusedTuneRow: ControllerTuneFocusRow = .deadzone
+    @ObservationIgnored private var tuneSliderAccum: Double = 0
     public var telemetrySnapshot: SystemTelemetrySnapshot = .zero
     public var frametimesMs: [Double] = []
     public var frametimeMetrics: FrametimeMetrics = .empty
@@ -194,6 +196,9 @@ public final class AppFlowModel {
 
         self.controllerHub.onNavCommand = { [weak self] cmd in
             self?.handleControllerCommand(cmd)
+        }
+        self.controllerHub.onContinuousHorizontalSlide = { [weak self] delta in
+            self?.handleContinuousHorizontalSlide(delta: delta)
         }
         self.controllerHub.onDeviceConnected = { [weak self] device in
             guard let self else { return }
@@ -720,16 +725,7 @@ public final class AppFlowModel {
         }
 
         if controllerHub.isTesterWindowOpen {
-            switch command {
-            case .previousTab, .nextTab:
-                withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
-                    activeTesterTab = (activeTesterTab == .test) ? .tune : .test
-                }
-            case .back:
-                controllerHub.closeConfigureTester()
-            default:
-                break
-            }
+            handleTesterCommand(command)
             return
         }
 
@@ -774,18 +770,29 @@ public final class AppFlowModel {
                     withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
                         consoleMode.moveMenuFocus(delta: -1)
                     }
+                    syncControllerHubInputModes()
                 case .moveDown:
                     withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
                         consoleMode.moveMenuFocus(delta: 1)
                     }
+                    syncControllerHubInputModes()
                 case .moveLeft:
-                    consoleMode.stepFocusedMenuSetting(delta: -1)
+                    if consoleMode.focusedRow == .volume {
+                        consoleMode.nudgeVolumeContinuous(delta: -0.025)
+                    } else {
+                        consoleMode.stepFocusedMenuSetting(delta: -1)
+                    }
                 case .moveRight:
-                    consoleMode.stepFocusedMenuSetting(delta: 1)
+                    if consoleMode.focusedRow == .volume {
+                        consoleMode.nudgeVolumeContinuous(delta: 0.025)
+                    } else {
+                        consoleMode.stepFocusedMenuSetting(delta: 1)
+                    }
                 case .confirm:
                     let outcome = consoleMode.activateFocusedMenuRow()
                     if outcome == .openControllerTune {
                         if let dev = controllerHub.activeDevice {
+                            activeTesterTab = .test
                             controllerHub.openConfigureTester(for: dev.id)
                         } else {
                             withAnimation(SteaMetalTheme.Motion.glide) {
@@ -793,10 +800,12 @@ public final class AppFlowModel {
                             }
                         }
                     }
+                    syncControllerHubInputModes()
                 case .back, .controllers, .info:
                     withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
                         consoleMode.isMenuOpen = false
                     }
+                    syncControllerHubInputModes()
                 default:
                     break
                 }
@@ -886,6 +895,7 @@ public final class AppFlowModel {
                 withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
                     consoleMode.isMenuOpen = true
                 }
+                syncControllerHubInputModes()
             case .back:
                 if consoleMode.activeTab == .performance && consoleMode.performanceSubTab != .live {
                     withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
@@ -896,7 +906,7 @@ public final class AppFlowModel {
                         consoleMode.activeTab = .library
                     }
                 }
-            case .toggleConsoleMode:
+            case .toggleConsoleMode, .testerToggleTab, .testerClose, .testerResetCircularity:
                 break
             }
             return
@@ -971,6 +981,8 @@ public final class AppFlowModel {
             toggleHeroInfo()
         case .toggleConsoleMode:
             toggleConsoleMode()
+        case .testerToggleTab, .testerClose, .testerResetCircularity:
+            break
         }
     }
 
@@ -1082,6 +1094,146 @@ public final class AppFlowModel {
     public func closeAllGames() {
         withAnimation(SteaMetalTheme.Motion.glide) {
             isAllGamesOpen = false
+        }
+    }
+
+    public func syncControllerHubInputModes() {
+        controllerHub.isTesterOnTestTab = (activeTesterTab == .test)
+        let menuVolumeFocused = consoleMode.isActive && consoleMode.isMenuOpen && consoleMode.focusedRow == .volume
+        let tuneSliderFocused = controllerHub.isTesterWindowOpen
+            && activeTesterTab == .tune
+            && (focusedTuneRow == .deadzone || focusedTuneRow == .intensity)
+        controllerHub.isContinuousHorizontalSliderActive = menuVolumeFocused || tuneSliderFocused
+    }
+
+    public func handleContinuousHorizontalSlide(delta: Double) {
+        if consoleMode.isActive && consoleMode.isMenuOpen && consoleMode.focusedRow == .volume {
+            consoleMode.nudgeVolumeContinuous(delta: delta)
+            return
+        }
+        guard controllerHub.isTesterWindowOpen,
+              activeTesterTab == .tune,
+              let dev = controllerHub.activeDevice else {
+            return
+        }
+        switch focusedTuneRow {
+        case .deadzone:
+            tuneSliderAccum += delta * 26.0
+            let whole = Int(tuneSliderAccum.rounded(.towardZero))
+            if whole != 0 {
+                tuneSliderAccum -= Double(whole)
+                controllerHub.updateDeadzone(for: dev.id, percent: dev.deadzonePercent + whole)
+            }
+        case .intensity:
+            tuneSliderAccum += delta * 100.0
+            let whole = Int(tuneSliderAccum.rounded(.towardZero))
+            if whole != 0 {
+                tuneSliderAccum -= Double(whole)
+                controllerHub.updateVibrationIntensity(for: dev.id, percent: dev.vibrationIntensity + whole)
+            }
+        default:
+            tuneSliderAccum = 0
+        }
+    }
+
+    public func handleTesterCommand(_ command: ControllerNavCommand) {
+        switch command {
+        case .testerToggleTab:
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
+                activeTesterTab = (activeTesterTab == .test) ? .tune : .test
+            }
+            tuneSliderAccum = 0
+            syncControllerHubInputModes()
+            return
+        case .testerClose:
+            controllerHub.closeConfigureTester()
+            syncControllerHubInputModes()
+            return
+        case .testerResetCircularity:
+            controllerHub.resetCircularityTraces()
+            return
+        default:
+            break
+        }
+
+        // Single-button navigation is active ONLY on the Tune tab (Test tab reserves all solo buttons for live testing).
+        guard activeTesterTab == .tune else { return }
+
+        switch command {
+        case .previousTab, .nextTab:
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
+                activeTesterTab = .test
+            }
+            tuneSliderAccum = 0
+            syncControllerHubInputModes()
+        case .back:
+            controllerHub.closeConfigureTester()
+            syncControllerHubInputModes()
+        case .moveUp:
+            let rows = ControllerTuneFocusRow.allCases
+            let next = ((focusedTuneRow.rawValue - 1) % rows.count + rows.count) % rows.count
+            focusedTuneRow = ControllerTuneFocusRow(rawValue: next) ?? .deadzone
+            tuneSliderAccum = 0
+            syncControllerHubInputModes()
+        case .moveDown:
+            let rows = ControllerTuneFocusRow.allCases
+            let next = ((focusedTuneRow.rawValue + 1) % rows.count + rows.count) % rows.count
+            focusedTuneRow = ControllerTuneFocusRow(rawValue: next) ?? .deadzone
+            tuneSliderAccum = 0
+            syncControllerHubInputModes()
+        case .moveLeft, .moveRight:
+            guard let dev = controllerHub.activeDevice else { return }
+            let step = (command == .moveRight) ? 1 : -1
+            switch focusedTuneRow {
+            case .deadzone:
+                controllerHub.updateDeadzone(for: dev.id, percent: dev.deadzonePercent + step)
+            case .responseCurve:
+                let curves = StickResponseCurve.allCases
+                if let idx = curves.firstIndex(of: dev.responseCurve) {
+                    let next = ((idx + step) % curves.count + curves.count) % curves.count
+                    controllerHub.updateResponseCurve(for: dev.id, curve: curves[next])
+                }
+            case .vibration:
+                controllerHub.toggleVibration(for: dev.id)
+            case .intensity:
+                controllerHub.updateVibrationIntensity(for: dev.id, percent: dev.vibrationIntensity + step * 5)
+            case .buttonIcons:
+                let styles = ControllerPromptStyle.allCases
+                if let idx = styles.firstIndex(of: dev.promptStyle) {
+                    let next = ((idx + step) % styles.count + styles.count) % styles.count
+                    controllerHub.updatePromptStyle(for: dev.id, style: styles[next])
+                }
+            case .recenterSticks, .resetDefaults:
+                break
+            }
+        case .confirm:
+            guard let dev = controllerHub.activeDevice else { return }
+            switch focusedTuneRow {
+            case .vibration:
+                controllerHub.toggleVibration(for: dev.id)
+            case .recenterSticks:
+                controllerHub.resetCircularityTraces()
+            case .resetDefaults:
+                controllerHub.resetTuningDefaults(for: dev.id)
+            case .responseCurve:
+                let curves = StickResponseCurve.allCases
+                if let idx = curves.firstIndex(of: dev.responseCurve) {
+                    controllerHub.updateResponseCurve(for: dev.id, curve: curves[(idx + 1) % curves.count])
+                }
+            case .buttonIcons:
+                let styles = ControllerPromptStyle.allCases
+                if let idx = styles.firstIndex(of: dev.promptStyle) {
+                    controllerHub.updatePromptStyle(for: dev.id, style: styles[(idx + 1) % styles.count])
+                }
+            case .deadzone, .intensity:
+                break
+            }
+        case .controllers:
+            if let dev = controllerHub.activeDevice {
+                controllerHub.resetTuningDefaults(for: dev.id)
+            }
+        default:
+            break
         }
     }
 
@@ -2037,6 +2189,8 @@ public struct RootFlowView: View {
                             }
                         },
                         testerTabBinding: $model.activeTesterTab,
+                        focusedTuneRow: model.focusedTuneRow,
+                        onTesterCommand: { cmd in model.handleTesterCommand(cmd) },
                         onClosePlayabilitySheet: { model.closePlayabilityReport() },
                         onPlayabilitySheetCommand: { cmd in model.handlePlayabilitySheetCommand(cmd) },
                         onCheckUpdatesNow: {
@@ -2080,6 +2234,18 @@ public struct RootFlowView: View {
             if model.appearancePreference == .system {
                 model.appearance = liveDark ? .dark : .light
             }
+        }
+        .onChange(of: model.activeTesterTab) { _, _ in
+            model.syncControllerHubInputModes()
+        }
+        .onChange(of: model.controllerHub.isTesterWindowOpen) { _, _ in
+            model.syncControllerHubInputModes()
+        }
+        .onChange(of: model.consoleMode.isMenuOpen) { _, _ in
+            model.syncControllerHubInputModes()
+        }
+        .onChange(of: model.consoleMode.menuFocusIndex) { _, _ in
+            model.syncControllerHubInputModes()
         }
         .onChange(of: model.appearancePreference) { _, nextPref in
             let liveDark = SteaMetalSystemAppearance.currentOSIsDarkMode()
