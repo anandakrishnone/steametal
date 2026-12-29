@@ -17,6 +17,7 @@ public enum AppFlowBeat: Sendable, Equatable {
 public final class AppFlowModel {
     public var beat: AppFlowBeat = .welcome
     public var appearance: SteaMetalAppearance = .dark
+    public var appearancePreference: SteaMetalAppearancePreference = .dark
     public var accountName: String = ""
     public var password: String = ""
     public var steamGuardCode: String = ""
@@ -156,6 +157,7 @@ public final class AppFlowModel {
         self.toastCenter = toastCenter ?? PopupToastCenter()
         self.beat = initialBeat
         self.appearance = appearance
+        self.appearancePreference = (appearance == .dark) ? .dark : .light
         if let saved = sessionStore.load() {
             self.currentSession = saved
             self.syncedAccountName = saved.accountName
@@ -890,10 +892,23 @@ public final class AppFlowModel {
         SteaMetalTheme(appearance: appearance)
     }
 
-    public func toggleAppearance() {
+    public func selectAppearancePreference(
+        _ preference: SteaMetalAppearancePreference,
+        systemIsDark: Bool? = nil
+    ) {
+        let osIsDark: Bool = {
+            if let systemIsDark { return systemIsDark }
+            return NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) != .aqua
+        }()
         withAnimation(SteaMetalTheme.Motion.expand) {
-            appearance = (appearance == .dark) ? .light : .dark
+            appearancePreference = preference
+            appearance = preference.resolvedAppearance(systemIsDark: osIsDark)
         }
+    }
+
+    public func toggleAppearance() {
+        let next: SteaMetalAppearance = (appearance == .dark) ? .light : .dark
+        selectAppearancePreference(next == .dark ? .dark : .light)
     }
 
     public func replayFromWelcome() {
@@ -1723,6 +1738,7 @@ public final class AppFlowModel {
 // MARK: - Root Flow View
 
 public struct RootFlowView: View {
+    @Environment(\.colorScheme) private var systemColorScheme
     @Bindable public var model: AppFlowModel
 
     public init(model: AppFlowModel) {
@@ -1730,11 +1746,16 @@ public struct RootFlowView: View {
     }
 
     public var body: some View {
+        let resolvedAppearance = model.appearancePreference.resolvedAppearance(
+            systemIsDark: systemColorScheme == .dark
+        )
+        let activeTheme = SteaMetalTheme(appearance: resolvedAppearance)
+
         GeometryReader { proxy in
             let viewport = SteaMetalViewport(size: proxy.size)
 
             ZStack {
-                model.theme.canvasBackground
+                activeTheme.canvasBackground
                     .ignoresSafeArea()
 
                 switch model.beat {
@@ -1842,6 +1863,7 @@ public struct RootFlowView: View {
                         playabilitySheetReport: model.playabilitySheetReport,
                         playabilitySheetBenchmark: model.playabilitySheetBenchmark,
                         isGpuGuardEnabled: model.isGpuGuardEnabled,
+                        appearancePreference: model.appearancePreference,
                         signedInAccountName: model.signedInAccountName,
                         showControllerNavHint: false,
                         controllerPromptStyle: model.controllerHub.activePromptStyle,
@@ -1892,6 +1914,9 @@ public struct RootFlowView: View {
                         onToggleGpuGuard: { model.isGpuGuardEnabled.toggle() },
                         onSelectGraphicsEngine: { engine in model.selectGraphicsEngine(engine) },
                         onToggleAppearance: { model.toggleAppearance() },
+                        onSelectAppearancePreference: { pref in
+                            model.selectAppearancePreference(pref, systemIsDark: systemColorScheme == .dark)
+                        },
                         onActivateConsoleSystemRow: { row in model.activateConsoleSystemRow(row) },
                         onSignOutOrSignIn: {
                             if model.signedInAccountName != nil {
@@ -1911,8 +1936,13 @@ public struct RootFlowView: View {
             .environment(\.steametalViewport, viewport)
         }
         .background(ConsoleWindowBridgeView(isConsoleModeActive: model.consoleMode.isActive))
-        .environment(\.steametalTheme, model.theme)
-        .preferredColorScheme(model.appearance == .dark ? .dark : .light)
+        .environment(\.steametalTheme, activeTheme)
+        .preferredColorScheme(model.appearancePreference.preferredColorScheme)
+        .onChange(of: systemColorScheme) { _, nextScheme in
+            if model.appearancePreference == .system {
+                model.appearance = (nextScheme == .dark) ? .dark : .light
+            }
+        }
     }
 }
 
