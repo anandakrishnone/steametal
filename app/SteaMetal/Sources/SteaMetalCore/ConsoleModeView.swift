@@ -34,10 +34,11 @@ public enum ConsoleGraphicsEngine: String, CaseIterable, Sendable, Equatable, Id
 }
 
 public enum ConsoleSystemRow: Int, CaseIterable, Sendable, Equatable, Identifiable {
-    case updates = 0
-    case gpuGuard = 1
-    case graphicsEngine = 2
-    case shaderCache = 3
+    case steamAccount = 0
+    case updates = 1
+    case gpuGuard = 2
+    case graphicsEngine = 3
+    case shaderCache = 4
 
     public var id: Int { rawValue }
 }
@@ -146,7 +147,7 @@ public struct ConsoleModeState: Sendable, Equatable {
     }
 
     public var focusedSystemRow: ConsoleSystemRow {
-        ConsoleSystemRow(rawValue: systemFocusIndex) ?? .updates
+        ConsoleSystemRow(rawValue: systemFocusIndex) ?? .steamAccount
     }
 
     public var displayShaderCacheLabel: String {
@@ -386,7 +387,6 @@ public struct ConsoleModeView: View {
         case settlingStatus
     }
 
-    @State private var heroParallaxOffset: CGFloat = 0
     @State private var consoleUpdateChoreoPhase: ConsoleUpdateChoreoPhase = .idle
     @State private var isConsoleUpdateStatusVisible: Bool = true
     @State private var consoleUpdateChoreoTask: Task<Void, Never>? = nil
@@ -671,12 +671,25 @@ public struct ConsoleModeView: View {
         .preferredColorScheme(.dark)
         .animation(isSnapshot ? nil : .spring(response: 0.36, dampingFraction: 0.84), value: state.isMenuOpen)
         .animation(isSnapshot ? nil : .easeOut(duration: 0.20), value: state.toastMessage)
-        .onChange(of: activeGameIndex) { _, _ in
+        .onChange(of: state.systemUpdateStage) { _, nextStage in
             guard !isSnapshot else { return }
-            heroParallaxOffset = CGFloat(state.heroDirection) * 18.0
-            withAnimation(.easeOut(duration: 0.42)) {
-                heroParallaxOffset = 0
+            if (nextStage == .checking || {
+                if case .installing = nextStage { return true }
+                return false
+            }()) && consoleUpdateChoreoPhase == .idle {
+                startConsoleUpdateVisualTrace(isDownload: {
+                    if case .installing = nextStage { return true }
+                    return false
+                }())
             }
+        }
+        .onChange(of: state.shaderCacheCleared) { oldVal, newVal in
+            guard !isSnapshot, !oldVal, newVal, !isConsoleClearingShaderCache else { return }
+            runConsoleShaderCacheDrainVisual(notifyCompletion: false)
+        }
+        .onAppear {
+            guard !isSnapshot else { return }
+            SteamImageCache.shared.prewarm(games: games)
         }
         .onDisappear {
             consoleUpdateChoreoTask?.cancel()
@@ -754,11 +767,10 @@ public struct ConsoleModeView: View {
         ZStack {
             heroArtworkImage(for: game)
                 .id(game.id)
-                .scaleEffect(dimmedForUtilityTab ? 1.08 : 1.04)
+                .scaleEffect(dimmedForUtilityTab ? 1.06 : 1.0)
                 .blur(radius: dimmedForUtilityTab ? 22 : 0)
-                .offset(x: heroParallaxOffset)
                 .transition(.opacity)
-                .animation(isSnapshot ? nil : .easeInOut(duration: 0.38), value: game.id)
+                .animation(isSnapshot ? nil : .easeOut(duration: 0.28), value: game.id)
 
             // Cinema theater readability gradient scrim (top HUD + rich dark shelf floor)
             LinearGradient(
@@ -961,8 +973,8 @@ public struct ConsoleModeView: View {
                             .foregroundStyle(ConsoleModeSpec.theaterMuted)
                     }
                     .id(game.id)
-                    .transition(.opacity.combined(with: .offset(y: 6)))
-                    .animation(isSnapshot ? nil : .spring(response: 0.36, dampingFraction: 0.86), value: game.id)
+                    .transition(.opacity)
+                    .animation(isSnapshot ? nil : .easeOut(duration: 0.20), value: game.id)
 
                     Spacer(minLength: 20)
 
@@ -1098,7 +1110,7 @@ public struct ConsoleModeView: View {
                         }
                         .onChange(of: clampedShelfIndex) { _, nextIdx in
                             guard shelfGames.indices.contains(nextIdx) else { return }
-                            withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
+                            withAnimation(.easeOut(duration: 0.22)) {
                                 scrollProxy.scrollTo(shelfGames[nextIdx].id, anchor: .center)
                             }
                         }
@@ -1260,10 +1272,10 @@ public struct ConsoleModeView: View {
             )
         )
         .opacity(isFocused ? 1.0 : 0.66)
-        .scaleEffect(isFocused ? 1.06 : 0.975)
-        .offset(y: isFocused ? -7 : 0)
+        .scaleEffect(isFocused ? 1.04 : 0.985)
+        .offset(y: isFocused ? -4 : 0)
         .zIndex(isFocused ? 4 : 1)
-        .animation(isSnapshot ? nil : .spring(response: 0.36, dampingFraction: 0.76), value: isFocused)
+        .animation(isSnapshot ? nil : .easeOut(duration: 0.20), value: isFocused)
     }
 
     // MARK: - Sub-Pane 1: Locked Console Mode Performance (`01 Pure Floating`, Zero Card Boxes)
@@ -1711,13 +1723,11 @@ public struct ConsoleModeView: View {
                     .frame(width: 1)
                     .frame(maxHeight: (360.0 * cs).rounded())
 
-                // Right Editorial Settings Column (Strict Top-to-Bottom D-Pad Order: Updates -> GPU Guard -> Graphics Engine -> Shader Cache)
-                VStack(alignment: .leading, spacing: (18.0 * cs).rounded()) {
-                    if signedInAccountName != nil || onSyncLibrary != nil {
-                        VStack(alignment: .leading, spacing: 2) {
-                            consoleSystemSectionHeader("STEAM")
-                            consoleSteamAccountRow
-                        }
+                // Right Editorial Settings Column (Strict Top-to-Bottom D-Pad Order: Steam -> Updates -> GPU Guard -> Graphics Engine -> Shader Cache)
+                VStack(alignment: .leading, spacing: (16.0 * cs).rounded()) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        consoleSystemSectionHeader("STEAM")
+                        consoleSteamAccountRow
                     }
 
                     VStack(alignment: .leading, spacing: 2) {
@@ -1735,6 +1745,7 @@ public struct ConsoleModeView: View {
                     }
                 }
                 .frame(maxWidth: (560.0 * cs).rounded(), alignment: .leading)
+                .animation(isSnapshot ? nil : .spring(response: 0.30, dampingFraction: 0.82), value: state.focusedSystemRow)
             }
             .frame(maxWidth: (900.0 * cs).rounded())
 
@@ -1828,31 +1839,32 @@ public struct ConsoleModeView: View {
             ? "Synced with your local Steam library"
             : "\(games.count) \(games.count == 1 ? "game" : "games") synced"
 
-        return HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(handle)
-                    .font(.system(size: 14, weight: .semibold, design: .rounded))
-                    .tracking(-0.2)
-                    .foregroundStyle(ConsoleModeSpec.theaterInk)
-                    .lineLimit(1)
-                Text(subtitle)
-                    .font(.system(size: 10.5, weight: .regular))
-                    .foregroundStyle(ConsoleModeSpec.theaterInk.opacity(0.42))
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 12)
-            if let onSyncLibrary {
+        return consoleSystemFocusContainer(row: .steamAccount) {
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(handle)
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .tracking(-0.2)
+                        .foregroundStyle(ConsoleModeSpec.theaterInk)
+                        .lineLimit(1)
+                    Text(subtitle)
+                        .font(.system(size: 10.5, weight: .regular))
+                        .foregroundStyle(ConsoleModeSpec.theaterInk.opacity(0.42))
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 12)
                 SteaMetalPerimeterTracePill(
                     label: isLibrarySyncing ? "Syncing" : "Resync",
                     isTracing: isLibrarySyncing,
                     isBlueAccent: false,
                     minWidth: 82,
-                    action: onSyncLibrary
+                    action: {
+                        state.systemFocusIndex = ConsoleSystemRow.steamAccount.rawValue
+                        onActivateSystemRow(.steamAccount)
+                    }
                 )
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
     }
 
     private var consoleUpdatesSystemRow: some View {
@@ -2092,6 +2104,8 @@ public struct ConsoleModeView: View {
 
     private func activateConsoleSystemRowWithMotion(_ row: ConsoleSystemRow) {
         switch row {
+        case .steamAccount:
+            onActivateSystemRow(.steamAccount)
         case .updates:
             triggerConsoleChoreographedUpdate()
         case .shaderCache:
@@ -2107,7 +2121,10 @@ public struct ConsoleModeView: View {
             onActivateSystemRow(.shaderCache)
             return
         }
+        runConsoleShaderCacheDrainVisual(notifyCompletion: true)
+    }
 
+    private func runConsoleShaderCacheDrainVisual(notifyCompletion: Bool) {
         let startGB = SystemStageView.parseShaderCacheGB(from: state.shaderCacheSizeLabel)
         isConsoleClearingShaderCache = true
         consoleDisplayedShaderCacheGB = startGB
@@ -2116,7 +2133,7 @@ public struct ConsoleModeView: View {
         consoleClearCacheTask = Task { @MainActor in
             let steps = 28
             for step in 1...steps {
-                try? await Task.sleep(for: .milliseconds(30))
+                try? await Task.sleep(for: .milliseconds(28))
                 guard !Task.isCancelled else { return }
                 let t = Double(step) / Double(steps)
                 let eased = t < 0.5
@@ -2126,7 +2143,9 @@ public struct ConsoleModeView: View {
             }
             guard !Task.isCancelled else { return }
             consoleDisplayedShaderCacheGB = 0.0
-            onActivateSystemRow(.shaderCache)
+            if notifyCompletion {
+                onActivateSystemRow(.shaderCache)
+            }
             isConsoleClearingShaderCache = false
             consoleDisplayedShaderCacheGB = nil
         }
@@ -2144,6 +2163,10 @@ public struct ConsoleModeView: View {
         }
 
         let isStartingDownload = currentDisplay.actionTitle == "Update"
+        startConsoleUpdateVisualTrace(isDownload: isStartingDownload, triggerBackendAction: true)
+    }
+
+    private func startConsoleUpdateVisualTrace(isDownload: Bool, triggerBackendAction: Bool = false) {
         consoleUpdateChoreoTask?.cancel()
         consoleUpdateChoreoTask = Task { @MainActor in
             consoleUpdateChoreoPhase = .fadingOutStatus
@@ -2153,10 +2176,12 @@ public struct ConsoleModeView: View {
             try? await Task.sleep(for: .milliseconds(140))
             guard !Task.isCancelled else { return }
 
-            consoleUpdateChoreoPhase = isStartingDownload ? .tracingUpdate : .tracingCheck
-            onActivateSystemRow(.updates)
+            consoleUpdateChoreoPhase = isDownload ? .tracingUpdate : .tracingCheck
+            if triggerBackendAction {
+                onActivateSystemRow(.updates)
+            }
 
-            try? await Task.sleep(for: .milliseconds(780))
+            try? await Task.sleep(for: .milliseconds(820))
             while !Task.isCancelled && isConsoleLiveUpdateInFlight {
                 try? await Task.sleep(for: .milliseconds(45))
             }
@@ -2487,7 +2512,7 @@ public struct ConsoleModeView: View {
         if isSnapshot {
             activeGameIndex = idx
         } else {
-            withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
+            withAnimation(.easeOut(duration: 0.22)) {
                 activeGameIndex = idx
             }
         }
