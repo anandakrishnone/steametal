@@ -3807,7 +3807,7 @@ final class SteaMetalTests: XCTestCase {
             encoding: .utf8
         )
         XCTAssertTrue(homeStageSrc.contains(".blur(radius: hasDesktopOverlay ? 18 : 0)"))
-        XCTAssertTrue(homeStageSrc.contains(".blur(radius: hasModalOverlay ? 18 : 0)"))
+        XCTAssertTrue(homeStageSrc.contains(".blur(radius: hasConsoleOverlay ? 18 : 0)"))
         XCTAssertTrue(homeStageSrc.contains(".frame(maxWidth: .infinity)"))
 
         for rel in [
@@ -4483,6 +4483,87 @@ final class SteaMetalTests: XCTestCase {
             "Sources/SteaMetalCore/ConsoleModeView.swift",
             "Sources/SteaMetalCore/NotificationsSideDrawerView.swift",
             "Sources/SteaMetalCore/PerformanceStageView.swift",
+            "Tests/SteaMetalTests/SteaMetalTests.swift"
+        ] {
+            let contents = try String(contentsOf: packageRoot.appendingPathComponent(rel), encoding: .utf8)
+            XCTAssertFalse(contents.contains("\u{2014}"), "\(rel) must not contain em dashes")
+        }
+    }
+
+    // MARK: - 49. Full Console Mode & Keyboard/Controller Parity Across Playability 3D Flip & System
+
+    @MainActor
+    func testConsoleModeFullParityPlayabilityFlipPresetTuningAndSystemResync() throws {
+        let games = GameLibraryCatalog.defaultGames(resolveLocalArt: false)
+        let model = AppFlowModel(games: games, initialBeat: .home)
+        model.enterConsoleMode()
+
+        // 1. Open Playability sheet via controller X (.tune) on Console Library
+        model.handleControllerCommand(.tune)
+        XCTAssertNotNil(model.playabilitySheetGame)
+        XCTAssertEqual(model.playabilitySheetControl.selectedTab, .expected)
+        XCTAssertFalse(model.playabilitySheetControl.isPresetFlipped)
+
+        // 2. LB / RB switches Expected <-> Benchmark cleanly
+        model.handleControllerCommand(.nextTab)
+        XCTAssertEqual(model.playabilitySheetControl.selectedTab, .benchmark)
+        model.handleControllerCommand(.previousTab)
+        XCTAssertEqual(model.playabilitySheetControl.selectedTab, .expected)
+
+        // 3. X (.tune) flips 3D cover to Graphics Preset; Up/Down selects Resolution vs Quality; Left/Right tunes presets
+        model.handleControllerCommand(.tune)
+        XCTAssertTrue(model.playabilitySheetControl.isPresetFlipped)
+        XCTAssertEqual(model.playabilitySheetControl.focusedPresetRow, .resolution)
+
+        let initialRes = model.playabilitySheetControl.selectedResolution
+        model.handleControllerCommand(.moveRight)
+        XCTAssertTrue(model.playabilitySheetControl.hasCustomPreset)
+        if initialRes != .uhd4k {
+            XCTAssertNotEqual(model.playabilitySheetControl.selectedResolution, initialRes)
+        }
+
+        model.handleControllerCommand(.moveDown)
+        XCTAssertEqual(model.playabilitySheetControl.focusedPresetRow, .quality)
+        model.handleControllerCommand(.moveLeft)
+        XCTAssertTrue(model.playabilitySheetControl.hasCustomPreset)
+
+        // 4. Y (.controllers) resets preset cleanly back to recommended
+        model.handleControllerCommand(.controllers)
+        XCTAssertFalse(model.playabilitySheetControl.hasCustomPreset)
+        XCTAssertEqual(model.playabilitySheetControl.selectedResolution, model.playabilitySheetReport?.targetResolution)
+        XCTAssertEqual(model.playabilitySheetControl.selectedQuality, model.playabilitySheetReport?.targetQuality)
+
+        // 5. A (.confirm) flips back Done without closing sheet; B (.back) then closes sheet
+        model.handleControllerCommand(.confirm)
+        XCTAssertFalse(model.playabilitySheetControl.isPresetFlipped)
+        XCTAssertNotNil(model.playabilitySheetGame)
+        model.handleControllerCommand(.back)
+        XCTAssertNil(model.playabilitySheetGame)
+
+        // 6. Keyboard F / R shortcuts map cleanly when not editing text
+        XCTAssertEqual(
+            HomeKeyAction.from(keyCode: 3, characters: "f", charactersIgnoringModifiers: "f", modifierFlags: [], isEditingText: false),
+            .flipPreset
+        )
+        XCTAssertEqual(
+            HomeKeyAction.from(keyCode: 15, characters: "r", charactersIgnoringModifiers: "r", modifierFlags: [], isEditingText: false),
+            .resetPreset
+        )
+        XCTAssertNil(
+            HomeKeyAction.from(keyCode: 3, characters: "f", charactersIgnoringModifiers: "f", modifierFlags: [], isEditingText: true)
+        )
+
+        // 7. Zero em dashes across all Console Mode parity files
+        let packageRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        for rel in [
+            "Sources/SteaMetalCore/PlayabilityReportSheetView.swift",
+            "Sources/SteaMetalCore/ControllerTesterWindowView.swift",
+            "Sources/SteaMetalCore/ConsoleModeView.swift",
+            "Sources/SteaMetalCore/HomeStageView.swift",
+            "Sources/SteaMetalCore/RootFlowView.swift",
             "Tests/SteaMetalTests/SteaMetalTests.swift"
         ] {
             let contents = try String(contentsOf: packageRoot.appendingPathComponent(rel), encoding: .utf8)
