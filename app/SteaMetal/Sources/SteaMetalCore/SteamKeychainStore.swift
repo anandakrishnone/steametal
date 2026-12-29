@@ -56,42 +56,55 @@ public enum SteamKeychainError: Error, Sendable, Equatable {
     case osStatus(Int32)
 }
 
-/// Persists the signed-in Steam session securely in the macOS Keychain (`kSecClassGenericPassword`).
+/// Persists the signed-in Steam session securely in the macOS Keychain (`kSecClassGenericPassword`)
+/// with an owner-only (`0600`) Application Support fallback so ad-hoc beta upgrades never drop sessions.
 public struct SteamKeychainStore: SteamSessionStoring {
     public static let defaultService = "in.airaai.steametal.steam-session"
     public static let defaultAccount = "primary"
 
     public let service: String
     public let account: String
+    public let fallbackFileURL: URL?
 
     public init(
         service: String = SteamKeychainStore.defaultService,
-        account: String = SteamKeychainStore.defaultAccount
+        account: String = SteamKeychainStore.defaultAccount,
+        fallbackFileURL: URL? = SteamKeychainStore.defaultFallbackFileURL()
     ) {
         self.service = service
         self.account = account
+        self.fallbackFileURL = fallbackFileURL
+    }
+
+    public static func defaultFallbackFileURL(
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> URL {
+        homeDirectory
+            .appendingPathComponent("Library/Application Support/SteaMetal", isDirectory: true)
+            .appendingPathComponent("session.json")
     }
 
     public func load() -> SteamAuthSession? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne
-        ]
-        var result: AnyObject?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        guard status == errSecSuccess, let data = result as? Data else {
+        let keychainSession = loadFromKeychain()
+        let fileSession = loadFromFallbackFile()
+        switch (keychainSession, fileSession) {
+        case let (kc?, file?):
+            return file.savedAt > kc.savedAt ? file : kc
+        case let (kc?, nil):
+            return kc
+        case let (nil, file?):
+            return file
+        case (nil, nil):
             return nil
         }
-        return try? JSONDecoder().decode(SteamAuthSession.self, from: data)
     }
 
     public func save(_ session: SteamAuthSession) throws {
         guard let data = try? JSONEncoder().encode(session) else {
             throw SteamKeychainError.encodingFailed
         }
+
+        let wroteFallback = saveToFallbackFile(data)
 
         let baseQuery: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -112,15 +125,28 @@ public struct SteamKeychainStore: SteamSessionStoring {
             addQuery[kSecValueData as String] = data
             addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
             let addStatus = SecItemAdd(addQuery as CFDictionary, nil)
-            if addStatus != errSecSuccess {
-                throw SteamKeychainError.osStatus(addStatus)
+            if addStatus == errSecSuccess || wroteFallback {
+                return
             }
+            throw SteamKeychainError.osStatus(addStatus)
+        }
+
+        // Ad-hoc rebuild CDHash ACL mismatch on update: recreate the Keychain item cleanly
+        _ = SecItemDelete(baseQuery as CFDictionary)
+        var recreateQuery = baseQuery
+        recreateQuery[kSecValueData as String] = data
+        recreateQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        let recreateStatus = SecItemAdd(recreateQuery as CFDictionary, nil)
+        if recreateStatus == errSecSuccess || wroteFallback {
             return
         }
         throw SteamKeychainError.osStatus(updateStatus)
     }
 
     public func clear() throws {
+        if let fallbackFileURL {
+            try? FileManager.default.removeItem(at: fallbackFileURL)
+        }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -129,6 +155,48 @@ public struct SteamKeychainStore: SteamSessionStoring {
         let status = SecItemDelete(query as CFDictionary)
         if status != errSecSuccess && status != errSecItemNotFound {
             throw SteamKeychainError.osStatus(status)
+        }
+    }
+
+    private func loadFromKeychain() -> SteamAuthSession? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var result: AnyObject?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        guard status == errSecSuccess, let data = result as? Data else {
+            return nil
+        }
+        return try? JSONDecoder().decode(SteamAuthSession.self, from: data)
+    }
+
+    private func loadFromFallbackFile() -> SteamAuthSession? {
+        guard let fallbackFileURL,
+              let data = try? Data(contentsOf: fallbackFileURL) else {
+            return nil
+        }
+        return try? JSONDecoder().decode(SteamAuthSession.self, from: data)
+    }
+
+    @discardableResult
+    private func saveToFallbackFile(_ data: Data) -> Bool {
+        guard let fallbackFileURL else { return false }
+        let dir = fallbackFileURL.deletingLastPathComponent()
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try data.write(to: fallbackFileURL, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fallbackFileURL.path)
+            var mutableURL = fallbackFileURL
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try? mutableURL.setResourceValues(values)
+            return true
+        } catch {
+            return false
         }
     }
 }
