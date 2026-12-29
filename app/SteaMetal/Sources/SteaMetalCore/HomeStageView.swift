@@ -19,6 +19,8 @@ public enum HomeKeyAction: Sendable, Equatable {
     case openConsoleMenu
     case toggleControllers
     case toggleNotifications
+    case flipPreset
+    case resetPreset
 
     /// Translates a macOS `NSEvent` key press into a SteaMetal navigation action.
     /// Ignores `.function`, `.numericPad`, and `.capsLock` flags so hardware arrow keys
@@ -79,6 +81,8 @@ public enum HomeKeyAction: Sendable, Equatable {
         case "m": return .openConsoleMenu
         case "c": return .toggleControllers
         case "n": return .toggleNotifications
+        case "f": return .flipPreset
+        case "r": return .resetPreset
         default: return nil
         }
     }
@@ -122,6 +126,7 @@ public struct HomeStageView: View {
     public let playabilitySheetGame: GameLibraryItem?
     public let playabilitySheetReport: PlayabilityReport?
     public let playabilitySheetBenchmark: RecordedGameBenchmark?
+    public let playabilitySheetControl: PlayabilitySheetControlState?
     public let initialPlayabilityTab: PlayabilitySheetTab
     public let initialPerformanceSubTab: PerformanceSubTab
     public let isGpuGuardEnabled: Bool
@@ -145,7 +150,9 @@ public struct HomeStageView: View {
     public var onToggleVibration: (() -> Void)?
     public var onResetTuneDefaults: (() -> Void)?
     public var initialTesterTab: ControllerTesterSubTab
+    public var externalTesterTabBinding: Binding<ControllerTesterSubTab>?
     public var onClosePlayabilitySheet: (() -> Void)?
+    public var onPlayabilitySheetCommand: ((ControllerNavCommand) -> Void)?
     public var onCheckUpdatesNow: (() -> Void)?
     public var onToggleAutoUpdate: (() -> Void)?
     public var onToggleGpuGuard: (() -> Void)?
@@ -164,6 +171,7 @@ public struct HomeStageView: View {
     @State private var internalActiveTab: HomeNavTab = .library
     @State private var internalConsoleMode = ConsoleModeState()
     @State private var internalNotificationsPanelOpen: Bool = false
+    @State private var internalTesterTab: ControllerTesterSubTab = .test
     @State private var stageBounceOffset: CGFloat = 0
     @State private var stageBounceResetTask: Task<Void, Never>?
 
@@ -197,6 +205,7 @@ public struct HomeStageView: View {
         playabilitySheetGame: GameLibraryItem? = nil,
         playabilitySheetReport: PlayabilityReport? = nil,
         playabilitySheetBenchmark: RecordedGameBenchmark? = nil,
+        playabilitySheetControl: PlayabilitySheetControlState? = nil,
         initialPlayabilityTab: PlayabilitySheetTab = .expected,
         initialPerformanceSubTab: PerformanceSubTab = .live,
         isGpuGuardEnabled: Bool = true,
@@ -220,7 +229,9 @@ public struct HomeStageView: View {
         onToggleVibration: (() -> Void)? = nil,
         onResetTuneDefaults: (() -> Void)? = nil,
         initialTesterTab: ControllerTesterSubTab = .test,
+        testerTabBinding: Binding<ControllerTesterSubTab>? = nil,
         onClosePlayabilitySheet: (() -> Void)? = nil,
+        onPlayabilitySheetCommand: ((ControllerNavCommand) -> Void)? = nil,
         onCheckUpdatesNow: (() -> Void)? = nil,
         onToggleAutoUpdate: (() -> Void)? = nil,
         onToggleGpuGuard: (() -> Void)? = nil,
@@ -262,6 +273,7 @@ public struct HomeStageView: View {
         self.playabilitySheetGame = playabilitySheetGame
         self.playabilitySheetReport = playabilitySheetReport
         self.playabilitySheetBenchmark = playabilitySheetBenchmark
+        self.playabilitySheetControl = playabilitySheetControl
         self.initialPlayabilityTab = initialPlayabilityTab
         self.initialPerformanceSubTab = initialPerformanceSubTab
         self.isGpuGuardEnabled = isGpuGuardEnabled
@@ -285,7 +297,9 @@ public struct HomeStageView: View {
         self.onToggleVibration = onToggleVibration
         self.onResetTuneDefaults = onResetTuneDefaults
         self.initialTesterTab = initialTesterTab
+        self.externalTesterTabBinding = testerTabBinding
         self.onClosePlayabilitySheet = onClosePlayabilitySheet
+        self.onPlayabilitySheetCommand = onPlayabilitySheetCommand
         self.onCheckUpdatesNow = onCheckUpdatesNow
         self.onToggleAutoUpdate = onToggleAutoUpdate
         self.onToggleGpuGuard = onToggleGpuGuard
@@ -337,15 +351,24 @@ public struct HomeStageView: View {
         isAllGamesOpen && !games.isEmpty
     }
 
+    private var testerTabBindingResolved: Binding<ControllerTesterSubTab> {
+        externalTesterTabBinding ?? $internalTesterTab
+    }
+
     public var body: some View {
         GeometryReader { windowProxy in
             let viewport = SteaMetalViewport(size: windowProxy.size)
-            let isDrawerOpen = (isControllersPanelOpen || isNotificationsPanelOpen) && !isConsoleModeActive
+            let isAnyDrawerOpen = isControllersPanelOpen || isNotificationsPanelOpen
+            let isDesktopDrawerOpen = isAnyDrawerOpen && !isConsoleModeActive
             let hasModalOverlay = testerDevice != nil || playabilitySheetGame != nil
-            let hasDesktopOverlay = isDrawerOpen || hasModalOverlay
-            let isDrawerOnlyOverlay = isDrawerOpen && !hasModalOverlay
+            let hasConsoleOverlay = hasModalOverlay || isAnyDrawerOpen || effectiveAllGamesOpen
+            let hasDesktopOverlay = isDesktopDrawerOpen || hasModalOverlay
+            let isDrawerOnlyOverlay = isDesktopDrawerOpen && !hasModalOverlay
             let headerEdgePadding = max(28, min(44, viewport.horizontalPadding))
             let topScale = min(viewport.scale, 1.08)
+            let consoleInputMode: ConsolePromptInputMode = connectedDevices.first != nil
+                ? .gamepad(connectedDevices.first?.effectivePromptStyle ?? controllerPromptStyle)
+                : .keyboard
 
             ZStack {
                 theme.canvasBackground
@@ -377,13 +400,14 @@ public struct HomeStageView: View {
                         updateChecker: updateChecker ?? AutoUpdateChecker(),
                         toastCenter: toastCenter,
                         isGpuGuardEnabled: isGpuGuardEnabled,
+                        signedInAccountName: signedInAccountName,
+                        isLibrarySyncing: isLibrarySyncing,
                         onPlayGame: { game in onPlayGame?(game) },
                         onCheckGame: { game in onTuneGame?(game) },
                         onOpenControllerTune: {
                             if let dev = connectedDevices.first {
                                 onConfigureController?(dev)
                             } else {
-                                setConsoleModeActive(false)
                                 setControllersPanelOpen(true)
                             }
                         },
@@ -394,18 +418,51 @@ public struct HomeStageView: View {
                                 activateConsoleSystemRowLocally(row)
                             }
                         },
+                        onSelectGraphicsEngine: { engine in
+                            if let onSelectGraphicsEngine {
+                                onSelectGraphicsEngine(engine)
+                            } else {
+                                consoleModeBinding.wrappedValue.graphicsEngine = engine
+                            }
+                        },
+                        onSyncLibrary: {
+                            onSyncLibrary?()
+                        },
                         onExitConsoleMode: {
                             setConsoleModeActive(false)
                         }
                     )
-                    .blur(radius: hasModalOverlay ? 18 : 0)
-                    .allowsHitTesting(!hasModalOverlay)
-                    .animation(isSnapshot ? nil : SteaMetalTheme.Motion.glide, value: hasModalOverlay)
+                    .blur(radius: hasConsoleOverlay ? 18 : 0)
+                    .allowsHitTesting(!hasConsoleOverlay)
+                    .animation(isSnapshot ? nil : SteaMetalTheme.Motion.glide, value: hasConsoleOverlay)
                     .transition(Self.consoleModeTransition)
                     .zIndex(40)
                 }
 
-                if isNotificationsPanelOpen && !isConsoleModeActive {
+                if isConsoleModeActive && effectiveAllGamesOpen {
+                    ZStack {
+                        Color(hex: 0x050609, opacity: 0.90)
+                            .ignoresSafeArea()
+                        AllGamesLibraryView(
+                            games: games,
+                            activeGameIndex: clampedActiveIndex,
+                            filter: $libraryFilter,
+                            searchQuery: $librarySearchQuery,
+                            onBack: {
+                                setAllGamesOpen(false)
+                            },
+                            onPickGame: { idx in
+                                pickGameFromLibrary(idx)
+                            }
+                        )
+                        .padding(.top, 24)
+                    }
+                    .environment(\.steametalTheme, SteaMetalTheme(appearance: .dark))
+                    .transition(.opacity)
+                    .zIndex(54)
+                }
+
+                if isNotificationsPanelOpen {
                     // Dismissible frosted scrim behind the floating right Notifications Side Drawer
                     overlayBackdropScrim(isModal: false)
                         .onTapGesture {
@@ -434,6 +491,7 @@ public struct HomeStageView: View {
                             }
                         }
                     )
+                    .environment(\.steametalTheme, isConsoleModeActive ? SteaMetalTheme(appearance: .dark) : theme)
                     .padding(.top, NotificationsDrawerSpec.topInset)
                     .padding(.trailing, 20)
                     .padding(.bottom, NotificationsDrawerSpec.bottomInset)
@@ -442,7 +500,7 @@ public struct HomeStageView: View {
                     .zIndex(60)
                 }
 
-                if isControllersPanelOpen && !isConsoleModeActive {
+                if isControllersPanelOpen {
                     // Dismissible frosted scrim behind the floating right Controllers Side Drawer
                     overlayBackdropScrim(isModal: false)
                         .onTapGesture {
@@ -468,6 +526,7 @@ public struct HomeStageView: View {
                             onConfigureController?(device)
                         }
                     )
+                    .environment(\.steametalTheme, isConsoleModeActive ? SteaMetalTheme(appearance: .dark) : theme)
                     .padding(.top, ControllersDrawerSpec.topInset)
                     .padding(.trailing, 20)
                     .padding(.bottom, ControllersDrawerSpec.bottomInset)
@@ -520,6 +579,7 @@ public struct HomeStageView: View {
                         device: testerDevice,
                         diagnostics: gamepadDiagnostics,
                         initialTab: initialTesterTab,
+                        selectedTab: testerTabBindingResolved,
                         onClose: { onCloseControllerTester?() },
                         onResetCircularity: { onResetCircularity?() },
                         onTestRumble: { l, r in onTestRumble?(l, r) },
@@ -530,6 +590,7 @@ public struct HomeStageView: View {
                         onToggleVibration: { onToggleVibration?() },
                         onResetTuneDefaults: { onResetTuneDefaults?() }
                     )
+                    .environment(\.steametalTheme, isConsoleModeActive ? SteaMetalTheme(appearance: .dark) : theme)
                     .scaleEffect(testerFit)
                     .frame(
                         width: testerBaseSize.width * testerFit,
@@ -557,12 +618,15 @@ public struct HomeStageView: View {
                         report: playabilitySheetReport,
                         recordedBenchmark: playabilitySheetBenchmark,
                         initialTab: initialPlayabilityTab,
+                        controlState: playabilitySheetControl,
+                        consolePromptInputMode: isConsoleModeActive ? consoleInputMode : nil,
                         onClose: { onClosePlayabilitySheet?() },
                         onProceedInstallOrPlay: {
                             onClosePlayabilitySheet?()
                             onPlayGame?(playabilitySheetGame)
                         }
                     )
+                    .environment(\.steametalTheme, isConsoleModeActive ? SteaMetalTheme(appearance: .dark) : theme)
                     .scaleEffect(sheetFit)
                     .frame(
                         width: sheetBaseSize.width * sheetFit,
@@ -810,21 +874,62 @@ public struct HomeStageView: View {
             return true
         }
 
-        // Escape dismisses active modal sheets cleanly across both Desktop and Console Mode.
-        if action == .escape {
-            if playabilitySheetGame != nil {
-                onClosePlayabilitySheet?()
+        // Full keyboard navigation inside PlayabilityReportSheetView (Expected/Benchmark, 3D Cover Flip, Resolution/Quality, Reset, Done)
+        if playabilitySheetGame != nil {
+            switch action {
+            case .escape:
+                if let onPlayabilitySheetCommand {
+                    onPlayabilitySheetCommand(.back)
+                } else {
+                    onClosePlayabilitySheet?()
+                }
                 return true
-            }
-            if testerDevice != nil {
-                onCloseControllerTester?()
+            case .previousConsoleTab:
+                onPlayabilitySheetCommand?(.previousTab)
                 return true
+            case .nextConsoleTab:
+                onPlayabilitySheetCommand?(.nextTab)
+                return true
+            case .openCheck, .flipPreset:
+                onPlayabilitySheetCommand?(.tune)
+                return true
+            case .upArrow:
+                onPlayabilitySheetCommand?(.moveUp)
+                return true
+            case .downArrow:
+                onPlayabilitySheetCommand?(.moveDown)
+                return true
+            case .leftArrow:
+                onPlayabilitySheetCommand?(.moveLeft)
+                return true
+            case .rightArrow:
+                onPlayabilitySheetCommand?(.moveRight)
+                return true
+            case .resetPreset:
+                onPlayabilitySheetCommand?(.controllers)
+                return true
+            case .returnKey:
+                onPlayabilitySheetCommand?(.confirm)
+                return true
+            default:
+                return false
             }
         }
 
-        // While a modal sheet is open, prevent background carousel or drawer navigation.
-        if playabilitySheetGame != nil || testerDevice != nil {
-            return false
+        // Full keyboard navigation inside ControllerTesterWindowView (Test <-> Tune + Escape)
+        if testerDevice != nil {
+            switch action {
+            case .escape:
+                onCloseControllerTester?()
+                return true
+            case .previousConsoleTab, .nextConsoleTab:
+                withAnimation(.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.32)) {
+                    testerTabBindingResolved.wrappedValue = (testerTabBindingResolved.wrappedValue == .test) ? .tune : .test
+                }
+                return true
+            default:
+                return false
+            }
         }
 
         if isConsoleModeActive {
@@ -855,6 +960,20 @@ public struct HomeStageView: View {
         if action == .toggleControllers && !effectiveAllGamesOpen {
             toggleControllersPanel()
             return true
+        }
+
+        if !isNotificationsPanelOpen && !isControllersPanelOpen && !effectiveAllGamesOpen {
+            if action == .previousConsoleTab || action == .nextConsoleTab {
+                let tabs = HomeNavTab.allCases
+                if let idx = tabs.firstIndex(of: currentTab) {
+                    let delta = action == .nextConsoleTab ? 1 : -1
+                    let next = ((idx + delta) % tabs.count + tabs.count) % tabs.count
+                    withAnimation(SteaMetalTheme.Motion.glide) {
+                        activeTabBinding.wrappedValue = tabs[next]
+                    }
+                    return true
+                }
+            }
         }
 
         guard !isNotificationsPanelOpen,
@@ -893,7 +1012,13 @@ public struct HomeStageView: View {
     private func handleConsoleKeyAction(_ action: HomeKeyAction) -> Bool {
         var cur = consoleModeBinding.wrappedValue
         if action == .escape {
-            if cur.isMenuOpen {
+            if isNotificationsPanelOpen {
+                setNotificationsPanelOpen(false)
+            } else if isControllersPanelOpen {
+                setControllersPanelOpen(false)
+            } else if effectiveAllGamesOpen {
+                setAllGamesOpen(false)
+            } else if cur.isMenuOpen {
                 cur.isMenuOpen = false
                 consoleModeBinding.wrappedValue = cur
             } else if cur.activeTab == .performance && cur.performanceSubTab != .live {
@@ -906,6 +1031,50 @@ public struct HomeStageView: View {
                 setConsoleModeActive(false)
             }
             return true
+        }
+
+        if action == .toggleNotifications && !effectiveAllGamesOpen {
+            cur.isMenuOpen = false
+            consoleModeBinding.wrappedValue = cur
+            toggleNotificationsPanel()
+            return true
+        }
+
+        if action == .toggleControllers && !effectiveAllGamesOpen {
+            cur.isMenuOpen = false
+            consoleModeBinding.wrappedValue = cur
+            toggleControllersPanel()
+            return true
+        }
+
+        if isNotificationsPanelOpen {
+            if action == .returnKey {
+                if let onNotificationUpdateAction {
+                    onNotificationUpdateAction()
+                } else {
+                    onCheckUpdatesNow?()
+                }
+                return true
+            }
+            return false
+        }
+
+        if isControllersPanelOpen {
+            if action == .returnKey {
+                if let dev = connectedDevices.first {
+                    onConfigureController?(dev)
+                } else if let onOpenBluetoothSettings {
+                    onOpenBluetoothSettings()
+                } else {
+                    ControllersDrawerSpec.openSystemBluetoothSettings()
+                }
+                return true
+            }
+            return false
+        }
+
+        if effectiveAllGamesOpen {
+            return false
         }
 
         if cur.isMenuOpen {
@@ -937,7 +1106,6 @@ public struct HomeStageView: View {
                     if let dev = connectedDevices.first {
                         onConfigureController?(dev)
                     } else {
-                        setConsoleModeActive(false)
                         setControllersPanelOpen(true)
                     }
                 }
@@ -945,6 +1113,11 @@ public struct HomeStageView: View {
             default:
                 return false
             }
+        }
+
+        if action == .openAllGames && !games.isEmpty {
+            setAllGamesOpen(true)
+            return true
         }
 
         if action == .previousConsoleTab {
@@ -975,6 +1148,10 @@ public struct HomeStageView: View {
                 return true
             }
         } else if cur.activeTab == .system {
+            if action == .openCheck {
+                onSyncLibrary?()
+                return true
+            }
             if action == .upArrow {
                 cur.moveSystemFocus(delta: -1)
                 consoleModeBinding.wrappedValue = cur
