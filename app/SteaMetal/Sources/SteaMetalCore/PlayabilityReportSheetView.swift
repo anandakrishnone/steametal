@@ -10,6 +10,8 @@ public enum PlayabilitySheetTab: String, CaseIterable, Sendable, Equatable {
 public struct PlayabilityReportSheetView: View {
     @Environment(\.steametalTheme) private var theme
     @Namespace private var segNamespace
+    @Namespace private var resTubeNamespace
+    @Namespace private var qualTubeNamespace
 
     public let game: GameLibraryItem
     public let hardware: MacHardwareSpec
@@ -19,6 +21,13 @@ public struct PlayabilityReportSheetView: View {
     public let onProceedInstallOrPlay: () -> Void
 
     @State private var selectedTab: PlayabilitySheetTab
+    @State private var isPresetFlipped: Bool = false
+    @State private var selectedResolution: PlayabilityResolutionTarget
+    @State private var selectedQuality: PlayabilityQualityTarget
+    @State private var hasCustomPreset: Bool = false
+    @State private var isChipHovered: Bool = false
+    @State private var isResetHovered: Bool = false
+    @State private var isDoneHovered: Bool = false
 
     public init(
         game: GameLibraryItem,
@@ -34,12 +43,26 @@ public struct PlayabilityReportSheetView: View {
         self.report = report
         self.recordedBenchmark = recordedBenchmark
         self._selectedTab = State(initialValue: initialTab)
+        self._selectedResolution = State(initialValue: report.targetResolution)
+        self._selectedQuality = State(initialValue: report.targetQuality)
         self.onClose = onClose
         self.onProceedInstallOrPlay = onProceedInstallOrPlay
     }
 
     nonisolated public static let windowWidth: CGFloat = 680
     nonisolated public static let windowHeight: CGFloat = 446
+
+    private var activeReport: PlayabilityReport {
+        if !hasCustomPreset || report.verdict == .unsupported {
+            return report
+        }
+        return PlayabilityEngine.evaluate(
+            game: game,
+            hardware: hardware,
+            resolution: selectedResolution,
+            quality: selectedQuality
+        )
+    }
 
     private var isDark: Bool { theme.isDark }
     private var surfBg: Color { isDark ? Color(hex: 0x13151B) : Color.white }
@@ -57,13 +80,26 @@ public struct PlayabilityReportSheetView: View {
     private var amberColor: Color { isDark ? Color(hex: 0xF5A623) : Color(hex: 0xC97B0C) }
     private var coralColor: Color { isDark ? Color(hex: 0xF26D78) : Color(hex: 0xD94250) }
 
-    private var expectedAccent: Color {
-        switch report.verdict {
-        case .runsGreat: return okColor
-        case .playable: return blueColor
-        case .tweaksNeeded, .lowStorage: return amberColor
-        case .unsupported: return coralColor
+    private func accentRGB(for verdict: PlayabilityVerdict) -> AnimatableRGBColor {
+        if isDark {
+            switch verdict {
+            case .runsGreat: return AnimatableRGBColor(r: 52.0 / 255.0, g: 211.0 / 255.0, b: 153.0 / 255.0)
+            case .playable: return AnimatableRGBColor(r: 59.0 / 255.0, g: 139.0 / 255.0, b: 246.0 / 255.0)
+            case .tweaksNeeded, .lowStorage: return AnimatableRGBColor(r: 245.0 / 255.0, g: 166.0 / 255.0, b: 35.0 / 255.0)
+            case .unsupported: return AnimatableRGBColor(r: 242.0 / 255.0, g: 109.0 / 255.0, b: 120.0 / 255.0)
+            }
+        } else {
+            switch verdict {
+            case .runsGreat: return AnimatableRGBColor(r: 21.0 / 255.0, g: 147.0 / 255.0, b: 101.0 / 255.0)
+            case .playable: return AnimatableRGBColor(r: 28.0 / 255.0, g: 114.0 / 255.0, b: 226.0 / 255.0)
+            case .tweaksNeeded, .lowStorage: return AnimatableRGBColor(r: 201.0 / 255.0, g: 123.0 / 255.0, b: 12.0 / 255.0)
+            case .unsupported: return AnimatableRGBColor(r: 217.0 / 255.0, g: 66.0 / 255.0, b: 80.0 / 255.0)
+            }
         }
+    }
+
+    private var expectedAccent: Color {
+        accentRGB(for: activeReport.verdict).color
     }
 
     private func benchmarkAccent(for benchmark: RecordedGameBenchmark) -> Color {
@@ -74,11 +110,32 @@ public struct PlayabilityReportSheetView: View {
 
     private var ctaTitle: String {
         if game.installed || recordedBenchmark != nil { return "Play" }
-        return report.primaryActionTitle
+        return activeReport.primaryActionTitle
     }
 
     private var ctaEnabled: Bool {
-        game.installed || recordedBenchmark != nil || report.verdict.isInstallRecommended
+        game.installed || recordedBenchmark != nil || activeReport.verdict.isInstallRecommended
+    }
+
+    private func selectResolution(_ target: PlayabilityResolutionTarget) {
+        selectedResolution = target
+        hasCustomPreset = true
+    }
+
+    private func selectQuality(_ target: PlayabilityQualityTarget) {
+        selectedQuality = target
+        hasCustomPreset = true
+    }
+
+    private func resetPreset() {
+        selectedResolution = report.targetResolution
+        selectedQuality = report.targetQuality
+        hasCustomPreset = false
+    }
+
+    private func setFlipped(_ flipped: Bool) {
+        guard report.verdict != .unsupported || !flipped else { return }
+        isPresetFlipped = flipped
     }
 
     public var body: some View {
@@ -116,6 +173,18 @@ public struct PlayabilityReportSheetView: View {
         .background(shape.fill(surfBg))
         .overlay(shape.strokeBorder(surfBorder, lineWidth: 1))
         .clipShape(shape)
+        .onChange(of: report.appID) { _, _ in
+            isPresetFlipped = false
+            hasCustomPreset = false
+            selectedResolution = report.targetResolution
+            selectedQuality = report.targetQuality
+        }
+        .onChange(of: report) { _, updated in
+            if !hasCustomPreset {
+                selectedResolution = updated.targetResolution
+                selectedQuality = updated.targetQuality
+            }
+        }
     }
 
     // MARK: - Header (Game Identity + Spring-Sliding Expected | Benchmark Segmented Pill)
@@ -188,60 +257,367 @@ public struct PlayabilityReportSheetView: View {
         )
     }
 
-    // MARK: - Locked View 1: Expected (Pure Full-Height Artwork + Tick Dial + 3 Hairline Rows, Zero Divider)
+    // MARK: - Locked View 1: Expected (01 · Ghost Reset + Matte Done 3D Flip Cover + 520ms Live Dial)
 
     private var expectedPane: some View {
-        let expectedFill: Double = report.score == 0 ? 1.0 : max(0.10, Double(report.score) / 100.0)
+        let current = activeReport
+        let expectedFill: Double = current.score == 0 ? 1.0 : max(0.10, Double(current.score) / 100.0)
+        let targetRGB = accentRGB(for: current.verdict)
+        let dialSweepAnimation = Animation.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.52)
 
         return HStack(spacing: 24) {
-            // Left Half: Strictly bounded 50% rounded artwork (never expands into right column)
-            GameCoverArtView(game: game)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(surfLine, lineWidth: 1)
-                )
-                .layoutPriority(0)
+            // Left Half: Strictly bounded 50% 3D Flip Card (Cover <-> Rich Color Bleed Matte Preset Back)
+            PlayabilityFlip3DCardView(angle: isPresetFlipped ? 180.0 : 0.0) {
+                expectedCoverFrontFace(current: current)
+            } back: {
+                expectedPresetBackFace
+            }
+            .animation(.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.62), value: isPresetFlipped)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .layoutPriority(0)
 
-            // Right Half: Centered Tick Dial + Tracked Verdict Kicker + 3 Hairline Rows
+            // Right Half: Live 520ms Animated Tick Dial + Tracked Verdict Kicker + 3 Hairline Rows
             VStack(spacing: 0) {
                 Spacer(minLength: 4)
 
                 VStack(spacing: 6) {
-                    PlayabilityTickDialView(
+                    AnimatedPlayabilityTickDialView(
                         fillFraction: expectedFill,
-                        accent: expectedAccent,
+                        fpsValue: Double(current.predictedAvgFPS),
+                        accentRGB: targetRGB,
                         trackColor: barTrack,
-                        valueText: report.predictedAvgFPS > 0 ? "\(report.predictedAvgFPS)" : "0",
-                        unitText: report.predictedAvgFPS > 0 ? "FPS" : "BLOCKED",
+                        unitText: current.predictedAvgFPS > 0 ? "FPS" : "BLOCKED",
                         ink: ink,
                         mutedInk: mutedInk,
-                        isBlocked: report.score == 0,
+                        isBlocked: current.score == 0,
                         dialWidth: 142,
                         dialHeight: 120,
                         valueSize: 40,
                         unitSize: 10
                     )
+                    .animation(dialSweepAnimation, value: expectedFill)
+                    .animation(dialSweepAnimation, value: current.predictedAvgFPS)
+                    .animation(dialSweepAnimation, value: targetRGB)
 
-                    Text(report.verdict.displayBadgeTitle.uppercased())
+                    Text(current.verdict.displayBadgeTitle.uppercased())
                         .font(.system(size: 11, weight: .semibold, design: .rounded))
                         .tracking(1.54)
                         .foregroundStyle(expectedAccent)
+                        .animation(dialSweepAnimation, value: current.verdict)
                 }
 
                 Spacer(minLength: 8)
 
                 VStack(spacing: 0) {
-                    hairlineMetricRow(label: "Smoothness", value: report.smoothnessDisplayLabel, valueColor: ink, verticalPadding: 10)
-                    hairlineMetricRow(label: "Graphics", value: report.graphicsPresetLabel, valueColor: ink, verticalPadding: 10)
-                    hairlineMetricRow(label: "Upscaling", value: report.upscalingDisplayLabel, valueColor: ink, verticalPadding: 10)
+                    if current.verdict == .unsupported {
+                        hairlineMetricRow(label: "Smoothness", value: current.smoothnessDisplayLabel, valueColor: ink, verticalPadding: 10)
+                    } else {
+                        animatedSmoothnessMetricRow(low1FPS: Double(current.predictedLow1PctFPS), animation: dialSweepAnimation)
+                    }
+                    hairlineMetricRow(label: "Graphics", value: current.graphicsPresetLabel, valueColor: ink, verticalPadding: 10)
+                    hairlineMetricRow(label: "Upscaling", value: current.upscalingDisplayLabel, valueColor: ink, verticalPadding: 10)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 20)
+    }
+
+    private func expectedCoverFrontFace(current: PlayabilityReport) -> some View {
+        let cardShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        let canFlip = current.verdict != .unsupported
+
+        return ZStack(alignment: .bottomLeading) {
+            GameCoverArtView(game: game)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            if canFlip {
+                // Subtle bottom-left dark radial corner shade so slim matte chip reads clearly on bright art
+                RadialGradient(
+                    stops: [
+                        .init(color: Color(hex: 0x06080C).opacity(0.68), location: 0.0),
+                        .init(color: Color(hex: 0x06080C).opacity(0.28), location: 0.52),
+                        .init(color: Color(hex: 0x06080C).opacity(0.0), location: 1.0)
+                    ],
+                    center: UnitPoint(x: 0.18, y: 1.0),
+                    startRadius: 4,
+                    endRadius: 145
+                )
+                .frame(height: 94)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .allowsHitTesting(false)
+
+                // Slim Flat Matte Bottom-Left Corner Chip (zero gloss, zero dot)
+                Button {
+                    setFlipped(true)
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(current.graphicsPresetLabel)
+                            .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
+                            .tracking(-0.12)
+                            .foregroundStyle(Color(hex: 0xF4F6FA).opacity(0.94))
+                            .lineLimit(1)
+
+                        LucideSlidersHorizontalShape()
+                            .stroke(
+                                Color(hex: 0xF4F6FA).opacity(0.72),
+                                style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round)
+                            )
+                            .frame(width: 10.5, height: 10.5)
+                    }
+                    .padding(.leading, 10)
+                    .padding(.trailing, 9)
+                    .frame(height: 24)
+                    .background(
+                        Capsule()
+                            .fill(Color(hex: isChipHovered ? 0x12161E : 0x0D1016).opacity(isChipHovered ? 0.86 : 0.72))
+                            .overlay(
+                                Capsule()
+                                    .strokeBorder(
+                                        Color.white.opacity(isChipHovered ? 0.22 : 0.14),
+                                        lineWidth: 1
+                                    )
+                            )
+                    )
+                }
+                .buttonStyle(FlatTactileButtonStyle(pressedScale: 0.96))
+                .onHover { hovering in
+                    withAnimation(.easeOut(duration: 0.14)) {
+                        isChipHovered = hovering
+                    }
+                }
+                .padding(.leading, 11)
+                .padding(.bottom, 11)
+                .accessibilityLabel("Configure Graphics Preset")
+            }
+        }
+        .clipShape(cardShape)
+        .overlay(cardShape.strokeBorder(surfLine, lineWidth: 1))
+        .contentShape(cardShape)
+        .onTapGesture {
+            if canFlip {
+                setFlipped(true)
+            }
+        }
+    }
+
+    // MARK: - Locked Back Face: 01 · Ghost Reset + Matte Done (Rich Color Bleed Matte, Centered Header)
+
+    private var expectedPresetBackFace: some View {
+        let cardShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+
+        return ZStack {
+            Color(hex: 0x14171F)
+
+            // Rich Color Bleed Matte Backplate (blurred saturated artwork + soft dark matte scrim, zero gloss)
+            GameCoverArtView(game: game)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .scaleEffect(1.18)
+                .saturation(1.50)
+                .brightness(-0.18)
+                .blur(radius: 26)
+                .allowsHitTesting(false)
+
+            RadialGradient(
+                stops: [
+                    .init(color: Color(hex: 0x0C0F15).opacity(0.40), location: 0.0),
+                    .init(color: Color(hex: 0x0A0C12).opacity(0.70), location: 1.0)
+                ],
+                center: UnitPoint(x: 0.5, y: 0.35),
+                startRadius: 12,
+                endRadius: 210
+            )
+            .allowsHitTesting(false)
+
+            VStack(spacing: 0) {
+                // Centered Graphics Preset Header
+                Text("Graphics Preset")
+                    .font(.system(size: 13.5, weight: .semibold, design: .rounded))
+                    .tracking(-0.2)
+                    .foregroundStyle(Color(hex: 0xF2F4F8))
+                    .frame(maxWidth: .infinity, alignment: .center)
+
+                Spacer(minLength: 8)
+
+                // Center Controls + Hairline Split
+                VStack(spacing: 13) {
+                    VStack(spacing: 7) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("RESOLUTION")
+                                .font(.system(size: 10, weight: .semibold))
+                                .tracking(1.0)
+                                .foregroundStyle(Color(hex: 0xF2F4F8).opacity(0.58))
+                            Spacer()
+                            Text(selectedResolution.dimensionsLabel)
+                                .font(.system(size: 10.5, weight: .regular).monospacedDigit())
+                                .foregroundStyle(Color(hex: 0xF2F4F8).opacity(0.54))
+                        }
+
+                        resolutionTravelingTube
+                    }
+
+                    Rectangle()
+                        .fill(Color.white.opacity(0.10))
+                        .frame(height: 1)
+
+                    VStack(spacing: 7) {
+                        HStack {
+                            Text("QUALITY")
+                                .font(.system(size: 10, weight: .semibold))
+                                .tracking(1.0)
+                                .foregroundStyle(Color(hex: 0xF2F4F8).opacity(0.58))
+                            Spacer()
+                        }
+
+                        qualityTravelingTube
+                    }
+                }
+
+                Spacer(minLength: 8)
+
+                // Bottom-Right Action Pair: Ghost Reset + Matte Done
+                HStack(spacing: 7) {
+                    Spacer()
+
+                    Button(action: resetPreset) {
+                        Text("Reset")
+                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                            .foregroundStyle(Color(hex: 0xF2F4F8).opacity(isResetHovered ? 1.0 : 0.62))
+                            .padding(.horizontal, 11)
+                            .frame(height: 25)
+                            .background(
+                                Capsule()
+                                    .fill(Color.white.opacity(isResetHovered ? 0.09 : 0.0))
+                            )
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .onHover { hovering in
+                        withAnimation(.easeOut(duration: 0.14)) {
+                            isResetHovered = hovering
+                        }
+                    }
+
+                    Button {
+                        setFlipped(false)
+                    } label: {
+                        Text("Done")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .foregroundStyle(Color.white)
+                            .padding(.horizontal, 13)
+                            .frame(height: 25)
+                            .background(
+                                Capsule()
+                                    .fill(Color.white.opacity(isDoneHovered ? 0.21 : 0.13))
+                                    .overlay(
+                                        Capsule()
+                                            .strokeBorder(
+                                                Color.white.opacity(isDoneHovered ? 0.24 : 0.15),
+                                                lineWidth: 1
+                                            )
+                                    )
+                            )
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(FlatTactileButtonStyle(pressedScale: 0.96))
+                    .onHover { hovering in
+                        withAnimation(.easeOut(duration: 0.14)) {
+                            isDoneHovered = hovering
+                        }
+                    }
+                }
+            }
+            .padding(.top, 17)
+            .padding(.horizontal, 18)
+            .padding(.bottom, 14)
+        }
+        .clipShape(cardShape)
+        .overlay(cardShape.strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+    }
+
+    private var resolutionTravelingTube: some View {
+        HStack(spacing: 0) {
+            ForEach(PlayabilityResolutionTarget.allCases, id: \.self) { option in
+                let isSelected = selectedResolution == option
+                Button {
+                    selectResolution(option)
+                } label: {
+                    Text(option.tubeLabel)
+                        .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium, design: .rounded))
+                        .foregroundStyle(isSelected ? Color.white : Color(hex: 0xF2F4F8).opacity(0.64))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 27)
+                        .background {
+                            if isSelected {
+                                Capsule()
+                                    .fill(Color.white.opacity(0.19))
+                                    .matchedGeometryEffect(id: "playResTubeThumb", in: resTubeNamespace)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(3)
+        .background(
+            Capsule()
+                .fill(Color.black.opacity(0.28))
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.11), lineWidth: 1))
+        )
+        .animation(.spring(response: 0.34, dampingFraction: 0.78), value: selectedResolution)
+    }
+
+    private var qualityTravelingTube: some View {
+        HStack(spacing: 0) {
+            ForEach(PlayabilityQualityTarget.allCases, id: \.self) { option in
+                let isSelected = selectedQuality == option
+                Button {
+                    selectQuality(option)
+                } label: {
+                    Text(option.tubeLabel)
+                        .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium, design: .rounded))
+                        .foregroundStyle(isSelected ? Color.white : Color(hex: 0xF2F4F8).opacity(0.64))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 27)
+                        .background {
+                            if isSelected {
+                                Capsule()
+                                    .fill(Color.white.opacity(0.19))
+                                    .matchedGeometryEffect(id: "playQualTubeThumb", in: qualTubeNamespace)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(3)
+        .background(
+            Capsule()
+                .fill(Color.black.opacity(0.28))
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.11), lineWidth: 1))
+        )
+        .animation(.spring(response: 0.34, dampingFraction: 0.78), value: selectedQuality)
+    }
+
+    private func animatedSmoothnessMetricRow(low1FPS: Double, animation: Animation) -> some View {
+        VStack(spacing: 0) {
+            Rectangle()
+                .fill(surfLine)
+                .frame(height: 1)
+
+            HStack(spacing: 8) {
+                Text("Smoothness")
+                    .font(.system(size: 12.5, weight: .regular))
+                    .foregroundStyle(mutedInk)
+                Spacer()
+                AnimatedSmoothnessValueText(low1FPS: low1FPS, color: ink)
+                    .animation(animation, value: low1FPS)
+            }
+            .padding(.vertical, 10)
+        }
     }
 
     // MARK: - Locked View 2: Original Benchmark (01 · Dial + Wave & Unplayed Empty State)
@@ -733,5 +1109,174 @@ private struct SheetBareCloseGlyph: Shape {
         path.move(to: CGPoint(x: 18.5 * sx, y: 5.5 * sy))
         path.addLine(to: CGPoint(x: 5.5 * sx, y: 18.5 * sy))
         return path
+    }
+}
+
+// MARK: - Lucide Sliders Horizontal Glyph (MIT, exact 24x24 geometry)
+
+public struct LucideSlidersHorizontalShape: Shape {
+    public init() {}
+
+    public func path(in rect: CGRect) -> Path {
+        let sx = rect.width / 24.0
+        let sy = rect.height / 24.0
+        var path = Path()
+
+        // Top track + knob at (16, 8) r=2
+        path.move(to: CGPoint(x: 4.0 * sx, y: 8.0 * sy))
+        path.addLine(to: CGPoint(x: 14.0 * sx, y: 8.0 * sy))
+        path.move(to: CGPoint(x: 18.0 * sx, y: 8.0 * sy))
+        path.addLine(to: CGPoint(x: 20.0 * sx, y: 8.0 * sy))
+        path.addEllipse(in: CGRect(x: 14.0 * sx, y: 6.0 * sy, width: 4.0 * sx, height: 4.0 * sy))
+
+        // Bottom track + knob at (10, 16) r=2
+        path.move(to: CGPoint(x: 4.0 * sx, y: 16.0 * sy))
+        path.addLine(to: CGPoint(x: 8.0 * sx, y: 16.0 * sy))
+        path.move(to: CGPoint(x: 12.0 * sx, y: 16.0 * sy))
+        path.addLine(to: CGPoint(x: 20.0 * sx, y: 16.0 * sy))
+        path.addEllipse(in: CGRect(x: 8.0 * sx, y: 14.0 * sy, width: 4.0 * sx, height: 4.0 * sy))
+
+        return path
+    }
+}
+
+// MARK: - 3D Cover Flip Container (Exact 90-Degree Face Swap, Zero Mirror Bleed)
+
+private struct PlayabilityFlip3DCardView<Front: View, Back: View>: View, Animatable {
+    var angle: Double
+    let front: Front
+    let back: Back
+
+    init(
+        angle: Double,
+        @ViewBuilder front: () -> Front,
+        @ViewBuilder back: () -> Back
+    ) {
+        self.angle = angle
+        self.front = front()
+        self.back = back()
+    }
+
+    nonisolated var animatableData: Double {
+        get { angle }
+        set { angle = newValue }
+    }
+
+    var body: some View {
+        let showingBack = angle >= 90.0
+        ZStack {
+            front
+                .opacity(showingBack ? 0.0 : 1.0)
+                .allowsHitTesting(!showingBack)
+                .rotation3DEffect(
+                    .degrees(angle),
+                    axis: (x: 0, y: 1, z: 0),
+                    perspective: 0.42
+                )
+
+            back
+                .opacity(showingBack ? 1.0 : 0.0)
+                .allowsHitTesting(showingBack)
+                .rotation3DEffect(
+                    .degrees(angle - 180.0),
+                    axis: (x: 0, y: 1, z: 0),
+                    perspective: 0.42
+                )
+        }
+    }
+}
+
+// MARK: - Smooth 520ms Animatable RGB, Tick Dial & Smoothness Roll
+
+private struct AnimatableRGBColor: Equatable, VectorArithmetic, Sendable {
+    var r: Double
+    var g: Double
+    var b: Double
+
+    static let zero = AnimatableRGBColor(r: 0, g: 0, b: 0)
+
+    var color: Color {
+        Color(
+            red: max(0.0, min(1.0, r)),
+            green: max(0.0, min(1.0, g)),
+            blue: max(0.0, min(1.0, b))
+        )
+    }
+
+    var magnitudeSquared: Double {
+        r * r + g * g + b * b
+    }
+
+    mutating func scale(by rhs: Double) {
+        r *= rhs
+        g *= rhs
+        b *= rhs
+    }
+
+    static func + (lhs: Self, rhs: Self) -> Self {
+        Self(r: lhs.r + rhs.r, g: lhs.g + rhs.g, b: lhs.b + rhs.b)
+    }
+
+    static func - (lhs: Self, rhs: Self) -> Self {
+        Self(r: lhs.r - rhs.r, g: lhs.g - rhs.g, b: lhs.b - rhs.b)
+    }
+}
+
+private struct AnimatedPlayabilityTickDialView: View, Animatable {
+    var fillFraction: Double
+    var fpsValue: Double
+    var accentRGB: AnimatableRGBColor
+    let trackColor: Color
+    let unitText: String
+    let ink: Color
+    let mutedInk: Color
+    let isBlocked: Bool
+    let dialWidth: CGFloat
+    let dialHeight: CGFloat
+    let valueSize: CGFloat
+    let unitSize: CGFloat
+
+    nonisolated var animatableData: AnimatablePair<AnimatablePair<Double, Double>, AnimatableRGBColor> {
+        get { AnimatablePair(AnimatablePair(fillFraction, fpsValue), accentRGB) }
+        set {
+            fillFraction = newValue.first.first
+            fpsValue = newValue.first.second
+            accentRGB = newValue.second
+        }
+    }
+
+    var body: some View {
+        let roundedFPS = max(0, Int(fpsValue.rounded()))
+        PlayabilityTickDialView(
+            fillFraction: fillFraction,
+            accent: accentRGB.color,
+            trackColor: trackColor,
+            valueText: isBlocked ? "0" : "\(roundedFPS)",
+            unitText: unitText,
+            ink: ink,
+            mutedInk: mutedInk,
+            isBlocked: isBlocked,
+            dialWidth: dialWidth,
+            dialHeight: dialHeight,
+            valueSize: valueSize,
+            unitSize: unitSize
+        )
+    }
+}
+
+private struct AnimatedSmoothnessValueText: View, Animatable {
+    var low1FPS: Double
+    let color: Color
+
+    nonisolated var animatableData: Double {
+        get { low1FPS }
+        set { low1FPS = newValue }
+    }
+
+    var body: some View {
+        Text("1% Low \(max(0, Int(low1FPS.rounded()))) FPS")
+            .font(.system(size: 12.5, weight: .semibold, design: .rounded).monospacedDigit())
+            .foregroundStyle(color)
+            .lineLimit(1)
     }
 }
