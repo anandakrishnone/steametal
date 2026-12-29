@@ -1,6 +1,6 @@
 import Foundation
 import GameController
-import CoreHaptics
+@preconcurrency import CoreHaptics
 import IOKit
 import Observation
 import Darwin
@@ -407,20 +407,36 @@ public final class ControllerHubModel {
     public var isControllerNavigating: Bool = false
     public var diagnostics: LiveGamepadDiagnosticState = LiveGamepadDiagnosticState()
 
-    public var onNavCommand: (@MainActor (ControllerNavCommand) -> Void)?
-    public var onContinuousHorizontalSlide: (@MainActor (Double) -> Void)?
-    public var onDeviceConnected: (@MainActor (ConnectedControllerDevice) -> Void)?
+    @ObservationIgnored public var onNavCommand: (@MainActor (ControllerNavCommand) -> Void)?
+    @ObservationIgnored public var onContinuousHorizontalSlide: (@MainActor (Double) -> Void)?
+    @ObservationIgnored public var onDeviceConnected: (@MainActor (ConnectedControllerDevice) -> Void)?
 
-    private var activeControllers: [String: GCController] = [:]
-    private var lastEventNs: UInt64 = 0
-    private var smoothedIntervalMs: Double = 0
-    private var stickRepeatTask: Task<Void, Never>?
-    private var continuousSlideTask: Task<Void, Never>?
-    private var continuousSlideRate: Double = 0
-    private var batteryRefreshTask: Task<Void, Never>?
-    private var activeStickDirection: ControllerNavCommand?
-    private var isMonitoringHardware = false
-    private let logStore: SteaMetalLogStore?
+    private final class ObserverTokenBox: @unchecked Sendable {
+        var tokens: [NSObjectProtocol] = []
+        func removeAll() {
+            for token in tokens {
+                NotificationCenter.default.removeObserver(token)
+            }
+            tokens.removeAll()
+        }
+        deinit {
+            removeAll()
+        }
+    }
+
+    @ObservationIgnored private var activeControllers: [String: GCController] = [:]
+    @ObservationIgnored private var hapticEngines: [String: CHHapticEngine] = [:]
+    @ObservationIgnored private var lastPressedButtons: Set<GamepadButtonID> = []
+    @ObservationIgnored private var lastEventNs: UInt64 = 0
+    @ObservationIgnored private var smoothedIntervalMs: Double = 0
+    @ObservationIgnored private var stickRepeatTask: Task<Void, Never>?
+    @ObservationIgnored private var continuousSlideTask: Task<Void, Never>?
+    @ObservationIgnored private var continuousSlideRate: Double = 0
+    @ObservationIgnored private var batteryRefreshTask: Task<Void, Never>?
+    @ObservationIgnored private var activeStickDirection: ControllerNavCommand?
+    @ObservationIgnored private var isMonitoringHardware = false
+    @ObservationIgnored private let observerBox = ObserverTokenBox()
+    @ObservationIgnored private let logStore: SteaMetalLogStore?
 
     public init(
         initialDevices: [ConnectedControllerDevice] = [],
@@ -429,6 +445,12 @@ public final class ControllerHubModel {
         self.devices = initialDevices
         self.selectedDeviceID = initialDevices.first?.id
         self.logStore = logStore
+    }
+
+    deinit {
+        stickRepeatTask?.cancel()
+        continuousSlideTask?.cancel()
+        batteryRefreshTask?.cancel()
     }
 
     public var activeDevice: ConnectedControllerDevice? {
@@ -606,7 +628,7 @@ public final class ControllerHubModel {
         guard !isMonitoringHardware else { return }
         isMonitoringHardware = true
 
-        NotificationCenter.default.addObserver(
+        let connectToken = NotificationCenter.default.addObserver(
             forName: .GCControllerDidConnect,
             object: nil,
             queue: .main
@@ -616,7 +638,7 @@ public final class ControllerHubModel {
             }
         }
 
-        NotificationCenter.default.addObserver(
+        let disconnectToken = NotificationCenter.default.addObserver(
             forName: .GCControllerDidDisconnect,
             object: nil,
             queue: .main
@@ -625,9 +647,26 @@ public final class ControllerHubModel {
                 self?.syncConnectedControllersFromHardware()
             }
         }
+        observerBox.tokens = [connectToken, disconnectToken]
 
         syncConnectedControllersFromHardware()
         GCController.startWirelessControllerDiscovery(completionHandler: nil)
+    }
+
+    public func stopHardwareMonitoring() {
+        guard isMonitoringHardware else { return }
+        isMonitoringHardware = false
+        observerBox.removeAll()
+        stickRepeatTask?.cancel()
+        stickRepeatTask = nil
+        stopContinuousSlide()
+        batteryRefreshTask?.cancel()
+        batteryRefreshTask = nil
+        for engine in hapticEngines.values {
+            engine.stop(completionHandler: nil)
+        }
+        hapticEngines.removeAll()
+        GCController.stopWirelessControllerDiscovery()
     }
 
     private func syncConnectedControllersFromHardware() {
@@ -667,6 +706,11 @@ public final class ControllerHubModel {
     private func handleHardwareDisconnect(_ controller: GCController) {
         let id = ObjectIdentifier(controller).debugDescription
         activeControllers.removeValue(forKey: id)
+        let prefix = "\(id)::"
+        for key in hapticEngines.keys where key.hasPrefix(prefix) {
+            hapticEngines[key]?.stop(completionHandler: nil)
+            hapticEngines.removeValue(forKey: key)
+        }
         if activeControllers.isEmpty {
             batteryRefreshTask?.cancel()
             batteryRefreshTask = nil
@@ -797,50 +841,57 @@ public final class ControllerHubModel {
         leftTrigger: Double,
         rightTrigger: Double
     ) {
-        let prevPressed = diagnostics.pressedButtons
+        let prevPressed = lastPressedButtons
         let newlyPressed = pressed.subtracting(prevPressed)
+        lastPressedButtons = pressed
 
-        if lastEventNs > 0 && timestampNs > lastEventNs {
-            let dtMs = Double(timestampNs - lastEventNs) / 1_000_000.0
-            if dtMs >= 0.4 && dtMs <= 120.0 {
-                smoothedIntervalMs = smoothedIntervalMs == 0 ? dtMs : (smoothedIntervalMs * 0.85 + dtMs * 0.15)
-                diagnostics.pollingIntervalMs = smoothedIntervalMs
-                diagnostics.pollingRateHz = min(1000.0, 1000.0 / max(0.5, smoothedIntervalMs))
+        // Only update high-frequency `@Observable` diagnostics while the Hardware Tester is actually visible
+        // so analog stick micro-jitter at 250-1000Hz never causes background SwiftUI re-renders.
+        if isTesterWindowOpen {
+            if lastEventNs > 0 && timestampNs > lastEventNs {
+                let dtMs = Double(timestampNs - lastEventNs) / 1_000_000.0
+                if dtMs >= 0.4 && dtMs <= 120.0 {
+                    smoothedIntervalMs = smoothedIntervalMs == 0 ? dtMs : (smoothedIntervalMs * 0.85 + dtMs * 0.15)
+                    diagnostics.pollingIntervalMs = smoothedIntervalMs
+                    diagnostics.pollingRateHz = min(1000.0, 1000.0 / max(0.5, smoothedIntervalMs))
+                }
             }
-        }
-        lastEventNs = timestampNs
+            lastEventNs = timestampNs
 
-        diagnostics.pressedButtons = pressed
-        diagnostics.leftStick = leftStick
-        diagnostics.rightStick = rightStick
-        diagnostics.leftTrigger = leftTrigger
-        diagnostics.rightTrigger = rightTrigger
-        diagnostics.leftCircularity.record(leftStick)
-        diagnostics.rightCircularity.record(rightStick)
-        diagnostics.totalEvents &+= 1
+            diagnostics.pressedButtons = pressed
+            diagnostics.leftStick = leftStick
+            diagnostics.rightStick = rightStick
+            diagnostics.leftTrigger = leftTrigger
+            diagnostics.rightTrigger = rightTrigger
+            diagnostics.leftCircularity.record(leftStick)
+            diagnostics.rightCircularity.record(rightStick)
+            diagnostics.totalEvents &+= 1
 
-        let style = activePromptStyle
-        if rightTrigger > 0.04 || leftTrigger > 0.04 {
-            let useRight = rightTrigger >= leftTrigger
-            let val = useRight ? rightTrigger : leftTrigger
-            diagnostics.activeInputValue = val
-            diagnostics.activeInputState = val >= 0.98 ? "Full Pull" : "Pulling"
-            diagnostics.activeInputName = useRight
-                ? (style == .playstation ? "R2 Trigger" : (style == .nintendo ? "ZR Trigger" : "Right Trigger"))
-                : (style == .playstation ? "L2 Trigger" : (style == .nintendo ? "ZL Trigger" : "Left Trigger"))
-            diagnostics.appendWaveSample(val)
-        } else if !newlyPressed.isEmpty {
-            let names = newlyPressed.sorted(by: { $0.rawValue < $1.rawValue }).map { $0.glyphLabel(for: style) }
-            diagnostics.lastInputLabel = names.joined(separator: "  ")
-            diagnostics.activeInputName = names.first
-            diagnostics.activeInputValue = 1.0
-            diagnostics.activeInputState = "Pressed"
-            diagnostics.appendWaveSample(1.0)
-        } else if pressed.isEmpty && leftStick.magnitude < 0.05 && rightStick.magnitude < 0.05 {
-            diagnostics.activeInputValue = 0
-            diagnostics.activeInputName = nil
-            diagnostics.activeInputState = ""
-            diagnostics.lastInputLabel = ""
+            let style = activePromptStyle
+            if rightTrigger > 0.04 || leftTrigger > 0.04 {
+                let useRight = rightTrigger >= leftTrigger
+                let val = useRight ? rightTrigger : leftTrigger
+                diagnostics.activeInputValue = val
+                diagnostics.activeInputState = val >= 0.98 ? "Full Pull" : "Pulling"
+                diagnostics.activeInputName = useRight
+                    ? (style == .playstation ? "R2 Trigger" : (style == .nintendo ? "ZR Trigger" : "Right Trigger"))
+                    : (style == .playstation ? "L2 Trigger" : (style == .nintendo ? "ZL Trigger" : "Left Trigger"))
+                diagnostics.appendWaveSample(val)
+            } else if !newlyPressed.isEmpty {
+                let names = newlyPressed.sorted(by: { $0.rawValue < $1.rawValue }).map { $0.glyphLabel(for: style) }
+                diagnostics.lastInputLabel = names.joined(separator: "  ")
+                diagnostics.activeInputName = names.first
+                diagnostics.activeInputValue = 1.0
+                diagnostics.activeInputState = "Pressed"
+                diagnostics.appendWaveSample(1.0)
+            } else if pressed.isEmpty && leftStick.magnitude < 0.05 && rightStick.magnitude < 0.05 {
+                diagnostics.activeInputValue = 0
+                diagnostics.activeInputName = nil
+                diagnostics.activeInputState = ""
+                diagnostics.lastInputLabel = ""
+            }
+        } else {
+            lastEventNs = timestampNs
         }
 
         // When the Hardware Tester is open on the live Test tab, keep ALL solo buttons free for testing
@@ -957,8 +1008,24 @@ public final class ControllerHubModel {
     private func triggerHapticPulse(intensity: Float, sharpness: Float, duration: TimeInterval, locality: GCHapticsLocality) {
         guard let id = activeDevice?.id,
               let controller = activeControllers[id],
-              let haptics = controller.haptics,
-              let engine = haptics.createEngine(withLocality: locality) else {
+              let haptics = controller.haptics else {
+            return
+        }
+        let cacheKey = "\(id)::\(locality.rawValue)"
+        let engine: CHHapticEngine
+        if let existing = hapticEngines[cacheKey] {
+            engine = existing
+        } else if let created = haptics.createEngine(withLocality: locality) {
+            created.isAutoShutdownEnabled = true
+            let keyToClear = cacheKey
+            created.resetHandler = { [weak self] in
+                Task { @MainActor [weak self] in
+                    self?.clearCachedHapticEngine(forKey: keyToClear)
+                }
+            }
+            hapticEngines[cacheKey] = created
+            engine = created
+        } else {
             return
         }
         do {
@@ -975,13 +1042,13 @@ public final class ControllerHubModel {
             let pattern = try CHHapticPattern(events: [event], parameters: [])
             let player = try engine.makePlayer(with: pattern)
             try player.start(atTime: 0)
-            Task {
-                try? await Task.sleep(for: .milliseconds(Int((duration + 0.08) * 1000)))
-                try? await engine.stop()
-            }
         } catch {
-            // Silently ignore unsupported haptic localities
+            hapticEngines.removeValue(forKey: cacheKey)
         }
+    }
+
+    private func clearCachedHapticEngine(forKey key: String) {
+        hapticEngines.removeValue(forKey: key)
     }
 
     public static func classifyHardwareKind(vendorName: String?, productCategory: String) -> HardwareControllerKind {
