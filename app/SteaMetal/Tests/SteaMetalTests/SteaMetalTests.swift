@@ -4613,10 +4613,178 @@ final class SteaMetalTests: XCTestCase {
             "Sources/SteaMetalCore/ConsoleModeView.swift",
             "Sources/SteaMetalCore/HomeStageView.swift",
             "Sources/SteaMetalCore/RootFlowView.swift",
+            "Sources/SteaMetalCore/SteamAuthService.swift",
+            "Sources/SteaMetalCore/SteamLibrarySyncService.swift",
+            "Sources/SteaMetalCore/SteamKeychainStore.swift",
             "Tests/SteaMetalTests/SteaMetalTests.swift"
         ] {
             let contents = try String(contentsOf: packageRoot.appendingPathComponent(rel), encoding: .utf8)
             XCTAssertFalse(contents.contains("\u{2014}"), "\(rel) must not contain em dashes")
         }
+    }
+
+    func testSteamTokenRefreshFinalizeLoginFallback401RetryAndOwnedLibraryCache() async throws {
+        // 1. JWT audience decoding & steamLoginSecure cookie extraction
+        let mobileHeader = Data("{\"typ\":\"JWT\",\"alg\":\"EdDSA\"}".utf8).base64EncodedString()
+        let mobileBody = Data("{\"sub\":\"76561198012345678\",\"exp\":1900000000,\"iss\":\"steam\",\"aud\":[\"web\",\"mobile\",\"derive\"]}".utf8)
+            .base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        let mobileJWT = "\(mobileHeader).\(mobileBody).sig"
+        let decodedMobile = try XCTUnwrap(SteamJWTPayload.decode(token: mobileJWT))
+        XCTAssertTrue(decodedMobile.supportsMobileTokenRefresh)
+        XCTAssertEqual(decodedMobile.aud, ["web", "mobile", "derive"])
+
+        let extracted = LiveSteamAuthService.extractAccessToken(
+            fromSteamLoginSecureValue: "76561198012345678%7C%7Cfresh.finalize.access.jwt"
+        )
+        XCTAssertEqual(extracted, "fresh.finalize.access.jwt")
+
+        // 2. When GenerateAccessTokenForApp returns EResult 15 (AccessDenied on legacy SteamClient token),
+        //    refreshAccessToken automatically falls back to login.steampowered.com/jwt/finalizelogin!
+        let expiredAccess = makeTestJWT(steamID: "76561198012345678", exp: Date().timeIntervalSince1970 - 3600)
+        let freshAccess = makeTestJWT(steamID: "76561198012345678", exp: Date().timeIntervalSince1970 + 86_400)
+        let legacyRefresh = makeTestJWT(steamID: "76561198012345678", exp: Date().timeIntervalSince1970 + 86_400 * 180)
+        var ownedCallCount = 0
+
+        MockSteamURLProtocol.handler = { req in
+            let urlStr = req.url?.absoluteString ?? ""
+            if urlStr.contains("GenerateAccessTokenForApp") {
+                let resp = HTTPURLResponse(
+                    url: req.url!,
+                    statusCode: 200,
+                    httpVersion: nil,
+                    headerFields: ["x-eresult": "15", "Content-Type": "application/json"]
+                )!
+                return (resp, Data("{\"response\":{}}".utf8))
+            }
+            if urlStr.contains("jwt/finalizelogin") {
+                let resp = HTTPURLResponse(
+                    url: req.url!,
+                    statusCode: 200,
+                    httpVersion: nil,
+                    headerFields: ["Content-Type": "application/json"]
+                )!
+                let payload = """
+                {"steamID":"76561198012345678","transfer_info":[{"url":"https://steamcommunity.com/login/settoken","params":{"nonce":"n123","auth":"a456"}}]}
+                """
+                return (resp, Data(payload.utf8))
+            }
+            if urlStr.contains("steamcommunity.com/login/settoken") {
+                let resp = HTTPURLResponse(
+                    url: req.url!,
+                    statusCode: 200,
+                    httpVersion: nil,
+                    headerFields: [
+                        "Content-Type": "application/json",
+                        "Set-Cookie": "steamLoginSecure=76561198012345678%7C%7C\(freshAccess); Path=/; Secure; HttpOnly"
+                    ]
+                )!
+                return (resp, Data("{\"result\":1}".utf8))
+            }
+            if urlStr.contains("IPlayerService/GetOwnedGames") {
+                ownedCallCount += 1
+                if urlStr.contains("access_token=\(freshAccess)") {
+                    let resp = HTTPURLResponse(
+                        url: req.url!,
+                        statusCode: 200,
+                        httpVersion: nil,
+                        headerFields: ["Content-Type": "application/json"]
+                    )!
+                    let payload = """
+                    {"response":{"games":[{"appid":1426210,"name":"It Takes Two","playtime_forever":120,"rtime_last_played":1735000000},{"appid":1850570,"name":"Death Stranding Director's Cut","playtime_forever":45,"rtime_last_played":1734900000}]}}
+                    """
+                    return (resp, Data(payload.utf8))
+                }
+                let resp = HTTPURLResponse(url: req.url!, statusCode: 401, httpVersion: nil, headerFields: nil)!
+                return (resp, Data())
+            }
+            let resp = HTTPURLResponse(url: req.url!, statusCode: 404, httpVersion: nil, headerFields: nil)!
+            return (resp, Data())
+        }
+        defer { MockSteamURLProtocol.handler = nil }
+
+        let mockSession = makeMockSession()
+        let authService = LiveSteamAuthService(session: mockSession)
+        let recoveredToken = try await authService.refreshAccessToken(
+            refreshToken: legacyRefresh,
+            steamID: "76561198012345678"
+        )
+        XCTAssertEqual(recoveredToken, freshAccess)
+
+        // 3. Full LiveSteamLibrarySyncService sync: refreshes expired token -> fetches owned games -> persists cache
+        let tempRoot = FileManager.default.temporaryDirectory.appendingPathComponent("steametal-sync-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let cacheURL = tempRoot.appendingPathComponent("owned-library-cache.json")
+        let cacheStore = SteamOwnedLibraryCacheStore(cacheURL: cacheURL)
+        let syncService = LiveSteamLibrarySyncService(
+            homeDirectory: tempRoot,
+            session: mockSession,
+            ownedCacheStore: cacheStore
+        )
+
+        let expiredSession = SteamAuthSession(
+            steamID: "76561198012345678",
+            accountName: "anandakrishnone",
+            refreshToken: legacyRefresh,
+            accessToken: expiredAccess
+        )
+        let liveResult = await syncService.syncLibrary(
+            session: expiredSession,
+            authService: authService,
+            hardware: .presetM4Base16GB()
+        )
+        XCTAssertTrue(liveResult.syncedFromCloud)
+        XCTAssertFalse(liveResult.usedCachedCloudLibrary)
+        XCTAssertFalse(liveResult.needsReauthentication)
+        XCTAssertEqual(liveResult.updatedSession?.accessToken, freshAccess)
+        XCTAssertEqual(liveResult.cloudOwnedCount, 2)
+        XCTAssertEqual(Set(liveResult.games.map(\.id)), Set(["1426210", "1850570"]))
+        XCTAssertEqual(ownedCallCount, 1)
+
+        // 4. Subsequent offline/401 failure falls back seamlessly to cached owned games instead of wiping library!
+        MockSteamURLProtocol.handler = { req in
+            let status = (req.url?.absoluteString.contains("GetOwnedGames") == true) ? 401 : 500
+            let resp = HTTPURLResponse(url: req.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
+            return (resp, Data())
+        }
+        let offlineResult = await syncService.syncLibrary(
+            session: expiredSession,
+            authService: authService,
+            hardware: .presetM4Base16GB()
+        )
+        XCTAssertFalse(offlineResult.syncedFromCloud)
+        XCTAssertTrue(offlineResult.usedCachedCloudLibrary)
+        XCTAssertTrue(offlineResult.needsReauthentication)
+        XCTAssertEqual(offlineResult.cloudOwnedCount, 2)
+        XCTAssertEqual(Set(offlineResult.games.map(\.id)), Set(["1426210", "1850570"]))
+
+        // 5. Clearing cache on sign out removes cached owned games
+        syncService.clearOwnedCache()
+        XCTAssertTrue(cacheStore.load(steamID: "76561198012345678").isEmpty)
+
+        // 6. SteamKeychainStore fallback file persists cleanly with 0600 permissions and clears completely
+        let fallbackURL = tempRoot.appendingPathComponent("session.json")
+        let store = SteamKeychainStore(
+            service: "in.airaai.steametal.test.\(UUID().uuidString)",
+            account: "test-primary",
+            fallbackFileURL: fallbackURL
+        )
+        defer { try? store.clear() }
+        let sampleSession = SteamAuthSession(
+            steamID: "76561198012345678",
+            accountName: "anandakrishnone",
+            refreshToken: legacyRefresh,
+            accessToken: freshAccess
+        )
+        try store.save(sampleSession)
+        let attrs = try FileManager.default.attributesOfItem(atPath: fallbackURL.path)
+        XCTAssertEqual((attrs[.posixPermissions] as? NSNumber)?.intValue, 0o600)
+        XCTAssertEqual(store.load()?.accessToken, freshAccess)
+        try store.clear()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: fallbackURL.path))
     }
 }
