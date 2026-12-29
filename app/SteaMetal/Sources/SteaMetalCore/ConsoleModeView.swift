@@ -351,6 +351,7 @@ public struct ConsoleModeView: View {
     @Namespace private var menuFocusNamespace
     @Namespace private var perfSubPillNamespace
     @Namespace private var systemFocusNamespace
+    @Namespace private var consoleEngineTubeNamespace
 
     public let games: [GameLibraryItem]
     @Binding public var activeGameIndex: Int
@@ -367,13 +368,31 @@ public struct ConsoleModeView: View {
     public let updateChecker: AutoUpdateChecker
     public let toastCenter: PopupToastCenter?
     public let isGpuGuardEnabled: Bool
+    public let signedInAccountName: String?
+    public let isLibrarySyncing: Bool
     public let onPlayGame: (GameLibraryItem) -> Void
     public let onCheckGame: (GameLibraryItem) -> Void
     public let onOpenControllerTune: () -> Void
     public let onActivateSystemRow: (ConsoleSystemRow) -> Void
+    public let onSelectGraphicsEngine: ((ConsoleGraphicsEngine) -> Void)?
+    public let onSyncLibrary: (() -> Void)?
     public let onExitConsoleMode: () -> Void
 
+    private enum ConsoleUpdateChoreoPhase {
+        case idle
+        case fadingOutStatus
+        case tracingCheck
+        case tracingUpdate
+        case settlingStatus
+    }
+
     @State private var heroParallaxOffset: CGFloat = 0
+    @State private var consoleUpdateChoreoPhase: ConsoleUpdateChoreoPhase = .idle
+    @State private var isConsoleUpdateStatusVisible: Bool = true
+    @State private var consoleUpdateChoreoTask: Task<Void, Never>? = nil
+    @State private var isConsoleClearingShaderCache: Bool = false
+    @State private var consoleDisplayedShaderCacheGB: Double? = nil
+    @State private var consoleClearCacheTask: Task<Void, Never>? = nil
 
     public init(
         games: [GameLibraryItem],
@@ -391,10 +410,14 @@ public struct ConsoleModeView: View {
         updateChecker: AutoUpdateChecker = AutoUpdateChecker(),
         toastCenter: PopupToastCenter? = nil,
         isGpuGuardEnabled: Bool = true,
+        signedInAccountName: String? = nil,
+        isLibrarySyncing: Bool = false,
         onPlayGame: @escaping (GameLibraryItem) -> Void = { _ in },
         onCheckGame: @escaping (GameLibraryItem) -> Void = { _ in },
         onOpenControllerTune: @escaping () -> Void = {},
         onActivateSystemRow: @escaping (ConsoleSystemRow) -> Void = { _ in },
+        onSelectGraphicsEngine: ((ConsoleGraphicsEngine) -> Void)? = nil,
+        onSyncLibrary: (() -> Void)? = nil,
         onExitConsoleMode: @escaping () -> Void = {}
     ) {
         self.games = games
@@ -412,10 +435,14 @@ public struct ConsoleModeView: View {
         self.updateChecker = updateChecker
         self.toastCenter = toastCenter
         self.isGpuGuardEnabled = isGpuGuardEnabled
+        self.signedInAccountName = signedInAccountName
+        self.isLibrarySyncing = isLibrarySyncing
         self.onPlayGame = onPlayGame
         self.onCheckGame = onCheckGame
         self.onOpenControllerTune = onOpenControllerTune
         self.onActivateSystemRow = onActivateSystemRow
+        self.onSelectGraphicsEngine = onSelectGraphicsEngine
+        self.onSyncLibrary = onSyncLibrary
         self.onExitConsoleMode = onExitConsoleMode
     }
 
@@ -650,6 +677,14 @@ public struct ConsoleModeView: View {
             withAnimation(.easeOut(duration: 0.42)) {
                 heroParallaxOffset = 0
             }
+        }
+        .onDisappear {
+            consoleUpdateChoreoTask?.cancel()
+            consoleClearCacheTask?.cancel()
+            consoleUpdateChoreoPhase = .idle
+            isConsoleUpdateStatusVisible = true
+            isConsoleClearingShaderCache = false
+            consoleDisplayedShaderCacheGB = nil
         }
     }
 
@@ -1123,10 +1158,10 @@ public struct ConsoleModeView: View {
            let nsImage = SteamImageCache.shared.trimmedLogoImage(for: logoURL) {
             let displaySize = SteamImageCache.opticalLogoSize(
                 for: nsImage.size,
-                maxWidth: (360.0 * cs).rounded(),
-                minHeight: (52.0 * cs).rounded(),
+                maxWidth: (440.0 * cs).rounded(),
+                minHeight: (54.0 * cs).rounded(),
                 maxHeight: (82.0 * cs).rounded(),
-                targetArea: 18_000.0 * cs * cs
+                targetArea: 19_000.0 * cs * cs
             )
             Image(nsImage: nsImage)
                 .resizable()
@@ -1314,20 +1349,22 @@ public struct ConsoleModeView: View {
             // Top Split: Left Hero Tick Dial (scaled 168x140) | Right Game Header + Living Wave
             HStack(alignment: .center, spacing: (36.0 * cs).rounded()) {
                 VStack(spacing: 6) {
-                    PlayabilityTickDialView(
+                    PerformanceHeroTickDialView(
                         fillFraction: perfDialFill,
                         accent: perfAccent,
                         trackColor: trackColor,
                         valueText: hasLiveSession ? "\(liveFPS)" : "00",
+                        numericValue: hasLiveSession ? Double(liveFPS) : nil,
                         unitText: hasLiveSession ? "FPS" : "IDLE",
                         ink: hasLiveSession ? ConsoleModeSpec.theaterInk : ConsoleModeSpec.theaterMuted,
                         mutedInk: ConsoleModeSpec.theaterMuted,
-                        isBlocked: false,
                         dialWidth: (168.0 * cs).rounded(),
                         dialHeight: (140.0 * cs).rounded(),
                         valueSize: (48.0 * cs).rounded(),
-                        unitSize: 10.5 * cs
+                        unitSize: 10.5 * cs,
+                        isSnapshot: isSnapshot
                     )
+                    .animation(isSnapshot ? nil : .timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.68), value: perfDialFill)
 
                     Text(perfVerdictLabel)
                         .font(.system(size: 11 * max(0.92, cs), weight: .semibold, design: .rounded))
@@ -1603,79 +1640,107 @@ public struct ConsoleModeView: View {
         }
     }
 
-    // MARK: - Sub-Pane 2: Locked Console Mode System (`03 Editorial About`)
+    // MARK: - Sub-Pane 2: Console Mode System (Synced 03 Monochrome Editorial 2-Column + Full D-Pad Control)
+
+    private var isConsoleLiveUpdateInFlight: Bool {
+        if case .checking = updateChecker.status { return true }
+        if case .downloading = updateChecker.status { return true }
+        if case .verifying = updateChecker.status { return true }
+        if case .checking = effectiveUpdateStage { return true }
+        if case .installing = effectiveUpdateStage { return true }
+        return false
+    }
 
     private var consoleSystemPane: some View {
         let portraitImage = MacHardwareArtwork.shared.portrait(forModelIdentifier: deviceIdentity.modelIdentifier)
+        let cleanHeadline = SystemStageView.cleanDeviceHeadline(
+            from: deviceIdentity.displayName,
+            chipName: hardware.chipName
+        )
         let storageFreeGB = Int(hardware.availableStorageGB.rounded())
-        let updateStage = effectiveUpdateStage
+        let chipValue = "\(hardware.chipName) (\(hardware.gpuCores)-Core GPU)"
+        let railWidth = max(224, min(286, (256.0 * cs).rounded()))
+        let columnGap = max(26, min(48, (36.0 * cs).rounded()))
 
         return VStack(spacing: 12) {
             Spacer(minLength: 0)
 
-            // Centered Apple About-This-Mac Vertical Stack (scales proportionally with consoleScale)
-            VStack(spacing: 0) {
-                Image(nsImage: portraitImage)
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: (ConsoleModeSpec.systemPortraitWidth * cs).rounded())
-                    .shadow(color: Color.black.opacity(0.60), radius: 18, x: 0, y: 10)
-                    .accessibilityLabel(deviceIdentity.displayName)
+            HStack(alignment: .center, spacing: columnGap) {
+                // Left Hardware Rail: Retina Mac Portrait + Clean Headline + 5-Row Hairline Spec Ledger
+                VStack(spacing: 0) {
+                    Image(nsImage: portraitImage)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: (172.0 * cs).rounded())
+                        .shadow(color: Color.black.opacity(0.60), radius: 22, x: 0, y: 12)
+                        .accessibilityLabel(cleanHeadline)
 
-                Text(deviceIdentity.displayName)
-                    .font(.system(size: 21 * max(0.90, cs), weight: .semibold, design: .rounded))
-                    .tracking(-0.52)
-                    .foregroundStyle(ConsoleModeSpec.theaterInk)
-                    .padding(.top, (12.0 * cs).rounded())
+                    Text(cleanHeadline)
+                        .font(.system(size: 20 * max(0.92, cs), weight: .semibold, design: .rounded))
+                        .tracking(-0.5)
+                        .foregroundStyle(ConsoleModeSpec.theaterInk)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.84)
+                        .padding(.top, (14.0 * cs).rounded())
 
-                Text(deviceIdentity.macOSDisplayVersion)
-                    .font(.system(size: 12.5 * max(0.90, cs), weight: .medium))
-                    .foregroundStyle(ConsoleModeSpec.theaterInk.opacity(0.72))
-                    .padding(.top, 2)
-
-                Text("\(hardware.gpuCores)-Core GPU · \(hardware.unifiedMemoryGB) GB Unified · \(storageFreeGB) GB Free")
-                    .font(.system(size: 11 * max(0.90, cs), weight: .regular).monospacedDigit())
-                    .foregroundStyle(ConsoleModeSpec.theaterMuted)
-                    .padding(.top, 4)
-
-                Rectangle()
-                    .fill(ConsoleModeSpec.hairline)
-                    .frame(height: 1)
-                    .padding(.vertical, (14.0 * cs).rounded())
-
-                // 4 Compact Single-Line Interactive Rows with Gliding Silk-White Selection Pill
-                VStack(spacing: 2) {
-                    consoleSystemRowView(
-                        row: .updates,
-                        title: "Updates",
-                        value: updateStage.valueLabel,
-                        tone: updateStage.valueTone
-                    )
-                    consoleSystemRowView(
-                        row: .gpuGuard,
-                        title: "GPU Guard",
-                        value: isGpuGuardEnabled ? "On" : "Off",
-                        tone: isGpuGuardEnabled ? .ok : .muted
-                    )
-                    consoleSystemRowView(
-                        row: .graphicsEngine,
-                        title: "Graphics Engine",
-                        value: state.graphicsEngine.rawValue,
-                        tone: .plain
-                    )
-                    consoleSystemRowView(
-                        row: .shaderCache,
-                        title: "Shader Cache",
-                        value: state.displayShaderCacheLabel,
-                        tone: .plain
-                    )
+                    VStack(spacing: 0) {
+                        consoleHardwareLedgerRow(label: "Chip", value: chipValue)
+                        consoleHardwareLedgerRow(label: "Memory", value: "\(hardware.unifiedMemoryGB) GB Unified")
+                        consoleHardwareLedgerRow(label: "Storage", value: "\(storageFreeGB) GB Free")
+                        consoleHardwareLedgerRow(label: "macOS", value: deviceIdentity.macOSDisplayVersion)
+                        consoleHardwareLedgerRow(label: "SteaMetal", value: "v\(updateChecker.currentVersion)")
+                    }
+                    .padding(.top, (18.0 * cs).rounded())
                 }
+                .frame(width: railWidth)
+
+                // Soft Vertical Hairline Divider
+                Rectangle()
+                    .fill(
+                        LinearGradient(
+                            stops: [
+                                .init(color: Color.clear, location: 0.0),
+                                .init(color: Color.white.opacity(0.10), location: 0.14),
+                                .init(color: Color.white.opacity(0.10), location: 0.86),
+                                .init(color: Color.clear, location: 1.0)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .frame(width: 1)
+                    .frame(maxHeight: (360.0 * cs).rounded())
+
+                // Right Editorial Settings Column (Strict Top-to-Bottom D-Pad Order: Updates -> GPU Guard -> Graphics Engine -> Shader Cache)
+                VStack(alignment: .leading, spacing: (18.0 * cs).rounded()) {
+                    if signedInAccountName != nil || onSyncLibrary != nil {
+                        VStack(alignment: .leading, spacing: 2) {
+                            consoleSystemSectionHeader("STEAM")
+                            consoleSteamAccountRow
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        consoleSystemSectionHeader("APPLICATION")
+                        consoleUpdatesSystemRow
+                    }
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        consoleSystemSectionHeader("ENGINE & PERFORMANCE")
+                        consoleGpuGuardSystemRow
+                        consoleSystemRowHairline
+                        consoleGraphicsEngineSystemRow
+                        consoleSystemRowHairline
+                        consoleShaderCacheSystemRow
+                    }
+                }
+                .frame(maxWidth: (560.0 * cs).rounded(), alignment: .leading)
             }
-            .frame(maxWidth: (ConsoleModeSpec.systemColumnMaxWidth * cs).rounded())
+            .frame(maxWidth: (900.0 * cs).rounded())
 
             Spacer(minLength: 0)
 
-            // Bottom HUD Bar: D-Pad / Up-Down Navigate + A/Cross/Return Select | Menu + Exit Console
+            // Bottom HUD Bar: D-Pad Navigate + A/Return Select | Menu + Exit Console
             HStack(spacing: 16) {
                 HStack(spacing: 20) {
                     HStack(spacing: 6) {
@@ -1684,7 +1749,7 @@ public struct ConsoleModeView: View {
                     }
 
                     Button {
-                        onActivateSystemRow(state.focusedSystemRow)
+                        activateConsoleSystemRowWithMotion(state.focusedSystemRow)
                     } label: {
                         HStack(spacing: 6) {
                             ConsoleInputPromptView(glyph: .a, inputMode: activeInputMode, size: (16.0 * cs).rounded(), onLightSurface: false, compactKeyboard: true)
@@ -1693,6 +1758,17 @@ public struct ConsoleModeView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+
+                    if let onSyncLibrary {
+                        Button(action: onSyncLibrary) {
+                            HStack(spacing: 6) {
+                                ConsoleInputPromptView(glyph: .x, inputMode: activeInputMode, size: (16.0 * cs).rounded(), onLightSurface: false, compactKeyboard: true)
+                                Text(isLibrarySyncing ? "Syncing" : "Resync Steam")
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
                 .font(.system(size: 11.5 * max(0.92, cs), weight: .medium))
                 .foregroundStyle(ConsoleModeSpec.theaterMuted)
@@ -1709,59 +1785,391 @@ public struct ConsoleModeView: View {
         .padding(.bottom, (22.0 * cs).rounded())
     }
 
-    private func consoleSystemRowView(
-        row: ConsoleSystemRow,
-        title: String,
-        value: String,
-        tone: ConsoleSystemValueTone
-    ) -> some View {
-        let isFocused = state.focusedSystemRow == row
-        let labelColor = isFocused
-            ? ConsoleModeSpec.silkWhiteInk
-            : ConsoleModeSpec.theaterInk.opacity(0.72)
+    private func consoleHardwareLedgerRow(label: String, value: String) -> some View {
+        VStack(spacing: 0) {
+            Rectangle()
+                .fill(Color.white.opacity(0.08))
+                .frame(height: 1)
 
-        let valueColor: Color = {
-            switch tone {
-            case .ok:
-                return isFocused ? ConsoleModeSpec.okEmeraldFocused : ConsoleModeSpec.okEmerald
-            case .blue:
-                return isFocused ? ConsoleModeSpec.blueAccentFocused : ConsoleModeSpec.blueAccent
-            case .plain:
-                return isFocused
-                    ? ConsoleModeSpec.silkWhiteInk.opacity(0.72)
-                    : ConsoleModeSpec.theaterInk.opacity(0.62)
-            case .muted:
-                return isFocused
-                    ? ConsoleModeSpec.silkWhiteInk.opacity(0.54)
-                    : ConsoleModeSpec.theaterInk.opacity(0.46)
+            HStack(spacing: 10) {
+                Text(label)
+                    .font(.system(size: 11.5, weight: .regular))
+                    .foregroundStyle(ConsoleModeSpec.theaterInk.opacity(0.42))
+                Spacer(minLength: 8)
+                Text(value)
+                    .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(ConsoleModeSpec.theaterInk.opacity(0.88))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .padding(.vertical, 8.5)
+        }
+    }
+
+    private func consoleSystemSectionHeader(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 10.5, weight: .semibold))
+            .tracking(1.1)
+            .foregroundStyle(ConsoleModeSpec.theaterInk.opacity(0.40))
+            .padding(.horizontal, 12)
+            .padding(.bottom, 4)
+    }
+
+    private var consoleSystemRowHairline: some View {
+        Rectangle()
+            .fill(Color.white.opacity(0.08))
+            .frame(height: 1)
+            .padding(.horizontal, 12)
+    }
+
+    private var consoleSteamAccountRow: some View {
+        let handle = signedInAccountName ?? "Steam Library"
+        let subtitle = games.isEmpty
+            ? "Synced with your local Steam library"
+            : "\(games.count) \(games.count == 1 ? "game" : "games") synced"
+
+        return HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(handle)
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .tracking(-0.2)
+                    .foregroundStyle(ConsoleModeSpec.theaterInk)
+                    .lineLimit(1)
+                Text(subtitle)
+                    .font(.system(size: 10.5, weight: .regular))
+                    .foregroundStyle(ConsoleModeSpec.theaterInk.opacity(0.42))
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 12)
+            if let onSyncLibrary {
+                SteaMetalPerimeterTracePill(
+                    label: isLibrarySyncing ? "Syncing" : "Resync",
+                    isTracing: isLibrarySyncing,
+                    isBlueAccent: false,
+                    minWidth: 82,
+                    action: onSyncLibrary
+                )
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+    }
+
+    private var consoleUpdatesSystemRow: some View {
+        let resolved = SystemStageView.resolveUpdateDisplay(
+            checkerStatus: updateChecker.status,
+            stageOverride: effectiveUpdateStage
+        )
+        let isTracing: Bool = {
+            switch consoleUpdateChoreoPhase {
+            case .tracingCheck, .tracingUpdate: return true
+            case .idle: return resolved.isTracing
+            case .fadingOutStatus, .settlingStatus: return false
             }
         }()
-
-        return Button {
-            selectAndActivateSystemRow(row)
-        } label: {
-            HStack(spacing: 16) {
-                Text(title)
-                    .font(.system(size: 14, weight: .semibold, design: .rounded))
-                    .tracking(-0.21)
-                    .foregroundStyle(labelColor)
-                Spacer(minLength: 12)
-                Text(value)
-                    .font(.system(size: 13.5, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(valueColor)
+        let pillLabel: String = {
+            switch consoleUpdateChoreoPhase {
+            case .tracingCheck: return "Checking"
+            case .tracingUpdate: return "Updating"
+            case .fadingOutStatus, .settlingStatus, .idle: return resolved.actionTitle
             }
-            .padding(.horizontal, 16)
-            .frame(height: (ConsoleModeSpec.systemRowHeight * cs).rounded())
+        }()
+        let pillIsBlue: Bool = {
+            switch consoleUpdateChoreoPhase {
+            case .tracingUpdate: return true
+            case .tracingCheck: return false
+            case .fadingOutStatus, .settlingStatus, .idle: return resolved.isBluePill
+            }
+        }()
+        let showStatus = isConsoleUpdateStatusVisible && !isTracing && !resolved.statusText.isEmpty
+
+        return consoleSystemFocusContainer(row: .updates) {
+            HStack(spacing: 14) {
+                Text("Updates")
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .tracking(-0.2)
+                    .foregroundStyle(ConsoleModeSpec.theaterInk)
+                    .lineLimit(1)
+
+                Spacer(minLength: 12)
+
+                HStack(spacing: 12) {
+                    Text(resolved.statusText)
+                        .font(.system(size: 12.5, weight: resolved.isBlueStatus ? .semibold : .regular).monospacedDigit())
+                        .foregroundStyle(resolved.isBlueStatus ? ConsoleModeSpec.blueAccent : ConsoleModeSpec.theaterInk.opacity(0.56))
+                        .lineLimit(1)
+                        .opacity(showStatus ? 1.0 : 0.0)
+                        .animation(isSnapshot ? nil : .easeInOut(duration: 0.16), value: showStatus)
+
+                    SteaMetalPerimeterTracePill(
+                        label: pillLabel,
+                        isTracing: isTracing,
+                        isBlueAccent: pillIsBlue,
+                        minWidth: 82,
+                        action: {
+                            state.systemFocusIndex = ConsoleSystemRow.updates.rawValue
+                            triggerConsoleChoreographedUpdate()
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    private var consoleGpuGuardSystemRow: some View {
+        consoleSystemFocusContainer(row: .gpuGuard) {
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("GPU Guard")
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .tracking(-0.2)
+                        .foregroundStyle(ConsoleModeSpec.theaterInk)
+                    Text("Frees background VRAM before launching games")
+                        .font(.system(size: 10.5, weight: .regular))
+                        .foregroundStyle(ConsoleModeSpec.theaterInk.opacity(0.42))
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 12)
+
+                Button {
+                    state.systemFocusIndex = ConsoleSystemRow.gpuGuard.rawValue
+                    onActivateSystemRow(.gpuGuard)
+                } label: {
+                    ZStack(alignment: isGpuGuardEnabled ? .trailing : .leading) {
+                        Capsule()
+                            .fill(isGpuGuardEnabled ? Color.white.opacity(0.24) : Color.white.opacity(0.08))
+                            .overlay(
+                                Capsule()
+                                    .strokeBorder(Color.white.opacity(isGpuGuardEnabled ? 0.28 : 0.12), lineWidth: 1)
+                            )
+                            .frame(width: 44, height: 24)
+
+                        Circle()
+                            .fill(isGpuGuardEnabled ? Color.white : Color.white.opacity(0.54))
+                            .frame(width: 18, height: 18)
+                            .padding(.horizontal, 3)
+                    }
+                    .animation(isSnapshot ? nil : .spring(response: 0.30, dampingFraction: 0.78), value: isGpuGuardEnabled)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("GPU Guard")
+                .accessibilityValue(isGpuGuardEnabled ? "On" : "Off")
+            }
+        }
+    }
+
+    private var consoleGraphicsEngineSystemRow: some View {
+        consoleSystemFocusContainer(row: .graphicsEngine) {
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Graphics Engine")
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .tracking(-0.2)
+                        .foregroundStyle(ConsoleModeSpec.theaterInk)
+                    Text("DirectX-to-Metal translation backend")
+                        .font(.system(size: 10.5, weight: .regular))
+                        .foregroundStyle(ConsoleModeSpec.theaterInk.opacity(0.42))
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 12)
+
+                HStack(spacing: 0) {
+                    ForEach(SystemStageView.engineOptions, id: \.engine) { option in
+                        let isSelected = state.graphicsEngine == option.engine
+                        Button {
+                            state.systemFocusIndex = ConsoleSystemRow.graphicsEngine.rawValue
+                            if let onSelectGraphicsEngine {
+                                onSelectGraphicsEngine(option.engine)
+                            } else {
+                                state.graphicsEngine = option.engine
+                            }
+                        } label: {
+                            Text(option.label)
+                                .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium, design: .rounded))
+                                .foregroundStyle(isSelected ? ConsoleModeSpec.theaterInk : ConsoleModeSpec.theaterMuted)
+                                .padding(.horizontal, 11)
+                                .frame(height: 26)
+                                .background {
+                                    if isSelected {
+                                        Capsule()
+                                            .fill(Color.white.opacity(0.16))
+                                            .matchedGeometryEffect(id: "consoleEngineThumb", in: consoleEngineTubeNamespace)
+                                    }
+                                }
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(3)
+                .background(
+                    Capsule()
+                        .fill(Color.white.opacity(0.055))
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.10), lineWidth: 1))
+                )
+                .animation(isSnapshot ? nil : .spring(response: 0.34, dampingFraction: 0.78), value: state.graphicsEngine)
+            }
+        }
+    }
+
+    private var consoleShaderCacheSystemRow: some View {
+        let displayText: String = {
+            if let drained = consoleDisplayedShaderCacheGB {
+                return SystemStageView.formatShaderCacheGB(drained)
+            }
+            return state.shaderCacheCleared ? "0.0 GB" : state.shaderCacheSizeLabel
+        }()
+
+        return consoleSystemFocusContainer(row: .shaderCache) {
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Shader Cache")
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .tracking(-0.2)
+                        .foregroundStyle(ConsoleModeSpec.theaterInk)
+                    Text("Pre-compiled Metal pipelines for zero stutter")
+                        .font(.system(size: 10.5, weight: .regular))
+                        .foregroundStyle(ConsoleModeSpec.theaterInk.opacity(0.42))
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 12)
+
+                HStack(spacing: 12) {
+                    Text(displayText)
+                        .font(.system(size: 12.5, weight: .medium).monospacedDigit())
+                        .foregroundStyle(ConsoleModeSpec.theaterInk.opacity(state.shaderCacheCleared ? 0.42 : 0.62))
+                        .lineLimit(1)
+
+                    SteaMetalPerimeterTracePill(
+                        label: isConsoleClearingShaderCache ? "Clearing" : "Clear",
+                        isTracing: isConsoleClearingShaderCache,
+                        isBlueAccent: false,
+                        isDisabled: state.shaderCacheCleared,
+                        minWidth: 82,
+                        action: {
+                            state.systemFocusIndex = ConsoleSystemRow.shaderCache.rawValue
+                            triggerConsoleClearShaderCache()
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    private func consoleSystemFocusContainer<Content: View>(
+        row: ConsoleSystemRow,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        let isFocused = state.focusedSystemRow == row
+        return content()
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
             .background {
                 if isFocused {
-                    RoundedRectangle(cornerRadius: ConsoleModeSpec.systemRowRadius, style: .continuous)
-                        .fill(ConsoleModeSpec.silkWhiteFill)
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(Color.white.opacity(0.085))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .strokeBorder(Color.white.opacity(0.22), lineWidth: 1)
+                        )
                         .matchedGeometryEffect(id: "consoleSysFocusBar", in: systemFocusNamespace)
                 }
             }
-            .contentShape(RoundedRectangle(cornerRadius: ConsoleModeSpec.systemRowRadius, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .onTapGesture {
+                if isSnapshot {
+                    state.systemFocusIndex = row.rawValue
+                } else {
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                        state.systemFocusIndex = row.rawValue
+                    }
+                }
+            }
+    }
+
+    private func activateConsoleSystemRowWithMotion(_ row: ConsoleSystemRow) {
+        switch row {
+        case .updates:
+            triggerConsoleChoreographedUpdate()
+        case .shaderCache:
+            triggerConsoleClearShaderCache()
+        case .gpuGuard, .graphicsEngine:
+            onActivateSystemRow(row)
         }
-        .buttonStyle(.plain)
+    }
+
+    private func triggerConsoleClearShaderCache() {
+        guard !isConsoleClearingShaderCache else { return }
+        if state.shaderCacheCleared || isSnapshot {
+            onActivateSystemRow(.shaderCache)
+            return
+        }
+
+        let startGB = SystemStageView.parseShaderCacheGB(from: state.shaderCacheSizeLabel)
+        isConsoleClearingShaderCache = true
+        consoleDisplayedShaderCacheGB = startGB
+        consoleClearCacheTask?.cancel()
+
+        consoleClearCacheTask = Task { @MainActor in
+            let steps = 28
+            for step in 1...steps {
+                try? await Task.sleep(for: .milliseconds(30))
+                guard !Task.isCancelled else { return }
+                let t = Double(step) / Double(steps)
+                let eased = t < 0.5
+                    ? 2.0 * t * t
+                    : 1.0 - pow(-2.0 * t + 2.0, 2.0) / 2.0
+                consoleDisplayedShaderCacheGB = max(0.0, startGB * (1.0 - eased))
+            }
+            guard !Task.isCancelled else { return }
+            consoleDisplayedShaderCacheGB = 0.0
+            onActivateSystemRow(.shaderCache)
+            isConsoleClearingShaderCache = false
+            consoleDisplayedShaderCacheGB = nil
+        }
+    }
+
+    private func triggerConsoleChoreographedUpdate() {
+        guard consoleUpdateChoreoPhase == .idle else { return }
+        let currentDisplay = SystemStageView.resolveUpdateDisplay(
+            checkerStatus: updateChecker.status,
+            stageOverride: effectiveUpdateStage
+        )
+        if isSnapshot || currentDisplay.actionTitle == "Restart" {
+            onActivateSystemRow(.updates)
+            return
+        }
+
+        let isStartingDownload = currentDisplay.actionTitle == "Update"
+        consoleUpdateChoreoTask?.cancel()
+        consoleUpdateChoreoTask = Task { @MainActor in
+            consoleUpdateChoreoPhase = .fadingOutStatus
+            withAnimation(.easeOut(duration: 0.14)) {
+                isConsoleUpdateStatusVisible = false
+            }
+            try? await Task.sleep(for: .milliseconds(140))
+            guard !Task.isCancelled else { return }
+
+            consoleUpdateChoreoPhase = isStartingDownload ? .tracingUpdate : .tracingCheck
+            onActivateSystemRow(.updates)
+
+            try? await Task.sleep(for: .milliseconds(780))
+            while !Task.isCancelled && isConsoleLiveUpdateInFlight {
+                try? await Task.sleep(for: .milliseconds(45))
+            }
+            guard !Task.isCancelled else { return }
+
+            consoleUpdateChoreoPhase = .settlingStatus
+            try? await Task.sleep(for: .milliseconds(120))
+            guard !Task.isCancelled else { return }
+            consoleUpdateChoreoPhase = .idle
+            withAnimation(.easeIn(duration: 0.18)) {
+                isConsoleUpdateStatusVisible = true
+            }
+        }
     }
 
     private var consoleUtilityRightHints: some View {
