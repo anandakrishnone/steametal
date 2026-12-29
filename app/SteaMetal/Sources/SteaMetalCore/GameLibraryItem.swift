@@ -332,6 +332,102 @@ public enum GameLibrarySearchEngine {
 // MARK: - Catalog & Local Steam Artwork Discovery
 
 public enum GameLibraryCatalog {
+    /// Pre-indexed directory snapshot eliminating repeated `stat()` and `contentsOfDirectory()` syscalls
+    /// across `~/.m4run/art` and `Steam/appcache/librarycache` during multi-game library merges.
+    public struct LocalArtworkIndex: Sendable {
+        private let m4ArtDir: URL
+        private let m4ArtFiles: Set<String>
+        private let steamCacheDir: URL
+        private let steamCacheEntries: Set<String>
+
+        public init(homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser) {
+            let fm = FileManager.default
+            self.m4ArtDir = homeDirectory.appendingPathComponent(".m4run/art", isDirectory: true)
+            self.steamCacheDir = homeDirectory.appendingPathComponent("Library/Application Support/Steam/appcache/librarycache", isDirectory: true)
+            self.m4ArtFiles = Set((try? fm.contentsOfDirectory(atPath: m4ArtDir.path)) ?? [])
+            self.steamCacheEntries = Set((try? fm.contentsOfDirectory(atPath: steamCacheDir.path)) ?? [])
+        }
+
+        public func resolve(appId: String) -> (hero: URL?, logo: URL?, header: URL?) {
+            let fm = FileManager.default
+
+            var hero: URL? = nil
+            for name in ["\(appId)_library_hero.jpg", "\(appId)_hero.jpg", "\(appId).jpg"] where m4ArtFiles.contains(name) {
+                hero = m4ArtDir.appendingPathComponent(name)
+                break
+            }
+            if hero == nil {
+                for name in ["\(appId)_library_hero.jpg", "\(appId)_header.jpg"] where steamCacheEntries.contains(name) {
+                    hero = steamCacheDir.appendingPathComponent(name)
+                    break
+                }
+            }
+
+            var logo: URL? = nil
+            if m4ArtFiles.contains("\(appId)_logo.png") {
+                logo = m4ArtDir.appendingPathComponent("\(appId)_logo.png")
+            } else if steamCacheEntries.contains("\(appId)_logo.png") {
+                logo = steamCacheDir.appendingPathComponent("\(appId)_logo.png")
+            }
+
+            var header: URL? = nil
+            if m4ArtFiles.contains("\(appId)_header.jpg") {
+                header = m4ArtDir.appendingPathComponent("\(appId)_header.jpg")
+            } else if steamCacheEntries.contains("\(appId)_header.jpg") {
+                header = steamCacheDir.appendingPathComponent("\(appId)_header.jpg")
+            }
+
+            // Only descend into Steam's per-app subdirectory ONCE if any asset is still missing.
+            if (hero == nil || logo == nil || header == nil) && steamCacheEntries.contains(appId) {
+                let appDir = steamCacheDir.appendingPathComponent(appId, isDirectory: true)
+                if let children = try? fm.contentsOfDirectory(atPath: appDir.path) {
+                    let childSet = Set(children)
+                    if hero == nil {
+                        if childSet.contains("library_hero.jpg") {
+                            hero = appDir.appendingPathComponent("library_hero.jpg")
+                        } else if childSet.contains("header.jpg") {
+                            hero = appDir.appendingPathComponent("header.jpg")
+                        }
+                    }
+                    if logo == nil && childSet.contains("logo.png") {
+                        logo = appDir.appendingPathComponent("logo.png")
+                    }
+                    if header == nil && childSet.contains("header.jpg") {
+                        header = appDir.appendingPathComponent("header.jpg")
+                    }
+
+                    if hero == nil || logo == nil || header == nil {
+                        for child in children where !child.hasPrefix(".") && !child.contains(".") {
+                            let sub = appDir.appendingPathComponent(child, isDirectory: true)
+                            guard let subFiles = try? fm.contentsOfDirectory(atPath: sub.path) else { continue }
+                            let subSet = Set(subFiles)
+                            if hero == nil {
+                                if subSet.contains("library_hero.jpg") {
+                                    hero = sub.appendingPathComponent("library_hero.jpg")
+                                } else if subSet.contains("header.jpg") {
+                                    hero = sub.appendingPathComponent("header.jpg")
+                                }
+                            }
+                            if logo == nil && subSet.contains("logo.png") {
+                                logo = sub.appendingPathComponent("logo.png")
+                            }
+                            if header == nil {
+                                if subSet.contains("header.jpg") {
+                                    header = sub.appendingPathComponent("header.jpg")
+                                } else if subSet.contains("library_600x900.jpg") {
+                                    header = sub.appendingPathComponent("library_600x900.jpg")
+                                }
+                            }
+                            if hero != nil && logo != nil && header != nil { break }
+                        }
+                    }
+                }
+            }
+
+            return (hero, logo, header)
+        }
+    }
+
     /// Discovers cached local Steam header or hero artwork without requiring network access.
     public static func discoverLocalArtworkURL(
         appId: String,
@@ -528,15 +624,18 @@ public enum GameLibraryCatalog {
 
 // MARK: - In-Memory Decoded Artwork Cache & Native 16:9 Game Cover Renderer
 
-/// Thread-safe decoded `NSImage` cache so SwiftUI hover/carousel animations never re-decode
-/// high-resolution Steam JPEGs/PNGs from disk on every frame.
+/// Thread-safe, memory-bounded decoded `NSImage` cache so SwiftUI hover/carousel animations
+/// never re-decode high-resolution Steam JPEGs/PNGs from disk on every frame and never exceed RAM budget.
 public final class SteamImageCache: @unchecked Sendable {
     public static let shared = SteamImageCache()
+    public static let maxMemoryBudgetBytes = 128 * 1024 * 1024
+
     private let cache: NSCache<NSString, NSImage>
 
     private init() {
         let c = NSCache<NSString, NSImage>()
         c.countLimit = 192
+        c.totalCostLimit = Self.maxMemoryBudgetBytes
         self.cache = c
     }
 
@@ -546,7 +645,7 @@ public final class SteamImageCache: @unchecked Sendable {
             return cached
         }
         guard let loaded = NSImage(contentsOf: url) else { return nil }
-        cache.setObject(loaded, forKey: key)
+        cache.setObject(loaded, forKey: key, cost: Self.estimatedByteCost(of: loaded))
         return loaded
     }
 
@@ -559,16 +658,45 @@ public final class SteamImageCache: @unchecked Sendable {
         }
         guard let raw = image(for: url) else { return nil }
         let trimmed = Self.trimTransparentMargins(from: raw)
-        cache.setObject(trimmed, forKey: key)
+        cache.setObject(trimmed, forKey: key, cost: Self.estimatedByteCost(of: trimmed))
         return trimmed
     }
 
+    public static func estimatedByteCost(of image: NSImage) -> Int {
+        if let rep = image.representations.first, rep.pixelsWide > 0, rep.pixelsHigh > 0 {
+            return rep.pixelsWide * rep.pixelsHigh * 4
+        }
+        let w = max(1, Int(image.size.width.rounded()))
+        let h = max(1, Int(image.size.height.rounded()))
+        return w * h * 4
+    }
+
     /// Pre-decodes hero artwork, shelf headers, and alpha-trimmed logos off the main thread
-    /// so Console Mode scrolling hits warm RAM cache with zero frame drops.
-    public func prewarm(games: [GameLibraryItem]) {
-        let artURLs = games.compactMap(\.localArtworkURL)
-        let headerURLs = games.compactMap(\.localHeaderURL)
-        let logoURLs = games.compactMap(\.localLogoURL)
+    /// prioritized around `focusIndex` so Desktop and Console scrolling stay 60fps within RAM budget.
+    public func prewarm(games: [GameLibraryItem], focusIndex: Int = 0, maxItems: Int = 24) {
+        guard !games.isEmpty, maxItems > 0 else { return }
+        let clampedFocus = max(0, min(games.count - 1, focusIndex))
+        var ordered: [GameLibraryItem] = []
+        ordered.reserveCapacity(min(games.count, maxItems))
+        ordered.append(games[clampedFocus])
+
+        var step = 1
+        while ordered.count < min(games.count, maxItems) {
+            let right = clampedFocus + step
+            let left = clampedFocus - step
+            if right < games.count {
+                ordered.append(games[right])
+            }
+            if left >= 0 && ordered.count < min(games.count, maxItems) {
+                ordered.append(games[left])
+            }
+            if right >= games.count && left < 0 { break }
+            step += 1
+        }
+
+        let artURLs = ordered.compactMap(\.localArtworkURL)
+        let headerURLs = ordered.compactMap(\.localHeaderURL)
+        let logoURLs = ordered.compactMap(\.localLogoURL)
         guard !artURLs.isEmpty || !headerURLs.isEmpty || !logoURLs.isEmpty else { return }
         Task.detached(priority: .utility) {
             for url in artURLs {
@@ -621,15 +749,18 @@ public final class SteamImageCache: @unchecked Sendable {
         var maxX = -1
         var maxY = -1
 
-        for y in 0..<height {
-            let rowOffset = y * bytesPerRow
-            for x in 0..<width {
-                let alpha = buffer[rowOffset + x * 4 + 3]
-                if alpha >= alphaThreshold {
-                    if x < minX { minX = x }
-                    if x > maxX { maxX = x }
-                    if y < minY { minY = y }
-                    if y > maxY { maxY = y }
+        buffer.withUnsafeBufferPointer { ptr in
+            guard let base = ptr.baseAddress else { return }
+            for y in 0..<height {
+                var offset = y * bytesPerRow + 3
+                for x in 0..<width {
+                    if base[offset] >= alphaThreshold {
+                        if x < minX { minX = x }
+                        if x > maxX { maxX = x }
+                        if y < minY { minY = y }
+                        if y > maxY { maxY = y }
+                    }
+                    offset &+= 4
                 }
             }
         }
