@@ -342,7 +342,7 @@ private struct LivingHairlineWave: View {
     let color: Color
 
     var body: some View {
-        TimelineView(.animation) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
             let cycle = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.9) / 1.9
             let waveW = max(16, width * 0.28)
             let xOffset = -waveW + (width + waveW * 1.4) * cycle
