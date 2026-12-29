@@ -70,26 +70,27 @@ public final class AppFlowModel {
     public let sessionStore: any SteamSessionStoring
     public let librarySyncService: any SteamLibrarySyncing
     public let gameLauncher: any GameLaunching
-    private let artworkCache: SteamArtworkCache?
-    private let storeSpecService: SteamStoreSpecService
-    private let runNativeSetupOnSignIn: Bool
-    private let enableLiveLibraryWatch: Bool
-    private let authService: any SteamAuthServicing
-    private let bluetoothSettingsHandler: @MainActor () -> Void
-    private var libraryWatcher: SteamLibraryWatcher?
-    private var periodicSyncTask: Task<Void, Never>?
-    private var watchSetupTask: Task<Void, Never>?
-    private var transitionTask: Task<Void, Never>?
-    private var librarySyncTask: Task<Void, Never>?
-    private var telemetryLoopTask: Task<Void, Never>?
-    private var consoleToastTask: Task<Void, Never>?
-    private var consoleUpdateTask: Task<Void, Never>?
-    private var qrPollTask: Task<Void, Never>?
-    private var activeLaunchTask: Task<Void, Never>?
-    private var activeInstallTask: Task<Void, Never>?
-    private var artworkCacheTask: Task<Void, Never>?
-    private var specPrefetchTask: Task<Void, Never>?
-    private var playabilityEnrichTask: Task<Void, Never>?
+    @ObservationIgnored private let artworkCache: SteamArtworkCache?
+    @ObservationIgnored private let storeSpecService: SteamStoreSpecService
+    @ObservationIgnored private let runNativeSetupOnSignIn: Bool
+    @ObservationIgnored private let enableLiveLibraryWatch: Bool
+    @ObservationIgnored private let authService: any SteamAuthServicing
+    @ObservationIgnored private let bluetoothSettingsHandler: @MainActor () -> Void
+    @ObservationIgnored private var libraryWatcher: SteamLibraryWatcher?
+    @ObservationIgnored private var periodicSyncTask: Task<Void, Never>?
+    @ObservationIgnored private var watchSetupTask: Task<Void, Never>?
+    @ObservationIgnored private var transitionTask: Task<Void, Never>?
+    @ObservationIgnored private var librarySyncTask: Task<Void, Never>?
+    @ObservationIgnored private var telemetryLoopTask: Task<Void, Never>?
+    @ObservationIgnored private var consoleToastTask: Task<Void, Never>?
+    @ObservationIgnored private var consoleUpdateTask: Task<Void, Never>?
+    @ObservationIgnored private var qrPollTask: Task<Void, Never>?
+    @ObservationIgnored private var activeLaunchTask: Task<Void, Never>?
+    @ObservationIgnored private var activeInstallTask: Task<Void, Never>?
+    @ObservationIgnored private var artworkCacheTask: Task<Void, Never>?
+    @ObservationIgnored private var specPrefetchTask: Task<Void, Never>?
+    @ObservationIgnored private var playabilityEnrichTask: Task<Void, Never>?
+    @ObservationIgnored private var hasStartedBackgroundServices: Bool = false
 
     public var signedInAccountName: String? {
         if let name = currentSession?.accountName, !name.isEmpty {
@@ -229,16 +230,17 @@ public final class AppFlowModel {
         )
     }
 
-    /// Restores a saved Keychain Steam session seamlessly after Splash completes, bypassing onboarding.
+    /// Restores a saved Steam session seamlessly after Splash completes, bypassing onboarding.
     public func handleSplashCompleted() {
-        if let saved = sessionStore.load() {
+        let saved = currentSession ?? sessionStore.load()
+        if let saved {
             currentSession = saved
             syncedAccountName = saved.accountName
             authState = .authenticated(accountName: saved.accountName)
             logStore.append(
                 level: .notice,
                 category: .engine,
-                message: "Restored Steam session for \(saved.accountName) from Keychain."
+                message: "Restored Steam session for \(saved.accountName)."
             )
             withAnimation(SteaMetalTheme.Motion.glide) {
                 beat = .home
@@ -279,7 +281,11 @@ public final class AppFlowModel {
     }
 
     /// Starts non-blocking background auto-update engine, Steam library watcher, GameController daemon, and live telemetry loop.
+    /// Idempotent so macOS window re-activation never spawns duplicate watchers or duplicate startup syncs.
     public func startBackgroundServices() {
+        guard !hasStartedBackgroundServices else { return }
+        hasStartedBackgroundServices = true
+
         controllerHub.startHardwareMonitoring()
         updateChecker.scheduleStartupCheck(
             delayMs: 900,
@@ -293,7 +299,9 @@ public final class AppFlowModel {
         startTelemetryPolling()
 
         if enableLiveLibraryWatch {
-            triggerLibrarySync(durationMs: 0, showToast: false)
+            if !isLibrarySyncing {
+                triggerLibrarySync(durationMs: 0, showToast: false)
+            }
             startLiveLibraryWatcher()
             startPeriodicLibrarySync()
         }
@@ -683,7 +691,7 @@ public final class AppFlowModel {
                 isNotificationsPanelOpen = false
                 isAllGamesOpen = false
                 syncConsoleUpdateStageFromChecker()
-                SteamImageCache.shared.prewarm(games: games)
+                SteamImageCache.shared.prewarm(games: games, focusIndex: activeGameIndex)
             }
         }
         ConsoleWindowManager.shared.syncConsoleModeFullScreen(isActive: consoleMode.isActive)
@@ -1685,6 +1693,7 @@ public final class AppFlowModel {
                 self.games = result.games
                 self.activeGameIndex = self.games.isEmpty ? 0 : max(0, min(self.games.count - 1, self.activeGameIndex))
                 if !result.games.isEmpty {
+                    SteamImageCache.shared.prewarm(games: result.games, focusIndex: self.activeGameIndex)
                     self.prefetchMissingArtwork(for: result.games)
                     self.prefetchUnprofiledStoreSpecs(for: result.games)
                 }
@@ -2188,7 +2197,7 @@ public struct RootFlowView: View {
                         consoleMode: $model.consoleMode,
                         connectedDevices: model.controllerHub.devices,
                         testerDevice: model.controllerHub.isTesterWindowOpen ? model.controllerHub.activeDevice : nil,
-                        gamepadDiagnostics: model.controllerHub.diagnostics,
+                        gamepadDiagnostics: model.controllerHub.isTesterWindowOpen ? model.controllerHub.diagnostics : LiveGamepadDiagnosticState(),
                         hardwareSpec: model.hardwareSpec,
                         telemetrySnapshot: model.telemetrySnapshot,
                         frametimesMs: model.frametimesMs,
