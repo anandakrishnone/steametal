@@ -386,6 +386,115 @@ public enum PlayabilityConfidence: String, Sendable, Equatable {
     case estimated = "Spec Estimated"
 }
 
+public enum PlayabilityResolutionTarget: String, Sendable, Equatable, CaseIterable, Codable {
+    case hd720 = "720p"
+    case hd1080 = "1080p"
+    case qhd1440 = "1440p"
+    case uhd4k = "4K"
+
+    /// Compact label inside the 4-stop traveling tube (720p | HD | 2K | 4K).
+    public var tubeLabel: String {
+        switch self {
+        case .hd720: return "720p"
+        case .hd1080: return "HD"
+        case .qhd1440: return "2K"
+        case .uhd4k: return "4K"
+        }
+    }
+
+    /// Compact consumer readout paired with quality (e.g., "1080p High", "2K Ultra").
+    public var shortLabel: String {
+        switch self {
+        case .hd720: return "720p"
+        case .hd1080: return "1080p"
+        case .qhd1440: return "2K"
+        case .uhd4k: return "4K"
+        }
+    }
+
+    public var dimensionsLabel: String {
+        switch self {
+        case .hd720: return "1280x720"
+        case .hd1080: return "1920x1080"
+        case .qhd1440: return "2560x1440"
+        case .uhd4k: return "3840x2160"
+        }
+    }
+
+    public var computeMultiplier: Double {
+        switch self {
+        case .hd720: return 0.64
+        case .hd1080: return 1.00
+        case .qhd1440: return 1.38
+        case .uhd4k: return 2.26
+        }
+    }
+
+    public var bandwidthMultiplier: Double {
+        switch self {
+        case .hd720: return 0.62
+        case .hd1080: return 1.00
+        case .qhd1440: return 1.34
+        case .uhd4k: return 2.08
+        }
+    }
+
+    public var memoryScale: Double {
+        switch self {
+        case .hd720: return 0.86
+        case .hd1080: return 1.00
+        case .qhd1440: return 1.10
+        case .uhd4k: return 1.22
+        }
+    }
+}
+
+public enum PlayabilityQualityTarget: String, Sendable, Equatable, CaseIterable, Codable {
+    case low = "Low"
+    case medium = "Medium"
+    case high = "High"
+    case ultra = "Ultra"
+
+    /// Compact label inside the 4-stop traveling tube (Low | Med | High | Ultra).
+    public var tubeLabel: String {
+        switch self {
+        case .low: return "Low"
+        case .medium: return "Med"
+        case .high: return "High"
+        case .ultra: return "Ultra"
+        }
+    }
+
+    public var displayLabel: String { rawValue }
+
+    public var computeMultiplier: Double {
+        switch self {
+        case .low: return 0.68
+        case .medium: return 0.84
+        case .high: return 1.00
+        case .ultra: return 1.25
+        }
+    }
+
+    public var bandwidthMultiplier: Double {
+        switch self {
+        case .low: return 0.72
+        case .medium: return 0.86
+        case .high: return 1.00
+        case .ultra: return 1.20
+        }
+    }
+
+    public var memoryScale: Double {
+        switch self {
+        case .low: return 0.82
+        case .medium: return 0.92
+        case .high: return 1.00
+        case .ultra: return 1.12
+        }
+    }
+}
+
 public struct PlayabilityReport: Sendable, Equatable, Identifiable {
     public let appID: String
     public let title: String
@@ -394,6 +503,8 @@ public struct PlayabilityReport: Sendable, Equatable, Identifiable {
     public let predictedAvgFPS: Int
     public let predictedLow1PctFPS: Int
     public let recommendedResolution: String
+    public let targetResolution: PlayabilityResolutionTarget
+    public let targetQuality: PlayabilityQualityTarget
     public let recommendedBackend: String
     public let recommendedMetalFX: String
     public let primaryBottleneck: PlayabilityBottleneck
@@ -416,20 +527,10 @@ public struct PlayabilityReport: Sendable, Equatable, Identifiable {
         return "1% Low \(predictedLow1PctFPS) FPS"
     }
 
-    /// Concise consumer graphics preset label (e.g., "1080p · High").
+    /// Concise consumer graphics preset label without middot (e.g., "1080p High", "2K Ultra").
     public var graphicsPresetLabel: String {
         if verdict == .unsupported { return "Unavailable" }
-        let quality: String
-        if recommendedResolution == "1440p" {
-            quality = "Ultra"
-        } else if recommendedResolution == "900p" {
-            quality = "Medium"
-        } else if verdict == .runsGreat {
-            quality = "High"
-        } else {
-            quality = "Balanced"
-        }
-        return "\(recommendedResolution) · \(quality)"
+        return "\(targetResolution.shortLabel) \(targetQuality.displayLabel)"
     }
 
     /// Concise upscaling label without technical multiplier jargon.
@@ -1295,6 +1396,228 @@ public enum PlayabilityEngine {
         evaluate(profile: profile, hardware: hardware, fromStoreSpec: false)
     }
 
+    /// Evaluates expected Apple Silicon frame rate for a user-chosen Resolution and Quality preset in < 1 ms.
+    public static func evaluate(
+        game: GameLibraryItem,
+        hardware: MacHardwareSpec = .detectCurrent(),
+        resolution: PlayabilityResolutionTarget,
+        quality: PlayabilityQualityTarget,
+        cachedStoreProfile: GameHardwareRequirementProfile? = nil
+    ) -> PlayabilityReport {
+        let resolvedStore = cachedStoreProfile ?? SteamStoreSpecService.shared.cachedProfile(for: game.id)
+        let resolvedProfile = profile(for: game, cachedStoreProfile: resolvedStore)
+        return evaluate(
+            profile: resolvedProfile,
+            hardware: hardware,
+            resolution: resolution,
+            quality: quality,
+            fromStoreSpec: indexedProfiles[game.id] == nil && resolvedStore != nil
+        )
+    }
+
+    /// Evaluates expected Apple Silicon frame rate for a specific profile, resolution, and quality preset.
+    public static func evaluate(
+        profile: GameHardwareRequirementProfile,
+        hardware: MacHardwareSpec,
+        resolution: PlayabilityResolutionTarget,
+        quality: PlayabilityQualityTarget
+    ) -> PlayabilityReport {
+        evaluate(
+            profile: profile,
+            hardware: hardware,
+            resolution: resolution,
+            quality: quality,
+            fromStoreSpec: false
+        )
+    }
+
+    private static func evaluate(
+        profile: GameHardwareRequirementProfile,
+        hardware: MacHardwareSpec,
+        resolution: PlayabilityResolutionTarget,
+        quality: PlayabilityQualityTarget,
+        fromStoreSpec: Bool
+    ) -> PlayabilityReport {
+        let shaderCacheHeadroomGB = profile.graphicsAPI == .nativeMetal ? 0.5 : 2.5
+        let requiredSpaceGB = profile.installSizeGB + shaderCacheHeadroomGB
+
+        let macOSReserveGB = 3.2
+        let translationOverheadGB = profile.graphicsAPI == .nativeMetal ? 0.0 : 1.1
+        let shaderPoolGB = profile.graphicsAPI == .nativeMetal ? 0.2 : 0.6
+        let usableMemoryPoolGB = max(
+            2.4,
+            min(
+                Double(hardware.unifiedMemoryGB) - macOSReserveGB - translationOverheadGB - shaderPoolGB,
+                hardware.metalWorkingSetGB
+            )
+        )
+
+        if profile.antiCheat.blocksMacOSPlay {
+            return PlayabilityReport(
+                appID: profile.appID,
+                title: profile.title,
+                verdict: .unsupported,
+                score: 0,
+                predictedAvgFPS: 0,
+                predictedLow1PctFPS: 0,
+                recommendedResolution: "N/A",
+                targetResolution: resolution,
+                targetQuality: quality,
+                recommendedBackend: "Blocked",
+                recommendedMetalFX: "Off",
+                primaryBottleneck: .antiCheat,
+                confidence: .verified,
+                requiredSpaceGB: requiredSpaceGB,
+                availableSpaceGB: hardware.availableStorageGB,
+                estimatedMemoryGB: profile.estimatedWorkingSetGB,
+                availableMemoryPoolGB: usableMemoryPoolGB,
+                headline: "Blocked before install",
+                summary: "\(profile.antiCheat.rawValue) requires a Windows kernel driver that macOS blocks. Save \(Int(profile.installSizeGB.rounded())) GB of storage.",
+                recommendations: [
+                    "Skip local installation on macOS.",
+                    "Online matches cannot start under Wine or virtual machines."
+                ]
+            )
+        }
+
+        let normalizedTFLOPS = hardware.estimatedTFLOPS / 4.3
+        let efficiency = profile.graphicsAPI.translationEfficiency
+        let occupancyBonus = hardware.family.dynamicCachingOccupancyBonus
+
+        let scaledCompute = max(0.04, profile.gpuComputeDemand1080p60 * resolution.computeMultiplier * quality.computeMultiplier)
+        let scaledBandwidth = max(5.0, profile.bandwidthDemand1080p60GBs * resolution.bandwidthMultiplier * quality.bandwidthMultiplier)
+        let scaledWorkingSet = (profile.estimatedWorkingSetGB * resolution.memoryScale * quality.memoryScale * 10.0).rounded() / 10.0
+
+        let computeRoofFPS = 60.0 * (normalizedTFLOPS / scaledCompute) * efficiency * occupancyBonus
+        let bandwidthRoofFPS = 60.0 * (hardware.memoryBandwidthGBs / scaledBandwidth) * efficiency
+        let rawPresetFPS = min(computeRoofFPS, bandwidthRoofFPS)
+
+        let memRatio = scaledWorkingSet / usableMemoryPoolGB
+        let memoryPenalty: Double
+        if memRatio <= 0.82 {
+            memoryPenalty = 1.0
+        } else if memRatio <= 1.00 {
+            memoryPenalty = 0.88
+        } else if memRatio <= 1.25 {
+            memoryPenalty = 0.68
+        } else {
+            memoryPenalty = 0.45
+        }
+
+        let effectiveRawFPS = rawPresetFPS * memoryPenalty
+
+        // Continuous strictly-monotonic MetalFX upscaling curve so raising resolution or quality never bumps FPS upward.
+        let predictedFPS: Double
+        let recommendedMetalFX: String
+        if effectiveRawFPS >= 60.0 {
+            predictedFPS = min(120.0, effectiveRawFPS)
+            recommendedMetalFX = "Off"
+        } else if effectiveRawFPS >= 44.0 {
+            predictedFPS = 49.0 + (effectiveRawFPS - 44.0) * (11.0 / 16.0)
+            recommendedMetalFX = "Quality (1.3x)"
+        } else if effectiveRawFPS >= 30.0 {
+            predictedFPS = 37.0 + (effectiveRawFPS - 30.0) * (12.0 / 14.0)
+            recommendedMetalFX = "Balanced (1.5x)"
+        } else {
+            predictedFPS = max(14.0, 14.0 + (effectiveRawFPS / 30.0) * 23.0)
+            recommendedMetalFX = "Performance (1.7x)"
+        }
+
+        let avgFPS = max(14, min(120, Int(predictedFPS.rounded())))
+        let low1PctFactor = profile.shaderWarmupHeavy ? 0.76 : 0.86
+        let low1PctFPS = max(10, Int((Double(avgFPS) * low1PctFactor * (memRatio > 1.0 ? 0.82 : 1.0)).rounded()))
+
+        let backendLabel: String
+        switch profile.graphicsAPI {
+        case .nativeMetal: backendLabel = "Native Metal"
+        case .dx11: backendLabel = "DXMT + MSync"
+        case .dx12: backendLabel = hardware.macOSMajorVersion >= 15 ? "D3DMetal 4" : "D3DMetal 3"
+        case .vulkan: backendLabel = "MoltenVK"
+        case .opengl: backendLabel = "WineD3D"
+        }
+
+        let bottleneck: PlayabilityBottleneck
+        if hardware.availableStorageGB < requiredSpaceGB {
+            bottleneck = .storage
+        } else if memRatio > 0.96 {
+            bottleneck = .unifiedMemory
+        } else if avgFPS < 58 {
+            bottleneck = computeRoofFPS <= bandwidthRoofFPS ? .gpuCompute : .memoryBandwidth
+        } else {
+            bottleneck = .none
+        }
+
+        let presetCombo = "\(resolution.shortLabel) \(quality.displayLabel)"
+        let verdict: PlayabilityVerdict
+        let headline: String
+        let summary: String
+        var recommendations: [String] = []
+
+        if bottleneck == .storage {
+            let deficit = max(1, Int((requiredSpaceGB - hardware.availableStorageGB).rounded(.up)))
+            verdict = .lowStorage
+            headline = "Free \(deficit) GB before installing"
+            summary = "Your \(hardware.chipName) can run \(presetCombo) at ~\(avgFPS) FPS, but installation plus shader cache needs \(String(format: "%.1f", requiredSpaceGB)) GB."
+            recommendations.append("Free at least \(deficit) GB on your startup volume.")
+        } else if avgFPS >= 58 && memRatio <= 0.96 {
+            verdict = .runsGreat
+            headline = "Smooth \(avgFPS) FPS at \(presetCombo)"
+            summary = "Ready to run at \(presetCombo) with \(backendLabel) on your \(hardware.chipName)."
+        } else if avgFPS >= 42 && memRatio <= 1.12 {
+            verdict = .playable
+            headline = "Playable at ~\(avgFPS) FPS (\(presetCombo))"
+            summary = "Runs cleanly at \(presetCombo) using \(backendLabel)\(recommendedMetalFX == "Off" ? "" : " with MetalFX \(recommendedMetalFX)")."
+        } else {
+            verdict = .tweaksNeeded
+            headline = "Heavy load at \(presetCombo) (~\(avgFPS) FPS)"
+            summary = memRatio > 1.05
+                ? "Unified memory is tight at \(presetCombo) on \(hardware.unifiedMemoryGB) GB; try a lower resolution or texture preset."
+                : "Demanding GPU load at \(presetCombo) on \(hardware.chipName); step down resolution or quality for 60 FPS."
+        }
+
+        if recommendedMetalFX != "Off" {
+            recommendations.append("Enable MetalFX \(recommendedMetalFX) for smoother frame pacing.")
+        }
+        if memRatio > 0.88 {
+            recommendations.append("Turn on GPU Guard to free browser VRAM before launching.")
+        }
+        if recommendations.isEmpty {
+            recommendations.append("Selected \(presetCombo) profile runs smoothly on \(hardware.chipName).")
+        }
+
+        let fpsScore = min(70.0, (Double(avgFPS) / 60.0) * 65.0)
+        let memScore = max(0.0, min(20.0, (1.25 - memRatio) * 35.0))
+        let storageScore = hardware.availableStorageGB >= requiredSpaceGB ? 10.0 : 0.0
+        let totalScore = max(5, min(100, Int((fpsScore + memScore + storageScore).rounded())))
+
+        let confidence: PlayabilityConfidence = profile.verifiedOnM4
+            ? .verified
+            : ((indexedProfiles[profile.appID] != nil || fromStoreSpec) ? .profiled : .estimated)
+
+        return PlayabilityReport(
+            appID: profile.appID,
+            title: profile.title,
+            verdict: verdict,
+            score: totalScore,
+            predictedAvgFPS: avgFPS,
+            predictedLow1PctFPS: low1PctFPS,
+            recommendedResolution: resolution.rawValue,
+            targetResolution: resolution,
+            targetQuality: quality,
+            recommendedBackend: backendLabel,
+            recommendedMetalFX: recommendedMetalFX,
+            primaryBottleneck: bottleneck,
+            confidence: confidence,
+            requiredSpaceGB: requiredSpaceGB,
+            availableSpaceGB: hardware.availableStorageGB,
+            estimatedMemoryGB: scaledWorkingSet,
+            availableMemoryPoolGB: usableMemoryPoolGB,
+            headline: headline,
+            summary: summary,
+            recommendations: recommendations
+        )
+    }
+
     private static func evaluate(
         profile: GameHardwareRequirementProfile,
         hardware: MacHardwareSpec,
@@ -1325,6 +1648,8 @@ public enum PlayabilityEngine {
                 predictedAvgFPS: 0,
                 predictedLow1PctFPS: 0,
                 recommendedResolution: "N/A",
+                targetResolution: .hd1080,
+                targetQuality: .high,
                 recommendedBackend: "Blocked",
                 recommendedMetalFX: "Off",
                 primaryBottleneck: .antiCheat,
@@ -1458,6 +1783,22 @@ public enum PlayabilityEngine {
             ? .verified
             : ((indexedProfiles[profile.appID] != nil || fromStoreSpec) ? .profiled : .estimated)
 
+        let defaultResolutionTarget: PlayabilityResolutionTarget
+        let defaultQualityTarget: PlayabilityQualityTarget
+        if recommendedRes == "1440p" {
+            defaultResolutionTarget = .qhd1440
+            defaultQualityTarget = .ultra
+        } else if recommendedRes == "900p" {
+            defaultResolutionTarget = .hd720
+            defaultQualityTarget = .medium
+        } else if verdict == .runsGreat {
+            defaultResolutionTarget = .hd1080
+            defaultQualityTarget = .high
+        } else {
+            defaultResolutionTarget = .hd1080
+            defaultQualityTarget = .medium
+        }
+
         return PlayabilityReport(
             appID: profile.appID,
             title: profile.title,
@@ -1466,6 +1807,8 @@ public enum PlayabilityEngine {
             predictedAvgFPS: avgFPS,
             predictedLow1PctFPS: low1PctFPS,
             recommendedResolution: recommendedRes,
+            targetResolution: defaultResolutionTarget,
+            targetQuality: defaultQualityTarget,
             recommendedBackend: backendLabel,
             recommendedMetalFX: recommendedMetalFX,
             primaryBottleneck: bottleneck,
