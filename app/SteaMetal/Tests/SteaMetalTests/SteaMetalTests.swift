@@ -4180,7 +4180,7 @@ final class SteaMetalTests: XCTestCase {
         }
     }
 
-    // MARK: - 46. Locked 03A Pure Monochrome Precision System Tab, Direct Engine Select & Spinners
+    // MARK: - 46. Locked 03 Lucide Fine Line Monochrome System Tab, Perimeter Trace & Appearance Preference
 
     @MainActor
     func testSystemTabMonochromePrecisionCleanHeadlineDirectEngineSelectAndZeroEmDashes() throws {
@@ -4216,12 +4216,85 @@ final class SteaMetalTests: XCTestCase {
         model.selectGraphicsEngine(.autoMetal)
         XCTAssertEqual(model.consoleMode.graphicsEngine, .autoMetal)
 
-        // 4. Zero em dashes across touched System tab files
+        // 4. SteaMetalAppearancePreference resolves System / Dark / Light cleanly
+        XCTAssertEqual(SteaMetalAppearancePreference.system.resolvedAppearance(systemIsDark: true), .dark)
+        XCTAssertEqual(SteaMetalAppearancePreference.system.resolvedAppearance(systemIsDark: false), .light)
+        XCTAssertEqual(SteaMetalAppearancePreference.dark.resolvedAppearance(systemIsDark: false), .dark)
+        XCTAssertEqual(SteaMetalAppearancePreference.light.resolvedAppearance(systemIsDark: true), .light)
+        XCTAssertNil(SteaMetalAppearancePreference.system.preferredColorScheme)
+        XCTAssertEqual(SteaMetalAppearancePreference.dark.preferredColorScheme, .dark)
+        XCTAssertEqual(SteaMetalAppearancePreference.light.preferredColorScheme, .light)
+
+        XCTAssertEqual(model.appearancePreference, .dark)
+        model.selectAppearancePreference(.system, systemIsDark: false)
+        XCTAssertEqual(model.appearancePreference, .system)
+        XCTAssertEqual(model.appearance, .light)
+        model.selectAppearancePreference(.system, systemIsDark: true)
+        XCTAssertEqual(model.appearance, .dark)
+        model.selectAppearancePreference(.light, systemIsDark: true)
+        XCTAssertEqual(model.appearancePreference, .light)
+        XCTAssertEqual(model.appearance, .light)
+
+        // 5. Pure monochrome update readouts: clean "v0.4.0-beta" (no "available"), empty status for Restart (no "Ready to restart")
+        let upToDate = SystemStageView.resolveUpdateDisplay(checkerStatus: .idle, stageOverride: .current)
+        XCTAssertEqual(upToDate.statusText, "Up to date")
+        XCTAssertEqual(upToDate.actionTitle, "Check")
+        XCTAssertFalse(upToDate.isBlueStatus)
+        XCTAssertFalse(upToDate.isBluePill)
+
+        let dummyRelease = ReleaseUpdateInfo(
+            version: SteaMetalVersion(major: 0, minor: 4, patch: 0, prerelease: "beta"),
+            tagName: "v0.4.0-beta",
+            title: "SteaMetal 0.4.0-beta",
+            releaseNotes: "",
+            downloadURL: URL(string: "https://example.com/SteaMetal.dmg")!
+        )
+        let available = SystemStageView.resolveUpdateDisplay(
+            checkerStatus: .updateAvailable(dummyRelease),
+            stageOverride: nil
+        )
+        XCTAssertEqual(available.statusText, "v0.4.0-beta")
+        XCTAssertFalse(available.statusText.lowercased().contains("available"))
+        XCTAssertEqual(available.actionTitle, "Update")
+        XCTAssertTrue(available.isBlueStatus)
+        XCTAssertTrue(available.isBluePill)
+
+        let downloading = SystemStageView.resolveUpdateDisplay(
+            checkerStatus: .downloading(dummyRelease, progress: 0.42),
+            stageOverride: nil
+        )
+        XCTAssertEqual(downloading.statusText, "42%")
+        XCTAssertEqual(downloading.actionTitle, "Updating")
+        XCTAssertTrue(downloading.isTracing)
+        XCTAssertTrue(downloading.isBluePill)
+
+        let staged = SystemStageView.resolveUpdateDisplay(
+            checkerStatus: .staged(dummyRelease, stagedAppURL: URL(fileURLWithPath: "/tmp/SteaMetal.app")),
+            stageOverride: nil
+        )
+        XCTAssertEqual(staged.statusText, "")
+        XCTAssertEqual(staged.actionTitle, "Restart")
+        XCTAssertFalse(staged.isTracing)
+
+        // 6. Shader cache numeric GB parsing for fast tabular drain countdown + Lucide glyph path bounds
+        XCTAssertEqual(SystemStageView.parseShaderCacheGB(from: "2.4 GB"), 2.4, accuracy: 0.001)
+        XCTAssertEqual(SystemStageView.parseShaderCacheGB(from: "0.0 GB"), 0.0, accuracy: 0.001)
+        XCTAssertEqual(SystemStageView.parseShaderCacheGB(from: "512 MB"), 0.5, accuracy: 0.001)
+        XCTAssertEqual(SystemStageView.formatShaderCacheGB(2.4), "2.4 GB")
+        XCTAssertEqual(SystemStageView.formatShaderCacheGB(0.0), "0.0 GB")
+
+        let unitRect = CGRect(x: 0, y: 0, width: 24, height: 24)
+        XCTAssertFalse(LucideLaptopMinimalShape().path(in: unitRect).isEmpty)
+        XCTAssertFalse(LucideMoonStarShape().path(in: unitRect).isEmpty)
+        XCTAssertFalse(LucideSunShape().path(in: unitRect).isEmpty)
+
+        // 7. Zero em dashes across all touched System 03 files
         let packageRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
         for rel in [
+            "Sources/SteaMetalCore/Theme.swift",
             "Sources/SteaMetalCore/SystemStageView.swift",
             "Sources/SteaMetalCore/HomeStageView.swift",
             "Sources/SteaMetalCore/RootFlowView.swift",
