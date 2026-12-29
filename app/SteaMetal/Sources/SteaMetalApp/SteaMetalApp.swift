@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import SteaMetalCore
 
 @main
@@ -10,6 +11,10 @@ struct SteaMetalDesktopApp: App {
             RootFlowView(model: model)
                 .frame(minWidth: 880, idealWidth: 1200, minHeight: 620, idealHeight: 780)
                 .onAppear {
+                    NSApp.activate()
+                    DispatchQueue.main.async {
+                        NSApp.windows.first(where: { $0.isVisible })?.makeKeyAndOrderFront(nil)
+                    }
                     model.startBackgroundServices()
                 }
         }
