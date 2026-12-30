@@ -40,6 +40,8 @@ public final class AppFlowModel {
         set { isControllersPanelOpen = newValue }
     }
     public var isLibrarySyncing: Bool = false
+    public var installingGameID: String? = nil
+    public var installingGameProgress: Double = 0.0
     public var libraryFilter: GameLibraryFilter = .all
     public var librarySearchQuery: String = ""
     public var activeTab: HomeNavTab = .library
@@ -1610,8 +1612,10 @@ public final class AppFlowModel {
 
     public func installGame(_ game: GameLibraryItem) {
         activeInstallTask?.cancel()
+        installingGameID = game.id
+        installingGameProgress = 0.01
         let installToastID = UUID()
-        notifyProgress(id: installToastID, task: .install, game: game, progress: 0.0)
+        notifyProgress(id: installToastID, task: .install, game: game, progress: 0.01)
 
         activeInstallTask = gameLauncher.installGame(
             game,
@@ -1622,8 +1626,12 @@ public final class AppFlowModel {
                 guard let self else { return }
                 switch event {
                 case .progress(let fraction):
+                    self.installingGameID = game.id
+                    self.installingGameProgress = fraction
                     self.notifyProgress(id: installToastID, task: .install, game: game, progress: fraction)
                 case .completed:
+                    self.installingGameID = nil
+                    self.installingGameProgress = 0.0
                     self.notifyProgress(id: installToastID, task: .install, game: game, progress: 1.0)
                     self.recordNotificationActivity(
                         kind: .game,
@@ -1634,8 +1642,19 @@ public final class AppFlowModel {
                     self.logStore.append(level: .notice, category: .engine, message: "Installed \(game.title) with optimal Apple Silicon preset.")
                     self.triggerLibrarySync(durationMs: 0)
                 case .failed(let msg):
+                    self.installingGameID = nil
+                    self.installingGameProgress = 0.0
                     self.toastCenter.dismiss(id: installToastID)
                     self.logStore.append(level: .warning, category: .engine, message: msg)
+                    if self.canInterruptWithDesktopNotifications {
+                        self.toastCenter.enqueue(
+                            kind: .warning,
+                            title: "Could not install \(game.title)",
+                            subtitle: msg
+                        )
+                    } else {
+                        self.showConsoleToast("Install failed · \(msg)")
+                    }
                 }
             }
         }
@@ -2192,6 +2211,8 @@ public struct RootFlowView: View {
                         libraryFilter: $model.libraryFilter,
                         librarySearchQuery: $model.librarySearchQuery,
                         isLibrarySyncing: model.isLibrarySyncing,
+                        installingGameID: model.installingGameID,
+                        installingGameProgress: model.installingGameProgress,
                         toastCenter: model.toastCenter,
                         activeTab: $model.activeTab,
                         consoleMode: $model.consoleMode,
