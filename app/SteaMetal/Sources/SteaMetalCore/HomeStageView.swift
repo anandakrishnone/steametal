@@ -108,6 +108,8 @@ public struct HomeStageView: View {
     @Binding public var libraryFilter: GameLibraryFilter
     @Binding public var librarySearchQuery: String
     public let isLibrarySyncing: Bool
+    public let installingGameID: String?
+    public let installingGameProgress: Double
     public let notificationActivities: [NotificationActivityItem]
     public let hasNotificationBadge: Bool
     public let isUpdateReadyBadge: Bool
@@ -190,6 +192,8 @@ public struct HomeStageView: View {
         libraryFilter: Binding<GameLibraryFilter> = .constant(.all),
         librarySearchQuery: Binding<String> = .constant(""),
         isLibrarySyncing: Bool = false,
+        installingGameID: String? = nil,
+        installingGameProgress: Double = 0.0,
         toastCenter: PopupToastCenter? = nil,
         activeTab: Binding<HomeNavTab>? = nil,
         consoleMode: Binding<ConsoleModeState>? = nil,
@@ -260,6 +264,8 @@ public struct HomeStageView: View {
         self._libraryFilter = libraryFilter
         self._librarySearchQuery = librarySearchQuery
         self.isLibrarySyncing = isLibrarySyncing
+        self.installingGameID = installingGameID
+        self.installingGameProgress = installingGameProgress
         self.toastCenter = toastCenter
         self.externalTabBinding = activeTab
         self.externalConsoleModeBinding = consoleMode
@@ -1338,6 +1344,7 @@ public struct HomeStageView: View {
                         game: game,
                         activeIndex: clampedActiveIndex,
                         gameCount: games.count,
+                        installProgress: installingGameID == game.id ? installingGameProgress : nil,
                         isInfoExpanded: $isInfoExpanded,
                         onStepPrevious: { stepGame(-1) },
                         onStepNext: { stepGame(1) },
