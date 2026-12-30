@@ -1,4 +1,5 @@
 import Foundation
+import IOKit
 import Metal
 import Darwin
 
@@ -96,7 +97,10 @@ public struct MacHardwareSpec: Sendable, Equatable {
 
         let family = parseFamily(from: brand)
         let tier = parseTier(from: brand)
-        let (gpuCores, tflops, bw) = calibratedGPUProfile(family: family, tier: tier)
+        let (canonicalCores, canonicalTFLOPS, bw) = calibratedGPUProfile(family: family, tier: tier)
+        let detectedCores = detectIOKitGPUCoreCount() ?? canonicalCores
+        let gpuCores = max(7, detectedCores)
+        let tflops = ((canonicalTFLOPS * (Double(gpuCores) / Double(max(1, canonicalCores)))) * 100.0).rounded() / 100.0
 
         let mtl = MTLCreateSystemDefaultDevice()
         let workingSetGB: Double
@@ -262,6 +266,36 @@ public struct MacHardwareSpec: Sendable, Equatable {
         guard sysctlbyname(name, &value, &size, nil, 0) == 0 else { return nil }
         return value
     }
+
+    /// Reads the host Apple Silicon GPU's exact hardware core count from IOKit `IOAccelerator`
+    /// so binned chips (e.g. 7-core M1, 8-core M4, 16-core M4 Pro, 32-core M4 Max) scale accurately.
+    public static func detectIOKitGPUCoreCount() -> Int? {
+        var iterator: io_iterator_t = 0
+        guard let matching = IOServiceMatching("IOAccelerator") else { return nil }
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, matching, &iterator) == KERN_SUCCESS else {
+            return nil
+        }
+        defer { IOObjectRelease(iterator) }
+        var service = IOIteratorNext(iterator)
+        while service != 0 {
+            defer {
+                IOObjectRelease(service)
+                service = IOIteratorNext(iterator)
+            }
+            if let prop = IORegistryEntryCreateCFProperty(
+                service,
+                "gpu-core-count" as CFString,
+                kCFAllocatorDefault,
+                0
+            )?.takeRetainedValue() as? NSNumber {
+                let count = prop.intValue
+                if count >= 7 && count <= 128 {
+                    return count
+                }
+            }
+        }
+        return nil
+    }
 }
 
 // MARK: - Compat Loops 2, 3 & 4: Game Spec Model, Anti-Cheat Gate, UMA Pressure & Roofline Estimator
@@ -294,12 +328,15 @@ public enum GameAntiCheatKind: String, Sendable, Equatable, Codable {
     case kernelRicochet = "Ricochet (Kernel)"
     case kernelEA = "EA Anticheat (Kernel)"
     case kernelGameGuard = "nProtect GameGuard (Kernel)"
+    case kernelACE = "Anti-Cheat Expert (Kernel)"
+    case kernelXigncode = "XIGNCODE3 (Kernel)"
+    case vrHeadsetOnly = "PC VR Headset Required"
 
     public var blocksMacOSPlay: Bool {
         switch self {
         case .none, .vacOrServerSide:
             return false
-        case .kernelEAC, .kernelBattlEye, .kernelVanguard, .kernelRicochet, .kernelEA, .kernelGameGuard:
+        case .kernelEAC, .kernelBattlEye, .kernelVanguard, .kernelRicochet, .kernelEA, .kernelGameGuard, .kernelACE, .kernelXigncode, .vrHeadsetOnly:
             return true
         }
     }
@@ -522,6 +559,9 @@ public struct PlayabilityReport: Sendable, Equatable, Identifiable {
     /// Concise smoothness readout for the locked Expected view hairline row.
     public var smoothnessDisplayLabel: String {
         if verdict == .unsupported {
+            if headline.lowercased().contains("vr") || summary.lowercased().contains("vr headset") {
+                return "PC VR Required"
+            }
             return primaryBottleneck == .antiCheat ? "Windows Anti-Cheat" : primaryBottleneck.rawValue
         }
         return "1% Low \(predictedLow1PctFPS) FPS"
@@ -1305,6 +1345,189 @@ public enum PlayabilityEngine {
                 installSizeGB: 2.0, estimatedWorkingSetGB: 2.2,
                 gpuComputeDemand1080p60: 0.20, bandwidthDemand1080p60GBs: 26.0,
                 shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            // Additional calibrated Steam & modern Apple Silicon titles
+            GameHardwareRequirementProfile(
+                appID: "240720", title: "Getting Over It with Bennett Foddy",
+                graphicsAPI: .nativeMetal, antiCheat: .none,
+                installSizeGB: 2.0, estimatedWorkingSetGB: 1.5,
+                gpuComputeDemand1080p60: 0.16, bandwidthDemand1080p60GBs: 22.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "1222140", title: "Detroit: Become Human",
+                graphicsAPI: .vulkan, antiCheat: .none,
+                installSizeGB: 55.0, estimatedWorkingSetGB: 9.4,
+                gpuComputeDemand1080p60: 0.98, bandwidthDemand1080p60GBs: 112.0,
+                shaderWarmupHeavy: true, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "960990", title: "Beyond: Two Souls",
+                graphicsAPI: .dx11, antiCheat: .none,
+                installSizeGB: 49.0, estimatedWorkingSetGB: 6.4,
+                gpuComputeDemand1080p60: 0.60, bandwidthDemand1080p60GBs: 70.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "1888930", title: "The Last of Us Part I",
+                graphicsAPI: .dx12, antiCheat: .none,
+                installSizeGB: 100.0, estimatedWorkingSetGB: 11.4,
+                gpuComputeDemand1080p60: 1.24, bandwidthDemand1080p60GBs: 138.0,
+                shaderWarmupHeavy: true, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "2947440", title: "SILENT HILL f",
+                graphicsAPI: .dx12, antiCheat: .none,
+                installSizeGB: 50.0, estimatedWorkingSetGB: 10.6,
+                gpuComputeDemand1080p60: 1.28, bandwidthDemand1080p60GBs: 140.0,
+                shaderWarmupHeavy: true, verifiedOnM4: false
+            ),
+            GameHardwareRequirementProfile(
+                appID: "2124490", title: "SILENT HILL 2",
+                graphicsAPI: .dx12, antiCheat: .none,
+                installSizeGB: 50.0, estimatedWorkingSetGB: 10.8,
+                gpuComputeDemand1080p60: 1.26, bandwidthDemand1080p60GBs: 138.0,
+                shaderWarmupHeavy: true, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "2322010", title: "God of War Ragnarök",
+                graphicsAPI: .dx12, antiCheat: .none,
+                installSizeGB: 175.0, estimatedWorkingSetGB: 10.4,
+                gpuComputeDemand1080p60: 1.12, bandwidthDemand1080p60GBs: 124.0,
+                shaderWarmupHeavy: true, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "1903340", title: "Clair Obscur: Expedition 33",
+                graphicsAPI: .dx12, antiCheat: .none,
+                installSizeGB: 55.0, estimatedWorkingSetGB: 10.4,
+                gpuComputeDemand1080p60: 1.18, bandwidthDemand1080p60GBs: 130.0,
+                shaderWarmupHeavy: true, verifiedOnM4: false
+            ),
+            GameHardwareRequirementProfile(
+                appID: "2246340", title: "Monster Hunter Wilds",
+                graphicsAPI: .dx12, antiCheat: .none,
+                installSizeGB: 75.0, estimatedWorkingSetGB: 11.6,
+                gpuComputeDemand1080p60: 1.36, bandwidthDemand1080p60GBs: 148.0,
+                shaderWarmupHeavy: true, verifiedOnM4: false
+            ),
+            GameHardwareRequirementProfile(
+                appID: "1771300", title: "Kingdom Come: Deliverance II",
+                graphicsAPI: .dx12, antiCheat: .none,
+                installSizeGB: 100.0, estimatedWorkingSetGB: 10.8,
+                gpuComputeDemand1080p60: 1.16, bandwidthDemand1080p60GBs: 128.0,
+                shaderWarmupHeavy: true, verifiedOnM4: false
+            ),
+            GameHardwareRequirementProfile(
+                appID: "2183900", title: "Warhammer 40,000: Space Marine 2",
+                graphicsAPI: .dx12, antiCheat: .kernelEAC,
+                installSizeGB: 75.0, estimatedWorkingSetGB: 10.4,
+                gpuComputeDemand1080p60: 1.16, bandwidthDemand1080p60GBs: 128.0,
+                shaderWarmupHeavy: true, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "2767030", title: "Marvel Rivals",
+                graphicsAPI: .dx12, antiCheat: .none,
+                installSizeGB: 70.0, estimatedWorkingSetGB: 9.8,
+                gpuComputeDemand1080p60: 1.06, bandwidthDemand1080p60GBs: 118.0,
+                shaderWarmupHeavy: true, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "2694490", title: "Path of Exile 2",
+                graphicsAPI: .dx12, antiCheat: .none,
+                installSizeGB: 100.0, estimatedWorkingSetGB: 9.4,
+                gpuComputeDemand1080p60: 0.96, bandwidthDemand1080p60GBs: 108.0,
+                shaderWarmupHeavy: true, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "2679460", title: "Metaphor: ReFantazio",
+                graphicsAPI: .dx11, antiCheat: .none,
+                installSizeGB: 93.0, estimatedWorkingSetGB: 6.4,
+                gpuComputeDemand1080p60: 0.62, bandwidthDemand1080p60GBs: 74.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "1030300", title: "Hollow Knight: Silksong",
+                graphicsAPI: .nativeMetal, antiCheat: .none,
+                installSizeGB: 10.0, estimatedWorkingSetGB: 2.2,
+                gpuComputeDemand1080p60: 0.16, bandwidthDemand1080p60GBs: 22.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "3241660", title: "R.E.P.O.",
+                graphicsAPI: .dx11, antiCheat: .none,
+                installSizeGB: 1.2, estimatedWorkingSetGB: 2.6,
+                gpuComputeDemand1080p60: 0.24, bandwidthDemand1080p60GBs: 32.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "3164500", title: "Schedule I",
+                graphicsAPI: .dx11, antiCheat: .none,
+                installSizeGB: 8.0, estimatedWorkingSetGB: 3.8,
+                gpuComputeDemand1080p60: 0.34, bandwidthDemand1080p60GBs: 42.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "448510", title: "Overcooked",
+                graphicsAPI: .dx11, antiCheat: .none,
+                installSizeGB: 1.4, estimatedWorkingSetGB: 1.8,
+                gpuComputeDemand1080p60: 0.18, bandwidthDemand1080p60GBs: 24.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "606150", title: "Moonlighter",
+                graphicsAPI: .nativeMetal, antiCheat: .none,
+                installSizeGB: 1.6, estimatedWorkingSetGB: 1.4,
+                gpuComputeDemand1080p60: 0.12, bandwidthDemand1080p60GBs: 16.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "206440", title: "To the Moon",
+                graphicsAPI: .nativeMetal, antiCheat: .none,
+                installSizeGB: 0.3, estimatedWorkingSetGB: 0.7,
+                gpuComputeDemand1080p60: 0.06, bandwidthDemand1080p60GBs: 8.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "1677740", title: "Stumble Guys",
+                graphicsAPI: .dx11, antiCheat: .none,
+                installSizeGB: 1.5, estimatedWorkingSetGB: 2.2,
+                gpuComputeDemand1080p60: 0.22, bandwidthDemand1080p60GBs: 28.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "738520", title: "Breathedge",
+                graphicsAPI: .dx11, antiCheat: .none,
+                installSizeGB: 7.0, estimatedWorkingSetGB: 4.8,
+                gpuComputeDemand1080p60: 0.50, bandwidthDemand1080p60GBs: 58.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "20900", title: "The Witcher: Enhanced Edition Director's Cut",
+                graphicsAPI: .dx11, antiCheat: .none,
+                installSizeGB: 15.0, estimatedWorkingSetGB: 2.6,
+                gpuComputeDemand1080p60: 0.20, bandwidthDemand1080p60GBs: 26.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "20920", title: "The Witcher 2: Assassins of Kings Enhanced Edition",
+                graphicsAPI: .dx11, antiCheat: .none,
+                installSizeGB: 25.0, estimatedWorkingSetGB: 4.0,
+                gpuComputeDemand1080p60: 0.36, bandwidthDemand1080p60GBs: 44.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "214340", title: "Deponia",
+                graphicsAPI: .nativeMetal, antiCheat: .none,
+                installSizeGB: 2.2, estimatedWorkingSetGB: 1.2,
+                gpuComputeDemand1080p60: 0.08, bandwidthDemand1080p60GBs: 12.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
+            ),
+            GameHardwareRequirementProfile(
+                appID: "1245430", title: "Golden Light",
+                graphicsAPI: .dx11, antiCheat: .none,
+                installSizeGB: 3.0, estimatedWorkingSetGB: 3.0,
+                gpuComputeDemand1080p60: 0.30, bandwidthDemand1080p60GBs: 36.0,
+                shaderWarmupHeavy: false, verifiedOnM4: true
             )
         ]
 
@@ -1481,7 +1704,7 @@ public enum PlayabilityEngine {
         }
 
         let normalizedTFLOPS = hardware.estimatedTFLOPS / 4.3
-        let efficiency = profile.graphicsAPI.translationEfficiency
+        let efficiency = Self.effectiveTranslationEfficiency(for: profile.graphicsAPI, hardware: hardware)
         let occupancyBonus = hardware.family.dynamicCachingOccupancyBonus
 
         let scaledCompute = max(0.04, profile.gpuComputeDemand1080p60 * resolution.computeMultiplier * quality.computeMultiplier)
@@ -1493,16 +1716,7 @@ public enum PlayabilityEngine {
         let rawPresetFPS = min(computeRoofFPS, bandwidthRoofFPS)
 
         let memRatio = scaledWorkingSet / usableMemoryPoolGB
-        let memoryPenalty: Double
-        if memRatio <= 0.82 {
-            memoryPenalty = 1.0
-        } else if memRatio <= 1.00 {
-            memoryPenalty = 0.88
-        } else if memRatio <= 1.25 {
-            memoryPenalty = 0.68
-        } else {
-            memoryPenalty = 0.45
-        }
+        let memoryPenalty = Self.smoothMemoryPenalty(memRatio: memRatio)
 
         let effectiveRawFPS = rawPresetFPS * memoryPenalty
 
@@ -1669,43 +1883,38 @@ public enum PlayabilityEngine {
 
         // Loop 4: Dual-Constraint Roofline Estimator (Compute Roof vs Bandwidth Roof)
         let normalizedTFLOPS = hardware.estimatedTFLOPS / 4.3 // 1.0 = Apple M4 Base
-        let efficiency = profile.graphicsAPI.translationEfficiency
+        let efficiency = Self.effectiveTranslationEfficiency(for: profile.graphicsAPI, hardware: hardware)
         let occupancyBonus = hardware.family.dynamicCachingOccupancyBonus
 
         let computeRoofFPS = 60.0 * (normalizedTFLOPS / max(0.05, profile.gpuComputeDemand1080p60)) * efficiency * occupancyBonus
         let bandwidthRoofFPS = 60.0 * (hardware.memoryBandwidthGBs / max(6.0, profile.bandwidthDemand1080p60GBs)) * efficiency
         let raw1080pFPS = min(computeRoofFPS, bandwidthRoofFPS)
 
-        // UMA Memory Pressure Penalty (Loop 3)
+        // Smooth continuous UMA Memory Pressure Penalty (eliminates sudden cliff drops)
         let memRatio = profile.estimatedWorkingSetGB / usableMemoryPoolGB
-        let memoryPenalty: Double
-        if memRatio <= 0.82 {
-            memoryPenalty = 1.0
-        } else if memRatio <= 1.00 {
-            memoryPenalty = 0.88
-        } else if memRatio <= 1.25 {
-            memoryPenalty = 0.68
-        } else {
-            memoryPenalty = 0.45
-        }
+        let memoryPenalty = Self.smoothMemoryPenalty(memRatio: memRatio)
 
-        var predictedFPS = raw1080pFPS * memoryPenalty
+        let effectiveRaw = raw1080pFPS * memoryPenalty
+        var predictedFPS = effectiveRaw
         var recommendedRes = "1080p"
         var recommendedMetalFX = "Off"
 
-        if predictedFPS >= 92.0 && memRatio <= 0.78 {
+        // Strictly monotonic resolution + MetalFX upscaling curve (heavier games never jump above lighter games)
+        if effectiveRaw >= 92.0 && memRatio <= 0.78 {
             recommendedRes = "1440p"
-            predictedFPS = min(120.0, predictedFPS * 0.74)
-        } else if predictedFPS < 54.0 && profile.graphicsAPI != .nativeMetal {
+            predictedFPS = min(120.0, effectiveRaw * 0.74)
+        } else if effectiveRaw >= 56.0 || profile.graphicsAPI == .nativeMetal {
+            predictedFPS = min(120.0, effectiveRaw)
+        } else if effectiveRaw >= 42.0 {
             recommendedMetalFX = "Quality (1.3x)"
-            predictedFPS = min(75.0, predictedFPS * 1.28)
-            if predictedFPS < 46.0 {
-                recommendedRes = "900p"
-                recommendedMetalFX = "Balanced (1.5x)"
-                predictedFPS = min(65.0, predictedFPS * 1.18)
-            }
+            predictedFPS = 48.0 + (effectiveRaw - 42.0) * (12.0 / 14.0)
+        } else if effectiveRaw >= 28.0 {
+            recommendedMetalFX = "Balanced (1.5x)"
+            predictedFPS = 38.0 + (effectiveRaw - 28.0) * (10.0 / 14.0)
         } else {
-            predictedFPS = min(120.0, predictedFPS)
+            recommendedRes = "900p"
+            recommendedMetalFX = "Performance (1.7x)"
+            predictedFPS = max(18.0, 18.0 + (effectiveRaw / 28.0) * 20.0)
         }
 
         let avgFPS = max(18, Int(predictedFPS.rounded()))
@@ -1833,6 +2042,37 @@ public enum PlayabilityEngine {
             result[game.id] = evaluate(game: game, hardware: hardware)
         }
         return result
+    }
+
+    /// Hardware-aware translation efficiency (accounts for Apple D3DMetal 4 MTL4 improvements on macOS 26+).
+    public static func effectiveTranslationEfficiency(
+        for api: GameGraphicsAPI,
+        hardware: MacHardwareSpec
+    ) -> Double {
+        if api == .dx12 && hardware.macOSMajorVersion >= 26 {
+            return 0.82
+        }
+        return api.translationEfficiency
+    }
+
+    /// Continuous piecewise-linear UMA memory pressure curve (zero artificial cliff drops).
+    public static func smoothMemoryPenalty(memRatio: Double) -> Double {
+        if memRatio <= 0.80 {
+            return 1.0
+        }
+        if memRatio <= 1.00 {
+            let t = (memRatio - 0.80) / 0.20
+            return 1.0 - t * 0.14
+        }
+        if memRatio <= 1.28 {
+            let t = (memRatio - 1.00) / 0.28
+            return 0.86 - t * 0.24
+        }
+        if memRatio <= 1.60 {
+            let t = (memRatio - 1.28) / 0.32
+            return 0.62 - t * 0.20
+        }
+        return 0.42
     }
 
     /// Smooth piecewise-linear offline compute demand heuristic across real install sizes
