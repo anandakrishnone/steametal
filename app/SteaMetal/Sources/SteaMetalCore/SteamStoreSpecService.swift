@@ -3,12 +3,19 @@ import Foundation
 // MARK: - Persistent Steam Store Spec Cache Model
 
 public struct CachedSteamStoreSpec: Codable, Sendable, Equatable {
+    public static let currentSchemaVersion = 2
     public let profile: GameHardwareRequirementProfile
     public let fetchedAt: Date
+    public let schemaVersion: Int?
 
-    public init(profile: GameHardwareRequirementProfile, fetchedAt: Date = Date()) {
+    public init(
+        profile: GameHardwareRequirementProfile,
+        fetchedAt: Date = Date(),
+        schemaVersion: Int = CachedSteamStoreSpec.currentSchemaVersion
+    ) {
         self.profile = profile
         self.fetchedAt = fetchedAt
+        self.schemaVersion = schemaVersion
     }
 }
 
@@ -61,12 +68,16 @@ public final class SteamStoreSpecService: @unchecked Sendable {
         return comps?.url
     }
 
-    /// Returns a cached Store hardware profile if present and within the 30-day TTL.
+    /// Returns a cached Store hardware profile if present, schema-current, and within the 30-day TTL.
     public func cachedProfile(for appID: String) -> GameHardwareRequirementProfile? {
         let now = nowProvider()
         lock.lock()
         defer { lock.unlock() }
         guard let entry = entries[appID] else { return nil }
+        if (entry.schemaVersion ?? 1) < CachedSteamStoreSpec.currentSchemaVersion {
+            entries.removeValue(forKey: appID)
+            return nil
+        }
         if now.timeIntervalSince(entry.fetchedAt) >= ttlSeconds {
             entries.removeValue(forKey: appID)
             return nil
@@ -198,6 +209,8 @@ public enum SteamStoreSpecParser {
         GPUTierEntry(token: "rtx 3070", computeDemand: 1.22, bandwidthGBs: 130.0),
         GPUTierEntry(token: "rtx 2080 ti", computeDemand: 1.24, bandwidthGBs: 132.0),
         GPUTierEntry(token: "rtx 4060 ti", computeDemand: 1.18, bandwidthGBs: 126.0),
+        GPUTierEntry(token: "rtx 5060 ti", computeDemand: 1.24, bandwidthGBs: 132.0),
+        GPUTierEntry(token: "rtx 5060", computeDemand: 1.14, bandwidthGBs: 122.0),
         GPUTierEntry(token: "rtx 3060 ti", computeDemand: 1.16, bandwidthGBs: 124.0),
         GPUTierEntry(token: "rtx 2080 super", computeDemand: 1.18, bandwidthGBs: 126.0),
         GPUTierEntry(token: "rtx 2080", computeDemand: 1.14, bandwidthGBs: 122.0),
@@ -258,6 +271,8 @@ public enum SteamStoreSpecParser {
         GPUTierEntry(token: "rx 7900 xtx", computeDemand: 1.50, bandwidthGBs: 160.0),
         GPUTierEntry(token: "rx 7900 xt", computeDemand: 1.44, bandwidthGBs: 154.0),
         GPUTierEntry(token: "rx 9070 xt", computeDemand: 1.44, bandwidthGBs: 154.0),
+        GPUTierEntry(token: "rx 9070", computeDemand: 1.36, bandwidthGBs: 146.0),
+        GPUTierEntry(token: "rx 9060 xt", computeDemand: 1.14, bandwidthGBs: 122.0),
         GPUTierEntry(token: "rx 7900 gre", computeDemand: 1.36, bandwidthGBs: 146.0),
         GPUTierEntry(token: "rx 7800 xt", computeDemand: 1.32, bandwidthGBs: 142.0),
         GPUTierEntry(token: "rx 6950 xt", computeDemand: 1.38, bandwidthGBs: 148.0),
@@ -318,6 +333,15 @@ public enum SteamStoreSpecParser {
 
         // Intel Arc / Iris / UHD / HD
         GPUTierEntry(token: "arc b580", computeDemand: 1.00, bandwidthGBs: 108.0),
+        GPUTierEntry(token: "arc b570", computeDemand: 0.94, bandwidthGBs: 102.0),
+        GPUTierEntry(token: "radeon 780m", computeDemand: 0.42, bandwidthGBs: 50.0),
+        GPUTierEntry(token: "radeon 680m", computeDemand: 0.36, bandwidthGBs: 44.0),
+        GPUTierEntry(token: "vega 11", computeDemand: 0.24, bandwidthGBs: 32.0),
+        GPUTierEntry(token: "vega 8", computeDemand: 0.20, bandwidthGBs: 26.0),
+        GPUTierEntry(token: "mx450", computeDemand: 0.28, bandwidthGBs: 36.0),
+        GPUTierEntry(token: "mx350", computeDemand: 0.24, bandwidthGBs: 30.0),
+        GPUTierEntry(token: "mx250", computeDemand: 0.20, bandwidthGBs: 26.0),
+        GPUTierEntry(token: "mx150", computeDemand: 0.18, bandwidthGBs: 24.0),
         GPUTierEntry(token: "arc a770", computeDemand: 0.98, bandwidthGBs: 106.0),
         GPUTierEntry(token: "arc a750", computeDemand: 0.94, bandwidthGBs: 102.0),
         GPUTierEntry(token: "arc a580", computeDemand: 0.84, bandwidthGBs: 92.0),
@@ -341,6 +365,9 @@ public enum SteamStoreSpecParser {
         GPUTierEntry(token: "hd graphics", computeDemand: 0.12, bandwidthGBs: 17.0),
 
         // Apple Silicon
+        GPUTierEntry(token: "apple m5 max", computeDemand: 1.32, bandwidthGBs: 144.0),
+        GPUTierEntry(token: "apple m5 pro", computeDemand: 0.96, bandwidthGBs: 106.0),
+        GPUTierEntry(token: "apple m5", computeDemand: 0.42, bandwidthGBs: 50.0),
         GPUTierEntry(token: "apple m4 max", computeDemand: 1.24, bandwidthGBs: 134.0),
         GPUTierEntry(token: "apple m3 max", computeDemand: 1.20, bandwidthGBs: 130.0),
         GPUTierEntry(token: "apple m2 max", computeDemand: 1.14, bandwidthGBs: 124.0),
@@ -392,10 +419,28 @@ public enum SteamStoreSpecParser {
         let releaseDateDict = appData["release_date"] as? [String: Any] ?? [:]
         let releaseYear = parseReleaseYear(from: releaseDateDict["date"] as? String ?? "")
 
-        // 1. Kernel Anti-Cheat Scan
-        let combinedAntiCheatText = [drmNotice, extAccountNotice, pcMinText, pcRecText, aboutGame]
+        let categories = (appData["categories"] as? [[String: Any]] ?? [])
+            .compactMap { ($0["description"] as? String)?.lowercased() }
+        let isVROnly = categories.contains("vr only")
+            || (!supportsMac && (pcMinText.lowercased().contains("vr headset required") || aboutGame.lowercased().contains("requires a virtual reality headset")))
+
+        // 1. Kernel Anti-Cheat & PCVR Hard Gate (skip Windows kernel block when game ships native macOS build)
+        let combinedAntiCheatText = [drmNotice, extAccountNotice, pcMinText, pcRecText]
             .joined(separator: "\n")
-        let antiCheat = detectAntiCheat(in: combinedAntiCheatText)
+        var antiCheat: GameAntiCheatKind = .none
+        if isVROnly {
+            antiCheat = .vrHeadsetOnly
+        } else if !supportsMac {
+            let directMatch = detectAntiCheat(in: combinedAntiCheatText)
+            if directMatch != .none {
+                antiCheat = directMatch
+            } else {
+                let aboutMatch = detectAntiCheat(in: aboutGame)
+                if aboutMatch != .none && !aboutGame.lowercased().contains("no kernel anti-cheat") && !aboutGame.lowercased().contains("without anti-cheat") {
+                    antiCheat = aboutMatch
+                }
+            }
+        }
 
         // 2. Storage Size (prefer local installed size when > 0, else parsed Store GB)
         let parsedStoreStorageGB = parseStorageGB(in: pcRecText)
@@ -404,29 +449,48 @@ public enum SteamStoreSpecParser {
             ?? parseStorageGB(in: macMinText)
 
         // 3. RAM Requirement (GB)
+        let parsedMinRAMGB = parseRAMGB(in: pcMinText) ?? parseRAMGB(in: macMinText)
         let parsedRAMGB = parseRAMGB(in: pcRecText)
             ?? parseRAMGB(in: macRecText)
-            ?? parseRAMGB(in: pcMinText)
-            ?? parseRAMGB(in: macMinText)
+            ?? parsedMinRAMGB
 
-        // 4. GPU Tier Parsing (PC Recommended -> PC Minimum -> Mac Recommended -> Mac Minimum)
+        // 4. GPU Tier Parsing (cross-checking Recommended + Minimum + explicit VRAM declarations)
         let pcCombined = pcRecText + "\n" + pcMinText
         let macCombined = macRecText + "\n" + macMinText
         let mentionsAppleSilicon = macTextMentionsAppleSilicon(macCombined)
 
+        let pcRecGPU = matchGPUTier(in: pcRecText)
+        let pcMinGPU = matchGPUTier(in: pcMinText)
+        let macRecGPU = matchGPUTier(in: macRecText)
+        let macMinGPU = matchGPUTier(in: macMinText)
+        let parsedVRAMGB = parseVRAMGB(in: pcRecText) ?? parseVRAMGB(in: pcMinText) ?? parseVRAMGB(in: macRecText)
+
         var gpuMatch: (compute: Double, bandwidth: Double)?
         var matchedMinimumOnly = false
 
-        if let recGPU = matchGPUTier(in: pcRecText) {
-            gpuMatch = recGPU
-        } else if let minGPU = matchGPUTier(in: pcMinText) {
+        if let recGPU = pcRecGPU {
+            // Prevent small 2D/indie games with an inflated placeholder recommended GPU (e.g. Intel HD min + GTX 970 rec
+            // on a <=4 GB install) from being scored like heavyweight AAA titles.
+            let effectiveSize = (localSizeGB ?? parsedStoreStorageGB) ?? 8.0
+            if let minGPU = pcMinGPU, minGPU.compute <= 0.24, recGPU.compute >= 0.55,
+               effectiveSize <= 4.0, (parsedMinRAMGB ?? 8.0) <= 4.0 {
+                gpuMatch = (
+                    compute: min(0.36, minGPU.compute * 0.55 + recGPU.compute * 0.45),
+                    bandwidth: min(44.0, minGPU.bandwidth * 0.55 + recGPU.bandwidth * 0.45)
+                )
+            } else {
+                gpuMatch = recGPU
+            }
+        } else if let minGPU = pcMinGPU {
             gpuMatch = minGPU
             matchedMinimumOnly = true
-        } else if let macRecGPU = matchGPUTier(in: macRecText) {
+        } else if let macRecGPU {
             gpuMatch = macRecGPU
-        } else if let macMinGPU = matchGPUTier(in: macMinText) {
+        } else if let macMinGPU {
             gpuMatch = macMinGPU
             matchedMinimumOnly = true
+        } else if let vramGB = parsedVRAMGB {
+            gpuMatch = vramTierFallback(vramGB: vramGB)
         }
 
         var computeDemand: Double
@@ -576,6 +640,12 @@ public enum SteamStoreSpecParser {
         if lower.contains("nprotect gameguard") || lower.contains("gameguard") {
             return .kernelGameGuard
         }
+        if lower.contains("anti-cheat expert") || lower.contains("anticheat expert") {
+            return .kernelACE
+        }
+        if lower.contains("xigncode3") || lower.contains("xigncode") {
+            return .kernelXigncode
+        }
         if lower.contains("easy anti-cheat") || lower.contains("easyanticheat") {
             return .kernelEAC
         }
@@ -651,10 +721,39 @@ public enum SteamStoreSpecParser {
             || containsTokenBoundary(lower, token: "apple m2")
             || containsTokenBoundary(lower, token: "apple m3")
             || containsTokenBoundary(lower, token: "apple m4")
+            || containsTokenBoundary(lower, token: "apple m5")
             || containsTokenBoundary(lower, token: "m1")
             || containsTokenBoundary(lower, token: "m2")
             || containsTokenBoundary(lower, token: "m3")
             || containsTokenBoundary(lower, token: "m4")
+            || containsTokenBoundary(lower, token: "m5")
+    }
+
+    public static func parseVRAMGB(in text: String) -> Double? {
+        guard !text.isEmpty else { return nil }
+        let segment = extractGraphicsSegment(from: text)
+        let patterns = [
+            "(?i)(\\d+(?:\\.\\d+)?)\\s*(gb|mb)\\s*(?:vram|video\\s*ram|video\\s*memory|dedicated)",
+            "(?i)(?:vram|video\\s*ram|video\\s*memory)\\s*:?\\s*(\\d+(?:\\.\\d+)?)\\s*(gb|mb)"
+        ]
+        for pattern in patterns {
+            if let match = firstRegexCapture(pattern: pattern, in: segment, groups: 2),
+               let value = Double(match[0]) {
+                let unit = match[1].lowercased()
+                return unit == "mb" ? max(0.25, value / 1024.0) : value
+            }
+        }
+        return nil
+    }
+
+    private static func vramTierFallback(vramGB: Double) -> (compute: Double, bandwidth: Double) {
+        if vramGB <= 1.0 { return (0.16, 22.0) }
+        if vramGB <= 2.0 { return (0.30, 38.0) }
+        if vramGB <= 4.0 { return (0.56, 64.0) }
+        if vramGB <= 6.0 { return (0.76, 86.0) }
+        if vramGB <= 8.0 { return (0.98, 108.0) }
+        if vramGB <= 12.0 { return (1.24, 134.0) }
+        return (1.42, 152.0)
     }
 
     private static func parseRAMGB(in text: String) -> Double? {
