@@ -26,6 +26,7 @@ public struct MinimalSymmetricHeroBarView: View {
     public let game: GameLibraryItem
     public let activeIndex: Int
     public let gameCount: Int
+    public let installProgress: Double?
     /// Retained solely for source compatibility with legacy callers; unused by the locked `03` layout.
     @Binding public var isInfoExpanded: Bool
     public let onStepPrevious: () -> Void
@@ -37,6 +38,7 @@ public struct MinimalSymmetricHeroBarView: View {
         game: GameLibraryItem,
         activeIndex: Int = 0,
         gameCount: Int = 12,
+        installProgress: Double? = nil,
         isInfoExpanded: Binding<Bool> = .constant(false),
         onStepPrevious: @escaping () -> Void,
         onStepNext: @escaping () -> Void,
@@ -46,6 +48,7 @@ public struct MinimalSymmetricHeroBarView: View {
         self.game = game
         self.activeIndex = activeIndex
         self.gameCount = gameCount
+        self.installProgress = installProgress
         self._isInfoExpanded = isInfoExpanded
         self.onStepPrevious = onStepPrevious
         self.onStepNext = onStepNext
@@ -213,8 +216,14 @@ public struct MinimalSymmetricHeroBarView: View {
     private func playPillButton(scale s: CGFloat) -> some View {
         let playGlyph = (13.0 * s).rounded()
         let downloadGlyph = (15.0 * s).rounded()
+        let clampedInstall = installProgress.map { max(0.0, min(1.0, $0)) }
+        let isInstalling = !game.installed && clampedInstall != nil
+        let installPct = Int(((clampedInstall ?? 0.0) * 100.0).rounded())
+
         return Button {
-            onPlay?()
+            if !isInstalling {
+                onPlay?()
+            }
         } label: {
             HStack(spacing: (10.0 * s).rounded()) {
                 if game.installed {
@@ -224,21 +233,40 @@ public struct MinimalSymmetricHeroBarView: View {
                 } else {
                     HeroDownloadGlyph()
                         .stroke(
-                            theme.ctaForeground,
+                            isInstalling ? theme.primaryInk : theme.ctaForeground,
                             style: StrokeStyle(lineWidth: 2.0 * min(1.15, max(0.92, s)), lineCap: .round, lineJoin: .round)
                         )
                         .frame(width: downloadGlyph, height: downloadGlyph)
                 }
-                Text(game.primaryActionLabel)
+                Text(isInstalling ? "Installing \(installPct)%" : game.primaryActionLabel)
                     .font(.system(size: 15.0 * s, weight: .semibold))
-                    .foregroundStyle(theme.ctaForeground)
+                    .monospacedDigit()
+                    .foregroundStyle(isInstalling ? theme.primaryInk : theme.ctaForeground)
             }
             .padding(.horizontal, (36.0 * s).rounded())
             .padding(.vertical, (12.0 * s).rounded())
-            .background(Capsule().fill(theme.ctaBackground))
+            .background {
+                if let progress = clampedInstall, isInstalling {
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(theme.softActionFill)
+                            Rectangle()
+                                .fill(Color(hex: 0x3B82F6).opacity(theme.isDark ? 0.42 : 0.28))
+                                .frame(width: max(8, geo.size.width * CGFloat(progress)))
+                                .animation(isSnapshot ? nil : .easeOut(duration: 0.24), value: progress)
+                        }
+                        .clipShape(Capsule())
+                        .overlay(
+                            Capsule().strokeBorder(theme.primaryInk.opacity(0.16), lineWidth: 1)
+                        )
+                    }
+                } else {
+                    Capsule().fill(theme.ctaBackground)
+                }
+            }
         }
         .buttonStyle(FlatTactileButtonStyle(pressedScale: 0.97))
-        .accessibilityLabel(game.primaryActionLabel)
+        .accessibilityLabel(isInstalling ? "Installing \(installPct) percent" : game.primaryActionLabel)
     }
 }
 
