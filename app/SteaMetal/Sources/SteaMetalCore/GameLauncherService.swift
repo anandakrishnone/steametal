@@ -116,14 +116,14 @@ public final class LiveGameLauncherService: GameLaunching {
         let pidLock = activePID
 
         return Task.detached(priority: .userInitiated) {
-            // 1. Native macOS Steam game launch
+            // 1. Native macOS Steam game launch (direct .app launch with SteamAppId env avoids Steam profile chooser stall)
             if request.game.installPlatform == .macOSNative {
-                let launched = await Self.launchMacOSNativeGame(request.game)
-                if launched {
-                    onEvent(.started(pid: nil))
-                } else {
-                    onEvent(.failed(reason: .couldNotLaunch, message: "Could not open native macOS game \(request.game.title)."))
-                }
+                await Self.runMacOSNativeGameSession(
+                    request: request,
+                    guardRef: guardRef,
+                    pidLock: pidLock,
+                    onEvent: onEvent
+                )
                 return
             }
 
@@ -296,11 +296,60 @@ public final class LiveGameLauncherService: GameLaunching {
 
             onEvent(.progress(0.01))
 
-            // Prefer DepotDownloader when installed on disk
+            // 1. Native macOS games: trigger macOS Steam install & stream real appmanifest download bytes
+            let resolvedProfile = PlayabilityEngine.profile(for: game)
+            let macSteamApp = URL(fileURLWithPath: "/Applications/Steam.app")
+            if resolvedProfile.graphicsAPI == .nativeMetal && FileManager.default.fileExists(atPath: macSteamApp.path) {
+                let triggered = await MainActor.run {
+                    guard let installURL = URL(string: "steam://install/\(game.id)") else { return false }
+                    return NSWorkspace.shared.open(installURL)
+                }
+                guard triggered else {
+                    onEvent(.failed("Could not open macOS Steam to install \(game.title)."))
+                    return
+                }
+
+                let watchDirs = LiveSteamLibrarySyncService.discoverWatchableSteamappsDirectories(homeDirectory: home)
+                let macSteamapps = home.appendingPathComponent("Library/Application Support/Steam/steamapps")
+                let candidateDirs = watchDirs.contains(macSteamapps) ? watchDirs : ([macSteamapps] + watchDirs)
+
+                var sawManifest = false
+                for tick in 0..<7200 {
+                    if Task.isCancelled { return }
+                    for dir in candidateDirs {
+                        let acf = dir.appendingPathComponent("appmanifest_\(game.id).acf")
+                        if let raw = try? String(contentsOf: acf, encoding: .utf8),
+                           let manifest = SteamVDFParser.parseAppManifest(raw, steamappsURL: dir) {
+                            sawManifest = true
+                            onEvent(.progress(max(0.02, manifest.downloadProgress)))
+                            if manifest.isFullyInstalled && !manifest.isDownloadingOrUpdating {
+                                onEvent(.progress(1.0))
+                                onEvent(.completed)
+                                return
+                            }
+                            break
+                        }
+                    }
+                    // If user cancelled Steam's install confirmation dialog after 2 minutes without creating a manifest
+                    if !sawManifest && tick >= 240 {
+                        onEvent(.failed("Install not confirmed in Steam. Confirm the install dialog in Steam and try again."))
+                        return
+                    }
+                    try? await Task.sleep(for: .milliseconds(500))
+                }
+                onEvent(.failed("Timed out waiting for Steam installation progress."))
+                return
+            }
+
+            // 2. Windows games: prefer DepotDownloader with non-blocking stdout progress streaming
             if FileManager.default.isExecutableFile(atPath: depotBin.path) {
                 let proc = Process()
                 proc.executableURL = depotBin
-                var args = ["-app", game.id, "-os", "windows", "-dir", paths.sharedSteamapps.appendingPathComponent("common/\(game.title)").path]
+                var args = [
+                    "-app", game.id,
+                    "-os", "windows",
+                    "-dir", paths.sharedSteamapps.appendingPathComponent("common/\(game.title)").path
+                ]
                 if let account = session?.accountName, !account.isEmpty {
                     args += ["-username", account]
                 }
@@ -309,22 +358,35 @@ public final class LiveGameLauncherService: GameLaunching {
                 proc.standardOutput = pipe
                 proc.standardError = pipe
 
+                let lineLock = OSAllocatedUnfairLock<String>(initialState: "")
+                pipe.fileHandleForReading.readabilityHandler = { handle in
+                    let chunk = handle.availableData
+                    guard !chunk.isEmpty, let str = String(data: chunk, encoding: .utf8) else { return }
+                    let lines: [String] = lineLock.withLock { buf in
+                        buf.append(str)
+                        let parts = buf.components(separatedBy: CharacterSet.newlines)
+                        buf = parts.last ?? ""
+                        return Array(parts.dropLast())
+                    }
+                    for line in lines {
+                        if let pct = Self.parseDepotDownloaderPercent(from: line) {
+                            onEvent(.progress(pct))
+                        }
+                    }
+                }
+
                 do {
                     try proc.run()
                 } catch {
+                    pipe.fileHandleForReading.readabilityHandler = nil
                     onEvent(.failed("Could not start DepotDownloader: \(error.localizedDescription)"))
                     return
                 }
 
-                let handle = pipe.fileHandleForReading
                 while proc.isRunning && !Task.isCancelled {
-                    let chunk = handle.availableData
-                    if !chunk.isEmpty, let line = String(data: chunk, encoding: .utf8),
-                       let pct = Self.parseDepotDownloaderPercent(from: line) {
-                        onEvent(.progress(pct))
-                    }
-                    try? await Task.sleep(for: .milliseconds(500))
+                    try? await Task.sleep(for: .milliseconds(250))
                 }
+                pipe.fileHandleForReading.readabilityHandler = nil
                 if Task.isCancelled && proc.isRunning {
                     proc.terminate()
                     return
@@ -334,15 +396,15 @@ public final class LiveGameLauncherService: GameLaunching {
                     onEvent(.progress(1.0))
                     onEvent(.completed)
                 } else {
-                    onEvent(.failed("Installation exited with code \(proc.terminationStatus)."))
+                    onEvent(.failed("DepotDownloader exited with code \(proc.terminationStatus)."))
                 }
                 return
             }
 
-            // Fallback: trigger Windows Steam install and poll appmanifest_<appID>.acf download bytes
+            // 3. Fallback: trigger Windows Steam install inside Wine prefix and poll appmanifest_<appID>.acf bytes
             let wineBin = paths.wineBinary(for: .dxmt)
             guard FileManager.default.isExecutableFile(atPath: wineBin.path) else {
-                onEvent(.failed("Steam runtime is not installed yet."))
+                onEvent(.failed("Windows runtime is not set up yet. Run scripts/setup.sh to install Windows games."))
                 return
             }
 
@@ -373,7 +435,7 @@ public final class LiveGameLauncherService: GameLaunching {
                 if Task.isCancelled { return }
                 if let raw = try? String(contentsOf: manifestURL, encoding: .utf8),
                    let manifest = SteamVDFParser.parseAppManifest(raw, steamappsURL: paths.sharedSteamapps) {
-                    onEvent(.progress(manifest.downloadProgress))
+                    onEvent(.progress(max(0.02, manifest.downloadProgress)))
                     if manifest.isFullyInstalled && !manifest.isDownloadingOrUpdating {
                         onEvent(.progress(1.0))
                         onEvent(.completed)
@@ -626,18 +688,214 @@ public final class LiveGameLauncherService: GameLaunching {
         }
     }
 
-    @MainActor
-    private static func launchMacOSNativeGame(_ game: GameLibraryItem) -> Bool {
-        if let steamapps = game.installLibraryPath, let dirName = game.installDirName, !dirName.isEmpty {
-            let gameFolder = steamapps.appendingPathComponent("common").appendingPathComponent(dirName)
-            if let items = try? FileManager.default.contentsOfDirectory(at: gameFolder, includingPropertiesForKeys: nil),
-               let appBundle = items.first(where: { $0.pathExtension.lowercased() == "app" }) {
-                return NSWorkspace.shared.open(appBundle)
+    /// Builds environment variables for launching a native macOS Steam `.app` directly so Valve's
+    /// `SteamAPI_RestartAppIfNecessary()` returns `false` instead of quitting and cold-booting Steam's profile chooser.
+    public static func buildNativeMacOSLaunchEnvironment(
+        appID: String,
+        baseEnvironment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> [String: String] {
+        var env = baseEnvironment
+        env["SteamAppId"] = appID
+        env["SteamGameId"] = appID
+        env["SteamOverlayGameId"] = appID
+        env["SteamEnv"] = "1"
+        return env
+    }
+
+    /// Locates the primary `.app` bundle inside a native macOS Steam game's `steamapps/common/<installDir>` directory.
+    public static func locateMacOSAppBundle(for game: GameLibraryItem) -> URL? {
+        guard let steamapps = game.installLibraryPath,
+              let dirName = game.installDirName,
+              !dirName.isEmpty else {
+            return nil
+        }
+        let gameFolder = steamapps.appendingPathComponent("common").appendingPathComponent(dirName)
+        guard let items = try? FileManager.default.contentsOfDirectory(
+            at: gameFolder,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        ) else {
+            return nil
+        }
+        let bundles = items.filter { $0.pathExtension.lowercased() == "app" }
+        guard !bundles.isEmpty else { return nil }
+        if bundles.count == 1 { return bundles[0] }
+        let normalizedTitle = game.title.lowercased().filter { $0.isLetter || $0.isNumber }
+        return bundles.sorted { lhs, rhs in
+            let lName = lhs.deletingPathExtension().lastPathComponent.lowercased().filter { $0.isLetter || $0.isNumber }
+            let rName = rhs.deletingPathExtension().lastPathComponent.lowercased().filter { $0.isLetter || $0.isNumber }
+            let lMatch = !normalizedTitle.isEmpty && (lName.contains(normalizedTitle) || normalizedTitle.contains(lName))
+            let rMatch = !normalizedTitle.isEmpty && (rName.contains(normalizedTitle) || normalizedTitle.contains(rName))
+            if lMatch != rMatch { return lMatch }
+            return lName.count < rName.count
+        }.first
+    }
+
+    private static func runMacOSNativeGameSession(
+        request: GameLaunchRequest,
+        guardRef: NativeGpuGuard,
+        pidLock: OSAllocatedUnfairLock<pid_t?>,
+        onEvent: @escaping @Sendable (GameLaunchEvent) -> Void
+    ) async {
+        let game = request.game
+        if request.enableGpuGuard {
+            _ = guardRef.engage()
+        }
+        let activityToken = SteaMetalNativeEngine.beginLatencyCriticalSession(gameTitle: game.title)
+        defer {
+            guardRef.releaseAll()
+            SteaMetalNativeEngine.endLatencyCriticalSession(activityToken)
+            pidLock.withLock { $0 = nil }
+        }
+
+        let appBundle = locateMacOSAppBundle(for: game)
+        let startedAt = Date()
+
+        if let appBundle {
+            let env = buildNativeMacOSLaunchEnvironment(appID: game.id)
+            let directPID: pid_t? = await openNativeBundleDirectly(appBundle: appBundle, environment: env)
+
+            if let pid = directPID, pid > 1 {
+                pidLock.withLock { $0 = pid }
+                onEvent(.started(pid: pid))
+
+                // Monitor real process lifecycle so Stop works and Running toast dismisses cleanly on quit.
+                while !Task.isCancelled && isProcessAlive(pid: pid) {
+                    try? await Task.sleep(for: .milliseconds(350))
+                }
+
+                if Task.isCancelled && isProcessAlive(pid: pid) {
+                    _ = kill(pid, SIGTERM)
+                    onEvent(.exited(benchmark: nil))
+                    return
+                }
+
+                let livedSeconds = Date().timeIntervalSince(startedAt)
+                if livedSeconds >= 2.5 {
+                    onEvent(.exited(benchmark: nil))
+                    return
+                }
+
+                // Rare DRM-strict native Steamworks game exited immediately because it requires an active Steam IPC daemon.
+                let fallbackPID = await launchViaSilentSteamAndAwaitApp(game: game, appBundle: appBundle)
+                if let fallbackPID, fallbackPID > 1 {
+                    pidLock.withLock { $0 = fallbackPID }
+                    while !Task.isCancelled && isProcessAlive(pid: fallbackPID) {
+                        try? await Task.sleep(for: .milliseconds(350))
+                    }
+                    if Task.isCancelled && isProcessAlive(pid: fallbackPID) {
+                        _ = kill(fallbackPID, SIGTERM)
+                    }
+                    onEvent(.exited(benchmark: nil))
+                    return
+                }
+
+                onEvent(.failed(
+                    reason: .couldNotLaunch,
+                    message: "\(game.title) requires Steam to be signed in first."
+                ))
+                return
             }
         }
-        if let steamURL = URL(string: "steam://rungameid/\(game.id)") {
+
+        // Fallback when no .app bundle could be located on disk
+        let openedURL: Bool = await MainActor.run {
+            guard let steamURL = URL(string: "steam://rungameid/\(game.id)") else { return false }
             return NSWorkspace.shared.open(steamURL)
         }
-        return false
+        if openedURL {
+            onEvent(.started(pid: nil))
+        } else {
+            onEvent(.failed(reason: .couldNotLaunch, message: "Could not open native macOS game \(game.title)."))
+        }
+    }
+
+    @MainActor
+    private static func openNativeBundleDirectly(appBundle: URL, environment: [String: String]) async -> pid_t? {
+        // Launch directly via Process when an executable exists inside Contents/MacOS so `SteamAppId`
+        // is guaranteed in the child process environment even across macOS LaunchServices sandboxing.
+        if let bundle = Bundle(url: appBundle), let exeURL = bundle.executableURL,
+           FileManager.default.isExecutableFile(atPath: exeURL.path) {
+            let proc = Process()
+            proc.executableURL = exeURL
+            proc.currentDirectoryURL = appBundle.deletingLastPathComponent()
+            proc.environment = environment
+            proc.standardInput = FileHandle.nullDevice
+            proc.standardOutput = FileHandle.nullDevice
+            proc.standardError = FileHandle.nullDevice
+            if (try? proc.run()) != nil {
+                let pid = proc.processIdentifier
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    NSRunningApplication(processIdentifier: pid)?.activate()
+                }
+                return pid
+            }
+        }
+
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = true
+        config.createsNewApplicationInstance = false
+        config.environment = environment
+        if let app = try? await NSWorkspace.shared.openApplication(at: appBundle, configuration: config) {
+            return app.processIdentifier
+        }
+        return nil
+    }
+
+    private static func launchViaSilentSteamAndAwaitApp(game: GameLibraryItem, appBundle: URL) async -> pid_t? {
+        let bundleID = Bundle(url: appBundle)?.bundleIdentifier
+        let steamRunning: Bool = await MainActor.run {
+            NSWorkspace.shared.runningApplications.contains {
+                $0.bundleIdentifier?.lowercased() == "com.valvesoftware.steam"
+            }
+        }
+
+        if steamRunning {
+            _ = await MainActor.run {
+                if let url = URL(string: "steam://rungameid/\(game.id)") {
+                    NSWorkspace.shared.open(url)
+                }
+            }
+        } else {
+            let steamBin = URL(fileURLWithPath: "/Applications/Steam.app/Contents/MacOS/steam_osx")
+            if FileManager.default.isExecutableFile(atPath: steamBin.path) {
+                let proc = Process()
+                proc.executableURL = steamBin
+                proc.arguments = ["-silent", "-applaunch", game.id]
+                try? proc.run()
+            } else {
+                _ = await MainActor.run {
+                    if let url = URL(string: "steam://rungameid/\(game.id)") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+            }
+        }
+
+        // Wait up to 14 seconds for the actual game .app process to appear
+        for _ in 0..<40 {
+            if Task.isCancelled { return nil }
+            let foundPID: pid_t? = await MainActor.run {
+                for app in NSWorkspace.shared.runningApplications {
+                    if let bundleID, app.bundleIdentifier == bundleID {
+                        return app.processIdentifier
+                    }
+                    if let url = app.bundleURL, url.standardizedFileURL == appBundle.standardizedFileURL {
+                        return app.processIdentifier
+                    }
+                }
+                return nil
+            }
+            if let foundPID, foundPID > 1 {
+                return foundPID
+            }
+            try? await Task.sleep(for: .milliseconds(350))
+        }
+        return nil
+    }
+
+    private static func isProcessAlive(pid: pid_t) -> Bool {
+        if kill(pid, 0) == 0 { return true }
+        return errno == EPERM
     }
 }
