@@ -4896,10 +4896,110 @@ final class SteaMetalTests: XCTestCase {
             "Sources/SteaMetalCore/CenterStageCarouselView.swift",
             "Sources/SteaMetalCore/ControllersSideDrawerView.swift",
             "Sources/SteaMetalCore/PopupToastSystem.swift",
-            "Sources/SteaMetalCore/Theme.swift"
+            "Sources/SteaMetalCore/Theme.swift",
+            "Sources/SteaMetalCore/PlayabilityEngine.swift",
+            "Sources/SteaMetalCore/SteamStoreSpecService.swift",
+            "Sources/SteaMetalCore/GameLauncherService.swift",
+            "Sources/SteaMetalCore/MinimalSymmetricHeroBarView.swift",
+            "Sources/SteaMetalCore/HomeStageView.swift"
         ] {
             let contents = try String(contentsOf: packageRoot.appendingPathComponent(rel), encoding: .utf8)
             XCTAssertFalse(contents.contains("\u{2014}"), "\(rel) must not contain em dashes")
         }
+    }
+
+    func testUpgradedGuessingEngineNativeMacOSDirectLaunchEnvAndInstallProgress() throws {
+        let m4 = MacHardwareSpec.presetM4Base16GB(availableStorageGB: 250)
+
+        // 1. Expanded catalog accurately distinguishes Getting Over It (2D indie) vs Detroit: Become Human (heavy Vulkan AAA)
+        XCTAssertGreaterThanOrEqual(PlayabilityEngine.indexedProfileCount, 95)
+        let gettingOverIt = try XCTUnwrap(PlayabilityEngine.knownProfile(for: "240720"))
+        let detroit = try XCTUnwrap(PlayabilityEngine.knownProfile(for: "1222140"))
+        let goiReport = PlayabilityEngine.evaluate(profile: gettingOverIt, hardware: m4)
+        let detroitReport = PlayabilityEngine.evaluate(profile: detroit, hardware: m4)
+        XCTAssertGreaterThanOrEqual(goiReport.predictedAvgFPS, 100)
+        XCTAssertLessThan(detroitReport.predictedAvgFPS, 70)
+        XCTAssertGreaterThan(goiReport.predictedAvgFPS, detroitReport.predictedAvgFPS + 40)
+
+        // 2. Smooth continuous UMA memory penalty is strictly monotonically non-increasing without cliff jumps
+        var prevPenalty = 1.0
+        for step in stride(from: 0.70, through: 1.70, by: 0.05) {
+            let p = PlayabilityEngine.smoothMemoryPenalty(memRatio: step)
+            XCTAssertLessThanOrEqual(p, prevPenalty + 1e-9)
+            prevPenalty = p
+        }
+        XCTAssertGreaterThan(
+            PlayabilityEngine.effectiveTranslationEfficiency(for: .dx12, hardware: MacHardwareSpec(
+                chipName: "Apple M4", family: .m4, tier: .base, gpuCores: 10, performanceCores: 4, efficiencyCores: 6,
+                unifiedMemoryGB: 16, metalWorkingSetGB: 10.67, estimatedTFLOPS: 4.3, memoryBandwidthGBs: 120,
+                availableStorageGB: 200, macOSMajorVersion: 26, supportsRayTracing: true
+            )),
+            PlayabilityEngine.effectiveTranslationEfficiency(for: .dx12, hardware: m4)
+        )
+
+        // 3. SteamStoreSpecParser prevents inflated placeholder rec GPU on tiny indies + parses VRAM & VR-only
+        let inflatedIndieJSON = """
+        {
+          "888001": {
+            "success": true,
+            "data": {
+              "name": "Tiny Physics Indie",
+              "platforms": { "windows": true, "mac": true, "linux": false },
+              "release_date": { "date": "6 Dec, 2017" },
+              "pc_requirements": {
+                "minimum": "<ul><li>Memory: 2 GB RAM</li><li>Graphics: Intel HD Graphics 4000</li><li>Storage: 2 GB available space</li></ul>",
+                "recommended": "<ul><li>Memory: 4 GB RAM</li><li>Graphics: NVIDIA GeForce GTX 1060</li><li>Storage: 2 GB available space</li></ul>"
+              }
+            }
+          }
+        }
+        """.data(using: .utf8)!
+        let indieParsed = try XCTUnwrap(SteamStoreSpecParser.parseProfile(appID: "888001", fallbackTitle: "Indie", data: inflatedIndieJSON))
+        XCTAssertLessThanOrEqual(indieParsed.gpuComputeDemand1080p60, 0.36, "Tiny <=4GB indie with Intel HD min must not score like AAA")
+
+        XCTAssertEqual(SteamStoreSpecParser.parseVRAMGB(in: "Graphics: 8 GB VRAM DirectX 12 GPU"), 8.0)
+        XCTAssertEqual(SteamStoreSpecParser.detectAntiCheat(in: "Uses Anti-Cheat Expert kernel driver"), .kernelACE)
+
+        let vrOnlyJSON = """
+        {
+          "888002": {
+            "success": true,
+            "data": {
+              "name": "PCVR Arena",
+              "platforms": { "windows": true, "mac": false, "linux": false },
+              "categories": [{ "id": 54, "description": "VR Only" }],
+              "pc_requirements": { "recommended": "<ul><li>Memory: 16 GB RAM</li><li>Graphics: RTX 3060</li><li>Storage: 30 GB</li></ul>" }
+            }
+          }
+        }
+        """.data(using: .utf8)!
+        let vrParsed = try XCTUnwrap(SteamStoreSpecParser.parseProfile(appID: "888002", fallbackTitle: "VR", data: vrOnlyJSON))
+        XCTAssertEqual(vrParsed.antiCheat, .vrHeadsetOnly)
+        XCTAssertEqual(PlayabilityEngine.evaluate(profile: vrParsed, hardware: m4).verdict, .unsupported)
+
+        // 4. Native macOS direct launch environment sets SteamAppId/SteamGameId to bypass Steam profile chooser stall
+        let nativeEnv = LiveGameLauncherService.buildNativeMacOSLaunchEnvironment(
+            appID: "367520",
+            baseEnvironment: ["HOME": "/Users/test"]
+        )
+        XCTAssertEqual(nativeEnv["SteamAppId"], "367520")
+        XCTAssertEqual(nativeEnv["SteamGameId"], "367520")
+        XCTAssertEqual(nativeEnv["SteamOverlayGameId"], "367520")
+        XCTAssertEqual(nativeEnv["SteamEnv"], "1")
+        XCTAssertEqual(nativeEnv["HOME"], "/Users/test")
+
+        // 5. locateMacOSAppBundle discovers the .app cleanly inside steamapps/common/<installDir>
+        let tmpSteamapps = FileManager.default.temporaryDirectory.appendingPathComponent("steametal-hk-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tmpSteamapps) }
+        let hkApp = tmpSteamapps.appendingPathComponent("common/Hollow Knight/hollow_knight.app", isDirectory: true)
+        try FileManager.default.createDirectory(at: hkApp, withIntermediateDirectories: true)
+        let hkItem = GameLibraryItem(
+            id: "367520", title: "Hollow Knight", installed: true, tag: "Native",
+            fpsLabel: "120 FPS", engineLabel: "Native Metal", resolutionLabel: "1440p",
+            sizeLabel: "5.3 GB", playedDetail: "Played today", metaSummary: "Native Metal · 120 FPS",
+            cover: GameLibraryCatalog.coverSpec(forAppID: 367520),
+            installPlatform: .macOSNative, installDirName: "Hollow Knight", installLibraryPath: tmpSteamapps
+        )
+        XCTAssertEqual(LiveGameLauncherService.locateMacOSAppBundle(for: hkItem)?.lastPathComponent, "hollow_knight.app")
     }
 }
