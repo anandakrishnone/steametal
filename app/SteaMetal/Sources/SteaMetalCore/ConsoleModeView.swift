@@ -12,17 +12,22 @@ public enum ConsoleFrameLimitOption: String, CaseIterable, Sendable, Equatable, 
 }
 
 public enum ConsoleMenuRow: Int, CaseIterable, Sendable, Equatable, Identifiable {
+    case download = -1
     case controller = 0
     case performanceHUD = 1
     case frameLimit = 2
     case volume = 3
 
     public var id: Int { rawValue }
+
+    public static let standardRows: [ConsoleMenuRow] = [.controller, .performanceHUD, .frameLimit, .volume]
+    public static let allRowsWithDownload: [ConsoleMenuRow] = [.download, .controller, .performanceHUD, .frameLimit, .volume]
 }
 
 public enum ConsoleMenuActivationOutcome: Sendable, Equatable {
     case openControllerTune
     case updatedSetting
+    case toggleDownload
 }
 
 public enum ConsoleGraphicsEngine: String, CaseIterable, Sendable, Equatable, Identifiable {
@@ -94,6 +99,12 @@ public enum ConsoleSystemUpdateStage: Sendable, Equatable {
 public struct ConsoleModeState: Sendable, Equatable {
     public var isActive: Bool
     public var activeTab: HomeNavTab
+    public var isAllGamesOpen: Bool
+    public var allGamesFilter: GameLibraryFilter
+    public var allGamesSearchQuery: String
+    public var allGamesFocusIndex: Int
+    public var allGamesSearchRequestID: Int
+    public var allGamesColumns: Int
     public var performanceSubTab: PerformanceSubTab
     public var systemFocusIndex: Int
     public var graphicsEngine: ConsoleGraphicsEngine
@@ -115,6 +126,10 @@ public struct ConsoleModeState: Sendable, Equatable {
     public init(
         isActive: Bool = false,
         activeTab: HomeNavTab = .library,
+        isAllGamesOpen: Bool = false,
+        allGamesFilter: GameLibraryFilter = .all,
+        allGamesSearchQuery: String = "",
+        allGamesFocusIndex: Int = 0,
         performanceSubTab: PerformanceSubTab = .live,
         systemFocusIndex: Int = 0,
         graphicsEngine: ConsoleGraphicsEngine = .autoMetal,
@@ -131,6 +146,12 @@ public struct ConsoleModeState: Sendable, Equatable {
     ) {
         self.isActive = isActive
         self.activeTab = activeTab
+        self.isAllGamesOpen = isAllGamesOpen
+        self.allGamesFilter = allGamesFilter
+        self.allGamesSearchQuery = allGamesSearchQuery
+        self.allGamesFocusIndex = max(0, allGamesFocusIndex)
+        self.allGamesSearchRequestID = 0
+        self.allGamesColumns = 4
         self.performanceSubTab = performanceSubTab
         self.systemFocusIndex = max(0, min(ConsoleSystemRow.allCases.count - 1, systemFocusIndex))
         self.graphicsEngine = graphicsEngine
@@ -138,12 +159,53 @@ public struct ConsoleModeState: Sendable, Equatable {
         self.shaderCacheSizeLabel = shaderCacheSizeLabel
         self.systemUpdateStage = systemUpdateStage
         self.isMenuOpen = isMenuOpen
-        self.menuFocusIndex = max(0, min(ConsoleMenuRow.allCases.count - 1, menuFocusIndex))
+        self.menuFocusIndex = max(ConsoleMenuRow.download.rawValue, min(ConsoleMenuRow.volume.rawValue, menuFocusIndex))
         self.isPerformanceHUDEnabled = isPerformanceHUDEnabled
         self.frameLimit = frameLimit
         self.volumeLevel = max(0.0, min(1.0, Double(volumePercent) / 100.0))
         self.heroDirection = heroDirection >= 0 ? 1 : -1
         self.toastMessage = toastMessage
+    }
+
+    public mutating func openAllGames(focusedIndex: Int = 0) {
+        activeTab = .library
+        isAllGamesOpen = true
+        allGamesFocusIndex = max(0, focusedIndex)
+    }
+
+    public mutating func closeAllGames() {
+        isAllGamesOpen = false
+        allGamesSearchQuery = ""
+    }
+
+    public mutating func cycleAllGamesFilter(delta: Int) {
+        let opts = GameLibraryFilter.allCases
+        guard let idx = opts.firstIndex(of: allGamesFilter), !opts.isEmpty else { return }
+        let next = ((idx + delta) % opts.count + opts.count) % opts.count
+        allGamesFilter = opts[next]
+        allGamesFocusIndex = 0
+    }
+
+    /// Moves focus inside the 2D Shelf-Down All Games grid.
+    /// Returns `false` when moving up from the top row so callers smoothly return to Cinema Shelf.
+    @discardableResult
+    public mutating func moveAllGamesFocus(
+        deltaRow: Int,
+        deltaCol: Int,
+        columns: Int,
+        itemCount: Int
+    ) -> Bool {
+        guard itemCount > 0 else { return false }
+        let cols = max(1, columns)
+        let current = max(0, min(itemCount - 1, allGamesFocusIndex))
+        if deltaRow < 0 && current < cols {
+            isAllGamesOpen = false
+            return false
+        }
+        var next = current + deltaRow * cols + deltaCol
+        next = max(0, min(itemCount - 1, next))
+        allGamesFocusIndex = next
+        return true
     }
 
     public mutating func setVolumeContinuous(_ fraction: Double) {
@@ -170,6 +232,8 @@ public struct ConsoleModeState: Sendable, Equatable {
         isActive.toggle()
         if !isActive {
             isMenuOpen = false
+            isAllGamesOpen = false
+            allGamesSearchQuery = ""
             toastMessage = nil
         }
     }
@@ -179,6 +243,9 @@ public struct ConsoleModeState: Sendable, Equatable {
         guard let idx = tabs.firstIndex(of: activeTab), !tabs.isEmpty else { return }
         let next = ((idx + delta) % tabs.count + tabs.count) % tabs.count
         activeTab = tabs[next]
+        if activeTab != .library {
+            isAllGamesOpen = false
+        }
     }
 
     public mutating func stepPerformanceSubTab(delta: Int) {
@@ -205,16 +272,18 @@ public struct ConsoleModeState: Sendable, Equatable {
         shaderCacheCleared.toggle()
     }
 
-    public mutating func moveMenuFocus(delta: Int) {
-        let count = ConsoleMenuRow.allCases.count
-        menuFocusIndex = ((menuFocusIndex + delta) % count + count) % count
+    public mutating func moveMenuFocus(delta: Int, includeDownload: Bool = false) {
+        let rows = includeDownload ? ConsoleMenuRow.allRowsWithDownload : ConsoleMenuRow.standardRows
+        let currentIdx = rows.firstIndex(of: focusedRow) ?? 0
+        let nextIdx = ((currentIdx + delta) % rows.count + rows.count) % rows.count
+        menuFocusIndex = rows[nextIdx].rawValue
     }
 
     /// Steps Performance HUD (Row 1), Frame Limit (Row 2), or Volume (Row 3) horizontally via D-Pad / Stick Left-Right.
     public mutating func stepFocusedMenuSetting(delta: Int) {
         let step = delta >= 0 ? 1 : -1
         switch focusedRow {
-        case .controller:
+        case .download, .controller:
             break
         case .performanceHUD:
             isPerformanceHUDEnabled.toggle()
@@ -233,6 +302,8 @@ public struct ConsoleModeState: Sendable, Equatable {
     @discardableResult
     public mutating func activateFocusedMenuRow() -> ConsoleMenuActivationOutcome {
         switch focusedRow {
+        case .download:
+            return .toggleDownload
         case .controller:
             isMenuOpen = false
             return .openControllerTune
@@ -365,6 +436,7 @@ public struct ConsoleModeView: View {
     @Namespace private var perfSubPillNamespace
     @Namespace private var systemFocusNamespace
     @Namespace private var consoleEngineTubeNamespace
+    @Namespace private var allGamesFilterNamespace
 
     public let games: [GameLibraryItem]
     @Binding public var activeGameIndex: Int
@@ -383,8 +455,14 @@ public struct ConsoleModeView: View {
     public let isGpuGuardEnabled: Bool
     public let signedInAccountName: String?
     public let isLibrarySyncing: Bool
+    public let activeInstall: ActiveInstallSnapshot?
+    public let showInstallCompletionBanner: Bool
     public let onPlayGame: (GameLibraryItem) -> Void
     public let onCheckGame: (GameLibraryItem) -> Void
+    public let onTogglePauseInstall: () -> Void
+    public let onCancelInstall: () -> Void
+    public let onPlayCompletedInstall: () -> Void
+    public let onDismissInstallCompletionBanner: () -> Void
     public let onOpenControllerTune: () -> Void
     public let onActivateSystemRow: (ConsoleSystemRow) -> Void
     public let onSelectGraphicsEngine: ((ConsoleGraphicsEngine) -> Void)?
@@ -405,6 +483,7 @@ public struct ConsoleModeView: View {
     @State private var isConsoleClearingShaderCache: Bool = false
     @State private var consoleDisplayedShaderCacheGB: Double? = nil
     @State private var consoleClearCacheTask: Task<Void, Never>? = nil
+    @FocusState private var isAllGamesSearchFocused: Bool
 
     public init(
         games: [GameLibraryItem],
@@ -424,8 +503,14 @@ public struct ConsoleModeView: View {
         isGpuGuardEnabled: Bool = true,
         signedInAccountName: String? = nil,
         isLibrarySyncing: Bool = false,
+        activeInstall: ActiveInstallSnapshot? = nil,
+        showInstallCompletionBanner: Bool = false,
         onPlayGame: @escaping (GameLibraryItem) -> Void = { _ in },
         onCheckGame: @escaping (GameLibraryItem) -> Void = { _ in },
+        onTogglePauseInstall: @escaping () -> Void = {},
+        onCancelInstall: @escaping () -> Void = {},
+        onPlayCompletedInstall: @escaping () -> Void = {},
+        onDismissInstallCompletionBanner: @escaping () -> Void = {},
         onOpenControllerTune: @escaping () -> Void = {},
         onActivateSystemRow: @escaping (ConsoleSystemRow) -> Void = { _ in },
         onSelectGraphicsEngine: ((ConsoleGraphicsEngine) -> Void)? = nil,
@@ -449,8 +534,14 @@ public struct ConsoleModeView: View {
         self.isGpuGuardEnabled = isGpuGuardEnabled
         self.signedInAccountName = signedInAccountName
         self.isLibrarySyncing = isLibrarySyncing
+        self.activeInstall = activeInstall
+        self.showInstallCompletionBanner = showInstallCompletionBanner
         self.onPlayGame = onPlayGame
         self.onCheckGame = onCheckGame
+        self.onTogglePauseInstall = onTogglePauseInstall
+        self.onCancelInstall = onCancelInstall
+        self.onPlayCompletedInstall = onPlayCompletedInstall
+        self.onDismissInstallCompletionBanner = onDismissInstallCompletionBanner
         self.onOpenControllerTune = onOpenControllerTune
         self.onActivateSystemRow = onActivateSystemRow
         self.onSelectGraphicsEngine = onSelectGraphicsEngine
@@ -634,26 +725,67 @@ public struct ConsoleModeView: View {
         return nil
     }
 
+    private var filteredAllGames: [IndexedGameLibraryItem] {
+        GameLibrarySearchEngine.filter(
+            games: shelfGames,
+            filter: state.allGamesFilter,
+            query: state.allGamesSearchQuery
+        )
+    }
+
+    private var focusedAllGamesItem: GameLibraryItem? {
+        let items = filteredAllGames
+        guard !items.isEmpty else { return activeGame }
+        let idx = max(0, min(items.count - 1, state.allGamesFocusIndex))
+        return items[idx].game
+    }
+
+    private var backdropGame: GameLibraryItem? {
+        if state.activeTab == .library && state.isAllGamesOpen {
+            return focusedAllGamesItem ?? activeGame
+        }
+        return activeGame
+    }
+
+    private var activeShelfInstall: ActiveInstallSnapshot? {
+        guard let activeInstall,
+              !activeInstall.isCompleted,
+              let activeGame,
+              activeInstall.game.id == activeGame.id else {
+            return nil
+        }
+        return activeInstall
+    }
+
     // MARK: - Root Console Mode Layout
 
     public var body: some View {
-        ZStack {
+        let isDimmedBackdrop = state.activeTab != .library || state.isAllGamesOpen
+        let showMatteCompletion = showInstallCompletionBanner && !state.isMenuOpen && activeInstall?.isCompleted == true
+
+        return ZStack {
             ConsoleModeSpec.theaterBg
                 .ignoresSafeArea()
 
-            // Persistent active-game Cinema backdrop + smooth ambient dim/blur on Performance & System
-            if let game = activeGame {
-                heroBackdropLayer(game: game, dimmedForUtilityTab: state.activeTab != .library)
+            // Persistent active-game Cinema backdrop + smooth ambient dim/blur for All Games, Performance & System
+            if let game = backdropGame {
+                heroBackdropLayer(game: game, dimmedForUtilityTab: isDimmedBackdrop)
+                    .environment(\.steametalAnimationsSuspended, state.isMenuOpen)
             }
 
             VStack(spacing: 0) {
                 topConsoleHUD
 
-                // Crossfading Console Sub-Panes (Library | Performance | System)
+                // Crossfading Console Sub-Panes (Library Shelf <-> Shelf-Down All Games | Performance | System)
                 ZStack {
                     if state.activeTab == .library {
-                        cinemaShelfPane
-                            .transition(Self.fastCrossfadeTransition)
+                        if state.isAllGamesOpen {
+                            consoleAllGamesPane
+                                .transition(.opacity.combined(with: .offset(y: 22)))
+                        } else {
+                            cinemaShelfPane
+                                .transition(.opacity.combined(with: .offset(y: -18)))
+                        }
                     } else if state.activeTab == .performance {
                         consolePerformancePane
                             .transition(Self.fastCrossfadeTransition)
@@ -664,15 +796,37 @@ public struct ConsoleModeView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .animation(isSnapshot ? nil : .easeOut(duration: 0.24), value: state.activeTab)
+                .animation(isSnapshot ? nil : .spring(response: 0.34, dampingFraction: 0.86), value: state.isAllGamesOpen)
+            }
+            .environment(\.steametalAnimationsSuspended, state.isMenuOpen)
+
+            // Matte obsidian off-game completion banner anchored directly beneath top-right Bell
+            if showMatteCompletion, let completed = activeInstall {
+                VStack {
+                    HStack {
+                        Spacer()
+                        InstallCompletionBannerView(
+                            game: completed.game,
+                            forceDark: true,
+                            onPlay: onPlayCompletedInstall,
+                            onDismiss: onDismissInstallCompletionBanner
+                        )
+                    }
+                    .padding(.top, (66.0 * cs).rounded())
+                    .padding(.trailing, edgePadding)
+                    Spacer()
+                }
+                .transition(.opacity.combined(with: .offset(y: -10)))
+                .zIndex(29)
             }
 
-            // Zero-Occlusion Flush Steam Navy Popups for Performance (top-right) & System (bottom-right)
+            // Zero-Occlusion Flush Popups for Performance (top-right) & System (bottom-right)
             if !state.isMenuOpen, state.activeTab != .library, let popupItem = activeConsolePopupItem {
                 consoleUtilityPopupHost(item: popupItem)
                     .zIndex(28)
             }
 
-            // Locked [M]enu (`03 Split Header` Center Focus Overlay)
+            // Locked Unified [M]enu (`03 Split Header` Center Focus Overlay + Embedded Live Download Strip)
             if state.isMenuOpen {
                 consoleMenuOverlay
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
@@ -683,6 +837,7 @@ public struct ConsoleModeView: View {
         .preferredColorScheme(.dark)
         .animation(isSnapshot ? nil : .spring(response: 0.36, dampingFraction: 0.84), value: state.isMenuOpen)
         .animation(isSnapshot ? nil : .easeOut(duration: 0.20), value: state.toastMessage)
+        .animation(isSnapshot ? nil : .spring(response: 0.32, dampingFraction: 0.84), value: showMatteCompletion)
         .onChange(of: state.systemUpdateStage) { _, nextStage in
             guard !isSnapshot else { return }
             if (nextStage == .checking || {
@@ -776,13 +931,33 @@ public struct ConsoleModeView: View {
     // MARK: - Dual-Buffer Hero Key Art Backdrop + Ambient Tab Dim
 
     private func heroBackdropLayer(game: GameLibraryItem, dimmedForUtilityTab: Bool) -> some View {
-        ZStack {
+        let backdropInstall: ActiveInstallSnapshot? = {
+            guard !dimmedForUtilityTab,
+                  let activeInstall,
+                  !activeInstall.isCompleted,
+                  activeInstall.game.id == game.id else {
+                return nil
+            }
+            return activeInstall
+        }()
+
+        return ZStack {
             heroArtworkImage(for: game)
                 .id(game.id)
                 .scaleEffect(dimmedForUtilityTab ? 1.06 : 1.0)
                 .blur(radius: dimmedForUtilityTab ? 22 : 0)
                 .transition(.opacity)
                 .animation(isSnapshot ? nil : .easeOut(duration: 0.28), value: game.id)
+
+            if let backdropInstall {
+                ProgressiveClarityFrostOverlay(
+                    game: game,
+                    progress: backdropInstall.progress,
+                    isPaused: backdropInstall.isPaused,
+                    blurRadius: 7.0
+                )
+                .transition(.opacity)
+            }
 
             // Cinema theater readability gradient scrim (top HUD + rich dark shelf floor)
             LinearGradient(
@@ -797,7 +972,7 @@ public struct ConsoleModeView: View {
                 endPoint: .bottom
             )
 
-            // Smooth 90% ambient OLED dim + soft blur for Performance & System sub-panes
+            // Smooth ambient OLED dim + soft blur for All Games, Performance & System sub-panes
             Group {
                 if isSnapshot {
                     ConsoleModeSpec.ambientTabDimFill
@@ -834,7 +1009,7 @@ public struct ConsoleModeView: View {
     // MARK: - Top Minimal Console HUD
 
     private var topConsoleHUD: some View {
-        let sideWidth = (200.0 * cs).rounded()
+        let sideWidth = (240.0 * cs).rounded()
         return HStack(spacing: (16.0 * cs).rounded()) {
             // Left: SteaMetal Glyph + Wordmark
             HStack(spacing: (10.0 * cs).rounded()) {
@@ -910,8 +1085,8 @@ public struct ConsoleModeView: View {
 
             Spacer(minLength: 12)
 
-            // Right: Active Controller Battery (or Mac Keyboard) + Clock
-            HStack(spacing: (16.0 * cs).rounded()) {
+            // Right: Active Controller (or Keyboard) + Clock + Live Bell / Gliding Download Capsule
+            HStack(spacing: (14.0 * cs).rounded()) {
                 Button {
                     toggleMenu(true)
                 } label: {
@@ -938,12 +1113,65 @@ public struct ConsoleModeView: View {
                 .accessibilityLabel("Open Console Menu")
 
                 consoleClockText
+
+                consoleBellStatusCapsule
             }
             .frame(width: sideWidth, alignment: .trailing)
         }
         .padding(.horizontal, edgePadding)
         .padding(.top, (26.0 * cs).rounded())
         .padding(.bottom, (10.0 * cs).rounded())
+    }
+
+    private var consoleBellStatusCapsule: some View {
+        let hasActiveDownload = activeInstall != nil && activeInstall?.isCompleted == false
+        let viewingActiveOnStage = activeShelfInstall != nil && state.activeTab == .library && !state.isAllGamesOpen && !state.isMenuOpen
+        let showGlidingCapsule = hasActiveDownload && !viewingActiveOnStage
+        let showRing = (hasActiveDownload || activeInstall?.isCompleted == true) && !showGlidingCapsule
+        let ringProgress = activeInstall?.progress ?? 0.0
+        let capsuleText: String = {
+            guard let snap = activeInstall else { return "" }
+            return snap.isPaused ? "Paused" : "\(snap.roundedPercent)%"
+        }()
+        let bellSize = (32.0 * cs).rounded()
+
+        return Button {
+            toggleMenu(!state.isMenuOpen)
+        } label: {
+            ZStack {
+                HStack(spacing: showGlidingCapsule ? (6.0 * cs).rounded() : 0) {
+                    NotificationBellIconView(size: (14.5 * cs).rounded())
+                        .foregroundStyle(ConsoleModeSpec.theaterInk)
+
+                    if showGlidingCapsule {
+                        Text(capsuleText)
+                            .font(.system(size: 12.0 * cs, weight: .semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(ConsoleModeSpec.theaterInk)
+                            .lineLimit(1)
+                            .transition(.opacity)
+                    }
+                }
+                .padding(.horizontal, showGlidingCapsule ? (11.0 * cs).rounded() : 0)
+                .frame(minWidth: bellSize, minHeight: bellSize)
+                .frame(height: bellSize)
+                .background(Capsule().fill(Color.white.opacity(0.10)))
+
+                if showRing {
+                    Circle()
+                        .stroke(Color.white.opacity(0.18), lineWidth: 1.8)
+                        .frame(width: bellSize, height: bellSize)
+                    Circle()
+                        .trim(from: 0, to: CGFloat(max(0.0, min(1.0, ringProgress))))
+                        .stroke(Color.white, style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .frame(width: bellSize, height: bellSize)
+                }
+            }
+        }
+        .buttonStyle(FlatTactileButtonStyle(pressedScale: 0.94))
+        .animation(isSnapshot ? nil : .spring(response: 0.32, dampingFraction: 0.84), value: showGlidingCapsule)
+        .accessibilityLabel("Console Downloads and Menu")
     }
 
     @ViewBuilder
@@ -975,47 +1203,91 @@ public struct ConsoleModeView: View {
             Spacer(minLength: 20)
 
             if let game = activeGame {
-                // Hero Header Row: Official Game Logo + Clean Last Played ONLY (Left) | Action Pills (Right)
+                let heroInstall = activeShelfInstall
+                let isInstallingFocused = heroInstall != nil
+                let isPausedFocused = heroInstall?.isPaused == true
+                let primaryIsSilk = !(isInstallingFocused && !isPausedFocused)
+                let showSplitSize = !game.installed && !isInstallingFocused && GameLibraryItem.isConcreteSizeLabel(game.sizeLabel)
+
+                // Hero Header Row: Locked Pure Game Logo + Compact 416pt Hero Lockup (Left) | Tight Action Pills (Right)
                 HStack(alignment: .bottom, spacing: (24.0 * cs).rounded()) {
                     VStack(alignment: .leading, spacing: (8.0 * cs).rounded()) {
                         gameLogoLockup(game: game)
 
-                        Text(game.consoleLastPlayedLabel)
-                            .font(.system(size: 12.5 * cs, weight: .medium))
-                            .foregroundStyle(ConsoleModeSpec.theaterMuted)
+                        if let heroInstall {
+                            consoleHeroInstallLockup(snapshot: heroInstall)
+                                .transition(.opacity.combined(with: .offset(y: 6)))
+                        }
                     }
                     .id(game.id)
                     .transition(.opacity)
                     .animation(isSnapshot ? nil : .easeOut(duration: 0.20), value: game.id)
+                    .animation(isSnapshot ? nil : .spring(response: 0.32, dampingFraction: 0.84), value: isInstallingFocused)
 
                     Spacer(minLength: 20)
 
                     HStack(spacing: (10.0 * cs).rounded()) {
-                        // Silk-White flat Play / Install pill
+                        // Primary [A] Pill: Locked Hairline Split (Install | 64.5 GB) / Play / Pause / Resume (14pt/18pt tight padding)
                         Button {
-                            onPlayGame(game)
+                            if isInstallingFocused {
+                                onTogglePauseInstall()
+                            } else {
+                                onPlayGame(game)
+                            }
                         } label: {
                             HStack(spacing: (8.0 * cs).rounded()) {
                                 ConsoleInputPromptView(
                                     glyph: .a,
                                     inputMode: activeInputMode,
-                                    size: (21.0 * cs).rounded(),
-                                    onLightSurface: true
+                                    size: (19.0 * cs).rounded(),
+                                    onLightSurface: primaryIsSilk
                                 )
-                                Text(game.primaryActionLabel)
-                                    .font(.system(size: 14.0 * cs, weight: .semibold))
+                                if isInstallingFocused {
+                                    Text(isPausedFocused ? "Resume" : "Pause")
+                                        .font(.system(size: 13.5 * cs, weight: primaryIsSilk ? .semibold : .medium))
+                                } else if game.installed {
+                                    Text("Play")
+                                        .font(.system(size: 14.0 * cs, weight: .semibold, design: .rounded))
+                                } else {
+                                    Text("Install")
+                                        .font(.system(size: 14.0 * cs, weight: .semibold, design: .rounded))
+                                    if showSplitSize {
+                                        Rectangle()
+                                            .fill(ConsoleModeSpec.silkWhiteInk.opacity(0.16))
+                                            .frame(width: 1, height: (14.0 * cs).rounded())
+                                            .padding(.horizontal, 2)
+                                        Text(game.sizeLabel)
+                                            .font(.system(size: 12.5 * cs, weight: .medium, design: .rounded))
+                                            .monospacedDigit()
+                                            .foregroundStyle(ConsoleModeSpec.silkWhiteInk.opacity(0.58))
+                                    }
+                                }
                             }
-                            .foregroundStyle(ConsoleModeSpec.silkWhiteInk)
-                            .padding(.leading, (16.0 * cs).rounded())
-                            .padding(.trailing, (22.0 * cs).rounded())
+                            .foregroundStyle(primaryIsSilk ? ConsoleModeSpec.silkWhiteInk : ConsoleModeSpec.theaterInk)
+                            .padding(.leading, (14.0 * cs).rounded())
+                            .padding(.trailing, (18.0 * cs).rounded())
                             .frame(height: actionPillHeight)
-                            .background(Capsule().fill(ConsoleModeSpec.silkWhiteFill))
+                            .background {
+                                if primaryIsSilk {
+                                    Capsule().fill(ConsoleModeSpec.silkWhiteFill)
+                                } else {
+                                    Capsule()
+                                        .fill(ConsoleModeSpec.mattePillFill)
+                                        .overlay(
+                                            Capsule().strokeBorder(ConsoleModeSpec.mattePillBorder, lineWidth: 1)
+                                        )
+                                }
+                            }
                         }
                         .buttonStyle(FlatTactileButtonStyle(pressedScale: 0.96))
 
-                        // Flat matte obsidian Check pill (opens PlayabilityReportSheetView)
+                        // Secondary [X] Pill: Check <-> Flat Matte Monochrome Cancel (zero red hover)
                         Button {
-                            onCheckGame(game)
+                            if isInstallingFocused {
+                                onCancelInstall()
+                            } else {
+                                onCheckGame(game)
+                            }
                         } label: {
                             HStack(spacing: (8.0 * cs).rounded()) {
                                 ConsoleInputPromptView(
@@ -1024,8 +1296,8 @@ public struct ConsoleModeView: View {
                                     size: (19.0 * cs).rounded(),
                                     onLightSurface: false
                                 )
-                                Text("Check")
-                                    .font(.system(size: 13.0 * cs, weight: .medium))
+                                Text(isInstallingFocused ? "Cancel" : "Check")
+                                    .font(.system(size: 13.5 * cs, weight: .medium))
                             }
                             .foregroundStyle(ConsoleModeSpec.theaterInk)
                             .padding(.leading, (14.0 * cs).rounded())
@@ -1042,7 +1314,7 @@ public struct ConsoleModeView: View {
                         }
                         .buttonStyle(FlatTactileButtonStyle(pressedScale: 0.96))
 
-                        // Flat matte obsidian Menu pill (opens [M]enu)
+                        // Flat matte obsidian Menu pill (opens Unified [M]enu)
                         Button {
                             toggleMenu(true)
                         } label: {
@@ -1054,7 +1326,7 @@ public struct ConsoleModeView: View {
                                     onLightSurface: false
                                 )
                                 Text("Menu")
-                                    .font(.system(size: 13.0 * cs, weight: .medium))
+                                    .font(.system(size: 13.5 * cs, weight: .medium))
                             }
                             .foregroundStyle(ConsoleModeSpec.theaterInk)
                             .padding(.leading, (14.0 * cs).rounded())
@@ -1072,15 +1344,16 @@ public struct ConsoleModeView: View {
                         .buttonStyle(FlatTactileButtonStyle(pressedScale: 0.96))
                     }
                     .overlay(alignment: .bottomTrailing) {
-                        // Locked Flush Action Column: docked exactly 10pt above Play / Check / Menu, flush right
-                        if !state.isMenuOpen, let popupItem = activeConsolePopupItem {
+                        if !state.isMenuOpen, !showInstallCompletionBanner, let popupItem = activeConsolePopupItem {
                             consoleFlushPopupCard(popupItem)
                                 .padding(.bottom, actionPillHeight + SteamNavyPopupSpec.consoleFlushLibraryGapAboveActions)
                         }
                     }
                     .padding(.bottom, 4)
+                    .animation(isSnapshot ? nil : .spring(response: 0.30, dampingFraction: 0.84), value: isInstallingFocused)
+                    .animation(isSnapshot ? nil : .spring(response: 0.30, dampingFraction: 0.84), value: isPausedFocused)
                 }
-                .padding(.bottom, (22.0 * cs).rounded())
+                .padding(.bottom, (20.0 * cs).rounded())
 
                 // Bottom Poster Shelf: exact 1/6th live display width scrolling smoothly across the full library
                 if isSnapshot {
@@ -1135,19 +1408,31 @@ public struct ConsoleModeView: View {
                     .padding(.bottom, (12.0 * cs).rounded())
                 }
 
-                // Bottom Whisper Hints
+                // Bottom Whisper Hints (Zero item counters, crisp 1D Browse + Push Down All Games)
                 HStack {
-                    HStack(spacing: (8.0 * cs).rounded()) {
-                        ConsoleInputPromptView(
-                            glyph: .dpad,
-                            inputMode: activeInputMode,
-                            size: (18.0 * cs).rounded(),
-                            onLightSurface: false,
-                            compactKeyboard: true
-                        )
-                        Text("Browse Library (\(clampedShelfIndex + 1) / \(shelfGames.count))")
-                            .font(.system(size: 11.5 * cs, weight: .medium).monospacedDigit())
-                            .foregroundStyle(ConsoleModeSpec.theaterMuted)
+                    HStack(spacing: (18.0 * cs).rounded()) {
+                        HStack(spacing: (7.0 * cs).rounded()) {
+                            ConsoleHorizontalBrowseBadge(isKeyboard: isUsingKeyboard, size: (18.0 * cs).rounded())
+                            Text("Browse")
+                                .font(.system(size: 11.5 * cs, weight: .medium))
+                                .foregroundStyle(ConsoleModeSpec.theaterMuted)
+                        }
+
+                        if !shelfGames.isEmpty {
+                            Button {
+                                openShelfDownAllGames()
+                            } label: {
+                                HStack(spacing: (7.0 * cs).rounded()) {
+                                    ConsoleDownPromptBadge(isKeyboard: isUsingKeyboard, size: (18.0 * cs).rounded())
+                                    Text("All Games")
+                                        .font(.system(size: 11.5 * cs, weight: .medium))
+                                        .foregroundStyle(ConsoleModeSpec.theaterMuted)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Open All Games")
+                        }
                     }
 
                     Spacer()
@@ -1173,6 +1458,506 @@ public struct ConsoleModeView: View {
         }
         .padding(.horizontal, edgePadding)
         .padding(.bottom, (22.0 * cs).rounded())
+    }
+
+    // MARK: - Locked 02 Hero Lockup Telemetry (416pt Compact Bar Under Game Logo)
+
+    private func consoleHeroInstallLockup(snapshot: ActiveInstallSnapshot) -> some View {
+        VStack(spacing: (8.0 * cs).rounded()) {
+            HStack(alignment: .bottom, spacing: (14.0 * cs).rounded()) {
+                VStack(alignment: .leading, spacing: (2.0 * cs).rounded()) {
+                    Text("\(snapshot.roundedPercent)%")
+                        .font(.system(size: (28.0 * cs).rounded(), weight: .semibold, design: .rounded))
+                        .tracking(-0.8 * cs)
+                        .monospacedDigit()
+                        .foregroundStyle(ConsoleModeSpec.theaterInk)
+                        .lineLimit(1)
+
+                    Text(snapshot.downloadedOfTotalLabel)
+                        .font(.system(size: (11.5 * cs).rounded(), weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(ConsoleModeSpec.theaterMuted)
+                        .lineLimit(1)
+                }
+                .fixedSize(horizontal: true, vertical: false)
+
+                FrostedSignalBarsView(
+                    barCount: 20,
+                    barMaxWidth: 3.6 * cs,
+                    isAnimating: !snapshot.isPaused && !snapshot.isCompleted,
+                    energy: (snapshot.isPaused || snapshot.isCompleted) ? 0.0 : 1.0
+                )
+                .frame(maxWidth: .infinity)
+                .frame(height: (28.0 * cs).rounded())
+                .animation(isSnapshot ? nil : .easeOut(duration: 0.28), value: snapshot.isPaused)
+
+                VStack(alignment: .trailing, spacing: (2.0 * cs).rounded()) {
+                    if snapshot.isPaused {
+                        Text("Paused")
+                            .font(.system(size: (13.5 * cs).rounded(), weight: .medium))
+                            .foregroundStyle(ConsoleModeSpec.theaterInk.opacity(0.74))
+                            .lineLimit(1)
+                    } else {
+                        Text(snapshot.etaLabel)
+                            .font(.system(size: (16.0 * cs).rounded(), weight: .medium, design: .rounded))
+                            .tracking(-0.3 * cs)
+                            .monospacedDigit()
+                            .foregroundStyle(ConsoleModeSpec.theaterInk)
+                            .lineLimit(1)
+
+                        Text(snapshot.speedLabel)
+                            .font(.system(size: (11.5 * cs).rounded(), weight: .medium))
+                            .monospacedDigit()
+                            .foregroundStyle(ConsoleModeSpec.theaterMuted)
+                            .lineLimit(1)
+                    }
+                }
+                .frame(minWidth: (68.0 * cs).rounded(), alignment: .trailing)
+            }
+
+            InstallSpecularTrackView(
+                progress: snapshot.progress,
+                isPaused: snapshot.isPaused,
+                height: 2.5
+            )
+        }
+        .frame(width: min((416.0 * cs).rounded(), max(300, viewport.size.width * 0.42)))
+    }
+
+    // MARK: - Locked 01 Shelf-Down All Games Grid (4-Column OLED Library Grid Inside Console Mode)
+
+    private var localizedTriggerLabels: (left: String, right: String) {
+        if isUsingKeyboard {
+            return ("Q", "E")
+        }
+        let style = activeDevice?.effectivePromptStyle ?? promptStyle
+        switch style {
+        case .playstation:
+            return ("L2", "R2")
+        case .nintendo:
+            return ("ZL", "ZR")
+        case .xbox, .auto:
+            return ("LT", "RT")
+        }
+    }
+
+    private var consoleAllGamesPane: some View {
+        let items = filteredAllGames
+        let colCount = max(3, min(4, SteaMetalViewport.allGamesColumns(for: viewport.size.width - edgePadding * 2)))
+        let columns = Array(
+            repeating: GridItem(.flexible(minimum: 150), spacing: (15.0 * cs).rounded()),
+            count: colCount
+        )
+        let clampedGridFocus = items.isEmpty ? 0 : max(0, min(items.count - 1, state.allGamesFocusIndex))
+        let triggers = localizedTriggerLabels
+
+        return VStack(spacing: 0) {
+            // Top Toolbar: Gliding Filter Tube (All | Installed | Not Installed) + Flat Search Pill (Zero Item Counters)
+            HStack(spacing: (16.0 * cs).rounded()) {
+                HStack(spacing: (10.0 * cs).rounded()) {
+                    ConsoleTriggerPromptPill(label: triggers.left, isKeyboard: isUsingKeyboard, scale: cs)
+
+                    HStack(spacing: 2) {
+                        ForEach(GameLibraryFilter.allCases) { option in
+                            let isSelected = state.allGamesFilter == option
+                            Button {
+                                if isSnapshot {
+                                    state.allGamesFilter = option
+                                    state.allGamesFocusIndex = 0
+                                } else {
+                                    withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                                        state.allGamesFilter = option
+                                        state.allGamesFocusIndex = 0
+                                    }
+                                }
+                            } label: {
+                                Text(option.rawValue)
+                                    .font(.system(size: 12.5 * cs, weight: isSelected ? .semibold : .medium))
+                                    .foregroundStyle(isSelected ? ConsoleModeSpec.silkWhiteInk : ConsoleModeSpec.theaterMuted)
+                                    .padding(.horizontal, (14.0 * cs).rounded())
+                                    .frame(height: (28.0 * cs).rounded())
+                                    .background {
+                                        if isSelected {
+                                            Capsule()
+                                                .fill(ConsoleModeSpec.silkWhiteFill)
+                                                .matchedGeometryEffect(id: "consoleAllGamesFilterThumb", in: allGamesFilterNamespace)
+                                        }
+                                    }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(3)
+                    .background(
+                        Capsule()
+                            .fill(Color.white.opacity(0.06))
+                            .overlay(Capsule().strokeBorder(Color.white.opacity(0.10), lineWidth: 1))
+                    )
+
+                    ConsoleTriggerPromptPill(label: triggers.right, isKeyboard: isUsingKeyboard, scale: cs)
+                }
+
+                Spacer(minLength: 16)
+
+                HStack(spacing: (9.0 * cs).rounded()) {
+                    if isUsingKeyboard {
+                        ConsoleTriggerPromptPill(label: "/", isKeyboard: true, scale: cs)
+                    } else {
+                        ConsoleInputPromptView(
+                            glyph: .y,
+                            inputMode: activeInputMode,
+                            size: (18.0 * cs).rounded(),
+                            onLightSurface: false,
+                            compactKeyboard: true
+                        )
+                    }
+
+                    ZStack(alignment: .leading) {
+                        if state.allGamesSearchQuery.isEmpty {
+                            Text("Search library")
+                                .font(.system(size: 12.5 * cs, weight: .medium))
+                                .foregroundStyle(ConsoleModeSpec.theaterInk.opacity(0.38))
+                                .allowsHitTesting(false)
+                        }
+                        if !isSnapshot {
+                            TextField("", text: $state.allGamesSearchQuery)
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 12.5 * cs, weight: .medium))
+                                .foregroundStyle(ConsoleModeSpec.theaterInk)
+                                .focused($isAllGamesSearchFocused)
+                        }
+                    }
+
+                    if !state.allGamesSearchQuery.isEmpty {
+                        Button {
+                            state.allGamesSearchQuery = ""
+                            state.allGamesFocusIndex = 0
+                        } label: {
+                            Text("×")
+                                .font(.system(size: 14 * cs, weight: .medium))
+                                .foregroundStyle(ConsoleModeSpec.theaterMuted)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Clear search")
+                    }
+                }
+                .padding(.horizontal, (12.0 * cs).rounded())
+                .frame(width: (236.0 * cs).rounded(), height: (36.0 * cs).rounded())
+                .background(
+                    Capsule()
+                        .fill(Color.white.opacity(isAllGamesSearchFocused ? 0.10 : 0.06))
+                        .overlay(
+                            Capsule().strokeBorder(
+                                Color.white.opacity(isAllGamesSearchFocused ? 0.26 : 0.10),
+                                lineWidth: 1
+                            )
+                        )
+                )
+                .onChange(of: state.allGamesSearchRequestID) { _, _ in
+                    guard !isSnapshot else { return }
+                    isAllGamesSearchFocused = true
+                }
+            }
+            .padding(.top, (8.0 * cs).rounded())
+            .padding(.bottom, (12.0 * cs).rounded())
+
+            // 4-Column 16:10 OLED Poster Grid with Generous Inner Focus Padding + Smooth Bottom Fade Mask
+            if items.isEmpty {
+                VStack(spacing: 12) {
+                    Spacer()
+                    Text("No matching games in library")
+                        .font(.system(size: 14 * cs, weight: .medium))
+                        .foregroundStyle(ConsoleModeSpec.theaterMuted)
+                    Spacer()
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if isSnapshot {
+                snapshotConsoleAllGamesGrid(
+                    items: items,
+                    colCount: colCount,
+                    clampedGridFocus: clampedGridFocus
+                )
+                .padding(.top, 10)
+                .padding(.horizontal, 8)
+                .padding(.bottom, 34)
+                .padding(.horizontal, -8)
+                .padding(.top, -6)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .clipped()
+                .mask(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black, location: 0.0),
+                            .init(color: .black, location: 0.86),
+                            .init(color: .clear, location: 1.0)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+            } else {
+                ScrollViewReader { scrollProxy in
+                    ScrollView(.vertical, showsIndicators: false) {
+                        LazyVGrid(columns: columns, spacing: (15.0 * cs).rounded()) {
+                            ForEach(Array(items.enumerated()), id: \.element.id) { gridIdx, entry in
+                                consoleAllGamesCard(
+                                    entry: entry,
+                                    gridIdx: gridIdx,
+                                    isFocused: gridIdx == clampedGridFocus
+                                )
+                                .id(entry.id)
+                            }
+                        }
+                        .padding(.top, 10)
+                        .padding(.horizontal, 8)
+                        .padding(.bottom, 34)
+                    }
+                    .padding(.horizontal, -8)
+                    .padding(.top, -6)
+                    .mask(
+                        LinearGradient(
+                            stops: [
+                                .init(color: .black, location: 0.0),
+                                .init(color: .black, location: 0.86),
+                                .init(color: .clear, location: 1.0)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .onChange(of: clampedGridFocus) { _, nextIdx in
+                        guard !isSnapshot, items.indices.contains(nextIdx) else { return }
+                        withAnimation(.easeOut(duration: 0.20)) {
+                            scrollProxy.scrollTo(items[nextIdx].id, anchor: .center)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+
+            // Bottom Whisper Bar: Vector 4-Way Navigate + (A) Open + (B) Cinema Shelf | (Home) Exit Console
+            HStack {
+                HStack(spacing: (18.0 * cs).rounded()) {
+                    HStack(spacing: (7.0 * cs).rounded()) {
+                        ConsoleFourWayPromptBadge(isKeyboard: isUsingKeyboard, size: (19.0 * cs).rounded())
+                        Text("Navigate")
+                    }
+
+                    HStack(spacing: (7.0 * cs).rounded()) {
+                        ConsoleInputPromptView(
+                            glyph: .a,
+                            inputMode: activeInputMode,
+                            size: (18.0 * cs).rounded(),
+                            onLightSurface: false,
+                            compactKeyboard: true
+                        )
+                        Text("Open")
+                    }
+
+                    Button {
+                        closeShelfDownAllGames()
+                    } label: {
+                        HStack(spacing: (7.0 * cs).rounded()) {
+                            ConsoleInputPromptView(
+                                glyph: .b,
+                                inputMode: activeInputMode,
+                                size: (18.0 * cs).rounded(),
+                                onLightSurface: false,
+                                compactKeyboard: true
+                            )
+                            Text("Cinema Shelf")
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Spacer()
+
+                Button(action: onExitConsoleMode) {
+                    HStack(spacing: (8.0 * cs).rounded()) {
+                        ConsoleInputPromptView(
+                            glyph: .home,
+                            inputMode: activeInputMode,
+                            size: (18.0 * cs).rounded(),
+                            onLightSurface: false,
+                            compactKeyboard: true,
+                            useDesktopShortcut: true
+                        )
+                        Text("Exit Console")
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            .font(.system(size: 11.5 * cs, weight: .medium))
+            .foregroundStyle(ConsoleModeSpec.theaterMuted)
+            .padding(.top, (8.0 * cs).rounded())
+        }
+        .padding(.horizontal, edgePadding)
+        .padding(.bottom, (18.0 * cs).rounded())
+        .onAppear {
+            if state.allGamesColumns != colCount {
+                state.allGamesColumns = colCount
+            }
+        }
+        .onChange(of: colCount) { _, nextCols in
+            if state.allGamesColumns != nextCols {
+                state.allGamesColumns = nextCols
+            }
+        }
+    }
+
+    private func snapshotConsoleAllGamesGrid(
+        items: [IndexedGameLibraryItem],
+        colCount: Int,
+        clampedGridFocus: Int
+    ) -> some View {
+        let rows = stride(from: 0, to: items.count, by: colCount).map { start in
+            Array(items[start..<min(start + colCount, items.count)])
+        }
+        return VStack(spacing: (15.0 * cs).rounded()) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { rowIdx, row in
+                HStack(spacing: (15.0 * cs).rounded()) {
+                    ForEach(Array(row.enumerated()), id: \.element.id) { colIdx, entry in
+                        let gridIdx = rowIdx * colCount + colIdx
+                        consoleAllGamesCard(
+                            entry: entry,
+                            gridIdx: gridIdx,
+                            isFocused: gridIdx == clampedGridFocus
+                        )
+                        .frame(maxWidth: .infinity)
+                    }
+                    if row.count < colCount {
+                        ForEach(0..<(colCount - row.count), id: \.self) { _ in
+                            Color.clear
+                                .aspectRatio(16.0 / 10.0, contentMode: .fit)
+                                .frame(maxWidth: .infinity)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func consoleAllGamesCard(
+        entry: IndexedGameLibraryItem,
+        gridIdx: Int,
+        isFocused: Bool
+    ) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        let cardInstall: ActiveInstallSnapshot? = {
+            guard let activeInstall, !activeInstall.isCompleted, activeInstall.game.id == entry.game.id else {
+                return nil
+            }
+            return activeInstall
+        }()
+
+        return Button {
+            if isFocused {
+                selectShelfGame(entry.index)
+                closeShelfDownAllGames()
+            } else {
+                if isSnapshot {
+                    state.allGamesFocusIndex = gridIdx
+                } else {
+                    withAnimation(.easeOut(duration: 0.18)) {
+                        state.allGamesFocusIndex = gridIdx
+                    }
+                }
+            }
+        } label: {
+            ZStack(alignment: .bottom) {
+                heroArtworkImage(for: entry.game)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                if let cardInstall {
+                    ProgressiveClarityFrostOverlay(
+                        game: entry.game,
+                        progress: cardInstall.progress,
+                        isPaused: cardInstall.isPaused,
+                        blurRadius: 4.5
+                    )
+                }
+
+                LinearGradient(
+                    stops: [
+                        .init(color: Color(hex: 0x050609, opacity: 0.06), location: 0.0),
+                        .init(color: Color(hex: 0x050609, opacity: 0.22), location: 0.52),
+                        .init(color: Color(hex: 0x050609, opacity: 0.92), location: 1.0)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+
+                HStack(spacing: 8) {
+                    Text(entry.game.title)
+                        .font(.system(size: 13.5 * cs, weight: .semibold, design: .rounded))
+                        .tracking(-0.22 * cs)
+                        .foregroundStyle(Color.white)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                    if let cardInstall {
+                        Text(cardInstall.isPaused ? "Paused" : "\(cardInstall.roundedPercent)%")
+                            .font(.system(size: 11 * cs, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(Color.white)
+                            .padding(.horizontal, 9)
+                            .frame(height: 22)
+                            .background(Capsule().fill(Color.white.opacity(0.18)))
+                    }
+                }
+                .padding(.horizontal, 13)
+                .padding(.bottom, cardInstall != nil ? 14 : 12)
+
+                if let cardInstall {
+                    InstallSpecularTrackView(
+                        progress: cardInstall.progress,
+                        isPaused: cardInstall.isPaused,
+                        height: 2.0
+                    )
+                    .padding(.horizontal, 13)
+                    .padding(.bottom, 6)
+                }
+            }
+            .aspectRatio(16.0 / 10.0, contentMode: .fit)
+            .clipShape(shape)
+            .overlay(
+                shape.strokeBorder(
+                    isFocused ? Color.white : Color.white.opacity(0.10),
+                    lineWidth: isFocused ? 2.0 : 1.5
+                )
+            )
+            .scaleEffect(isFocused ? 1.015 : 1.0)
+            .offset(y: isFocused ? -4 : 0)
+            .shadow(color: Color.black.opacity(isFocused ? 0.62 : 0.0), radius: isFocused ? 16 : 0, x: 0, y: isFocused ? 10 : 0)
+            .zIndex(isFocused ? 3 : 1)
+            .animation(isSnapshot ? nil : .easeOut(duration: 0.20), value: isFocused)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(entry.game.title)
+    }
+
+    private func openShelfDownAllGames() {
+        if isSnapshot {
+            state.openAllGames(focusedIndex: clampedShelfIndex)
+        } else {
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                state.openAllGames(focusedIndex: clampedShelfIndex)
+            }
+        }
+    }
+
+    private func closeShelfDownAllGames() {
+        isAllGamesSearchFocused = false
+        if isSnapshot {
+            state.closeAllGames()
+        } else {
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                state.closeAllGames()
+            }
+        }
     }
 
     @ViewBuilder
@@ -1228,6 +2013,13 @@ public struct ConsoleModeView: View {
 
     private func shelfPosterTile(item: GameLibraryItem, isFocused: Bool, tileHeight: CGFloat) -> some View {
         let shape = RoundedRectangle(cornerRadius: ConsoleModeSpec.shelfTileRadius, style: .continuous)
+        let tileInstall: ActiveInstallSnapshot? = {
+            guard let activeInstall, !activeInstall.isCompleted, activeInstall.game.id == item.id, !isFocused else {
+                return nil
+            }
+            return activeInstall
+        }()
+
         return ZStack(alignment: .bottomLeading) {
             Group {
                 if !isSnapshot, let headerURL = item.localHeaderURL, let nsImage = SteamImageCache.shared.image(for: headerURL) {
@@ -1245,6 +2037,15 @@ public struct ConsoleModeView: View {
             .frame(maxWidth: .infinity)
             .frame(height: tileHeight)
             .clipped()
+
+            if let tileInstall {
+                ProgressiveClarityFrostOverlay(
+                    game: item,
+                    progress: tileInstall.progress,
+                    isPaused: tileInstall.isPaused,
+                    blurRadius: 3.5
+                )
+            }
 
             if isFocused {
                 LinearGradient(
@@ -1272,7 +2073,17 @@ public struct ConsoleModeView: View {
                     .foregroundStyle(Color.white.opacity(isFocused ? 0.96 : 0.78))
                     .lineLimit(1)
                     .padding(.horizontal, 10)
-                    .padding(.bottom, 8)
+                    .padding(.bottom, tileInstall != nil ? 12 : 8)
+            }
+
+            if let tileInstall {
+                InstallSpecularTrackView(
+                    progress: tileInstall.progress,
+                    isPaused: tileInstall.isPaused,
+                    height: 2.0
+                )
+                .padding(.horizontal, 9)
+                .padding(.bottom, 6)
             }
         }
         .frame(height: tileHeight)
@@ -2269,8 +3080,40 @@ public struct ConsoleModeView: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Menu")
 
-                // 03 Split Header: Dedicated Controller Row (56pt) + Hairline + 3 Live Control Rows (48pt)
+                // Locked Unified [M]enu: Reachable Art-Bleed Download Strip (when installing/done) + Controller & Control Rows
                 VStack(spacing: 0) {
+                    if let activeInstall {
+                        let isDownloadFocused = state.focusedRow == .download
+                        ArtBleedDownloadStripView(
+                            snapshot: activeInstall,
+                            onTogglePause: onTogglePauseInstall,
+                            onCancel: onCancelInstall,
+                            onPlay: {
+                                toggleMenu(false)
+                                onPlayCompletedInstall()
+                            }
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                                .strokeBorder(
+                                    isDownloadFocused ? ConsoleModeSpec.silkWhiteFill : Color.clear,
+                                    lineWidth: isDownloadFocused ? 2.0 : 0
+                                )
+                        )
+                        .offset(y: isDownloadFocused ? -1 : 0)
+                        .contentShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+                        .onTapGesture {
+                            state.menuFocusIndex = ConsoleMenuRow.download.rawValue
+                        }
+                        .padding(.bottom, 12)
+
+                        Rectangle()
+                            .fill(ConsoleModeSpec.menuHairline)
+                            .frame(height: 1)
+                            .padding(.horizontal, 8)
+                            .padding(.bottom, 12)
+                    }
+
                     menuControllerRow
 
                     Rectangle()
@@ -2286,11 +3129,25 @@ public struct ConsoleModeView: View {
                     }
                 }
 
-                // Compact Bottom Footer (Exit to Desktop lives strictly here, never a full-width menu row)
-                HStack(spacing: 24) {
-                    HStack(spacing: 6) {
-                        ConsoleInputPromptView(glyph: .a, inputMode: activeInputMode, size: 16, onLightSurface: false, compactKeyboard: true)
-                        Text("Select")
+                // Compact Bottom Footer (Context-aware prompts when download strip is focused)
+                HStack(spacing: 22) {
+                    if state.focusedRow == .download, let inst = activeInstall {
+                        HStack(spacing: 6) {
+                            ConsoleInputPromptView(glyph: .a, inputMode: activeInputMode, size: 16, onLightSurface: false, compactKeyboard: true)
+                            Text(inst.isCompleted ? "Play" : (inst.isPaused ? "Resume" : "Pause"))
+                        }
+
+                        if !inst.isCompleted {
+                            HStack(spacing: 6) {
+                                ConsoleInputPromptView(glyph: .x, inputMode: activeInputMode, size: 16, onLightSurface: false, compactKeyboard: true)
+                                Text("Cancel")
+                            }
+                        }
+                    } else {
+                        HStack(spacing: 6) {
+                            ConsoleInputPromptView(glyph: .a, inputMode: activeInputMode, size: 16, onLightSurface: false, compactKeyboard: true)
+                            Text("Select")
+                        }
                     }
 
                     Button {
@@ -2351,7 +3208,7 @@ public struct ConsoleModeView: View {
                         .lineLimit(1)
 
                     if isUsingKeyboard {
-                        Text("No controller connected · Pair Bluetooth")
+                        Text("No controller connected")
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(secondaryColor)
                             .lineLimit(1)
@@ -2411,11 +3268,11 @@ public struct ConsoleModeView: View {
         let statusColor: Color = {
             if isFocused {
                 return state.isPerformanceHUDEnabled
-                    ? ConsoleModeSpec.okEmeraldFocused
+                    ? ConsoleModeSpec.silkWhiteInk
                     : ConsoleModeSpec.silkWhiteInk.opacity(0.50)
             }
             return state.isPerformanceHUDEnabled
-                ? ConsoleModeSpec.okEmerald
+                ? ConsoleModeSpec.theaterInk
                 : ConsoleModeSpec.theaterInk.opacity(0.44)
         }()
 
@@ -2631,5 +3488,151 @@ private struct ConsoleTuneSlidersGlyph: Shape {
         path.addLine(to: CGPoint(x: 20 * sx, y: 17 * sy))
         path.addEllipse(in: CGRect(x: 8 * sx, y: 15 * sy, width: 4 * sx, height: 4 * sy))
         return path
+    }
+}
+
+// MARK: - Crisp Console All Games Prompt Glyphs (Vector Down, 4-Way D-Pad & Triggers)
+
+private struct ConsoleDownPromptBadge: View {
+    let isKeyboard: Bool
+    let size: CGFloat
+
+    var body: some View {
+        ZStack {
+            if isKeyboard {
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(Color.white.opacity(0.08))
+                    .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Color.white.opacity(0.28), lineWidth: 1))
+                Text("↓")
+                    .font(.system(size: size * 0.56, weight: .bold))
+                    .foregroundStyle(ConsoleModeSpec.theaterInk)
+            } else {
+                Circle()
+                    .fill(Color.white.opacity(0.08))
+                    .overlay(Circle().strokeBorder(Color.white.opacity(0.36), lineWidth: 1.4))
+                Canvas { context, canvasSize in
+                    let w = canvasSize.width
+                    let h = canvasSize.height
+                    var p = Path()
+                    p.move(to: CGPoint(x: w * 0.5, y: h * 0.25))
+                    p.addLine(to: CGPoint(x: w * 0.5, y: h * 0.74))
+                    p.move(to: CGPoint(x: w * 0.28, y: h * 0.52))
+                    p.addLine(to: CGPoint(x: w * 0.5, y: h * 0.75))
+                    p.addLine(to: CGPoint(x: w * 0.72, y: h * 0.52))
+                    context.stroke(p, with: .color(ConsoleModeSpec.theaterInk), style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+                }
+                .padding(3)
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+private struct ConsoleHorizontalBrowseBadge: View {
+    let isKeyboard: Bool
+    let size: CGFloat
+
+    var body: some View {
+        if isKeyboard {
+            Text("← →")
+                .font(.system(size: max(9, size * 0.50), weight: .bold))
+                .foregroundStyle(ConsoleModeSpec.theaterInk)
+                .padding(.horizontal, 6)
+                .frame(height: size)
+                .background(
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(Color.white.opacity(0.08))
+                        .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Color.white.opacity(0.28), lineWidth: 1))
+                )
+        } else {
+            ZStack {
+                Capsule()
+                    .fill(Color.white.opacity(0.08))
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.36), lineWidth: 1.4))
+                Canvas { context, canvasSize in
+                    let w = canvasSize.width
+                    let h = canvasSize.height
+                    var p = Path()
+                    // Left chevron
+                    p.move(to: CGPoint(x: w * 0.37, y: h * 0.30))
+                    p.addLine(to: CGPoint(x: w * 0.22, y: h * 0.50))
+                    p.addLine(to: CGPoint(x: w * 0.37, y: h * 0.70))
+                    // Right chevron
+                    p.move(to: CGPoint(x: w * 0.63, y: h * 0.30))
+                    p.addLine(to: CGPoint(x: w * 0.78, y: h * 0.50))
+                    p.addLine(to: CGPoint(x: w * 0.63, y: h * 0.70))
+                    context.stroke(
+                        p,
+                        with: .color(ConsoleModeSpec.theaterInk),
+                        style: StrokeStyle(lineWidth: 1.55, lineCap: .round, lineJoin: .round)
+                    )
+                }
+            }
+            .frame(width: (size * 1.55).rounded(), height: size)
+        }
+    }
+}
+
+private struct ConsoleFourWayPromptBadge: View {
+    let isKeyboard: Bool
+    let size: CGFloat
+
+    var body: some View {
+        if isKeyboard {
+            Text("←↑↓→")
+                .font(.system(size: max(9, size * 0.50), weight: .bold))
+                .foregroundStyle(ConsoleModeSpec.theaterInk)
+                .padding(.horizontal, 5)
+                .frame(height: size)
+                .background(
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(Color.white.opacity(0.08))
+                        .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Color.white.opacity(0.28), lineWidth: 1))
+                )
+        } else {
+            ZStack {
+                RoundedRectangle(cornerRadius: 5.5, style: .continuous)
+                    .fill(Color.white.opacity(0.08))
+                    .overlay(RoundedRectangle(cornerRadius: 5.5, style: .continuous).strokeBorder(Color.white.opacity(0.36), lineWidth: 1.4))
+                Canvas { context, canvasSize in
+                    let w = canvasSize.width
+                    let h = canvasSize.height
+                    let arm = w * 0.28
+                    let bar = w * 0.80
+                    let vRect = CGRect(x: (w - arm) * 0.5, y: (h - bar) * 0.5, width: arm, height: bar)
+                    let hRect = CGRect(x: (w - bar) * 0.5, y: (h - arm) * 0.5, width: bar, height: arm)
+                    context.fill(Path(roundedRect: vRect, cornerRadius: 1.1), with: .color(ConsoleModeSpec.theaterInk))
+                    context.fill(Path(roundedRect: hRect, cornerRadius: 1.1), with: .color(ConsoleModeSpec.theaterInk))
+                    // Subtle concave center pivot dimple so icon reads unmistakably as hardware D-pad
+                    let dimple = arm * 0.56
+                    let center = CGRect(x: (w - dimple) * 0.5, y: (h - dimple) * 0.5, width: dimple, height: dimple)
+                    context.fill(Path(ellipseIn: center), with: .color(ConsoleModeSpec.theaterBg.opacity(0.85)))
+                }
+                .padding(2.5)
+            }
+            .frame(width: size, height: size)
+        }
+    }
+}
+
+private struct ConsoleTriggerPromptPill: View {
+    let label: String
+    let isKeyboard: Bool
+    let scale: CGFloat
+
+    var body: some View {
+        Text(label)
+            .font(.system(size: (isKeyboard ? 10.0 : 9.5) * scale, weight: .bold))
+            .foregroundStyle(ConsoleModeSpec.theaterInk)
+            .padding(.horizontal, isKeyboard ? 6 : 7)
+            .frame(minWidth: (isKeyboard ? 19.0 : 26.0) * scale, minHeight: (18.0 * scale).rounded())
+            .background(
+                RoundedRectangle(cornerRadius: isKeyboard ? 5 : 6, style: .continuous)
+                    .fill(Color.white.opacity(0.08))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: isKeyboard ? 5 : 6, style: .continuous)
+                            .strokeBorder(Color.white.opacity(isKeyboard ? 0.28 : 0.36), lineWidth: isKeyboard ? 1 : 1.4)
+                    )
+            )
     }
 }
