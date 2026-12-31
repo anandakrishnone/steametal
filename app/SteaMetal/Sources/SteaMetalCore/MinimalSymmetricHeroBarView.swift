@@ -4,6 +4,9 @@ import SwiftUI
 
 public enum MinimalSymmetricHeroBarSpec {
     public static let wingWidth: CGFloat = 112.0
+    public static let installingWingWidth: CGFloat = 168.0
+    public static let primaryPillWidth: CGFloat = 188.0
+    public static let primaryPillHeight: CGFloat = 44.0
     public static let wingSpacing: CGFloat = 12.0
     public static let rightWingInnerSpacing: CGFloat = 10.0
     public static let titleFontSize: CGFloat = 42.0
@@ -27,33 +30,46 @@ public struct MinimalSymmetricHeroBarView: View {
     public let activeIndex: Int
     public let gameCount: Int
     public let installProgress: Double?
+    public let isInstallPaused: Bool
     /// Retained solely for source compatibility with legacy callers; unused by the locked `03` layout.
     @Binding public var isInfoExpanded: Bool
     public let onStepPrevious: () -> Void
     public let onStepNext: () -> Void
     public var onPlay: (() -> Void)?
     public var onTune: (() -> Void)?
+    public var onTogglePauseInstall: (() -> Void)?
+    public var onCancelInstall: (() -> Void)?
 
     public init(
         game: GameLibraryItem,
         activeIndex: Int = 0,
         gameCount: Int = 12,
         installProgress: Double? = nil,
+        isInstallPaused: Bool = false,
         isInfoExpanded: Binding<Bool> = .constant(false),
         onStepPrevious: @escaping () -> Void,
         onStepNext: @escaping () -> Void,
         onPlay: (() -> Void)? = nil,
-        onTune: (() -> Void)? = nil
+        onTune: (() -> Void)? = nil,
+        onTogglePauseInstall: (() -> Void)? = nil,
+        onCancelInstall: (() -> Void)? = nil
     ) {
         self.game = game
         self.activeIndex = activeIndex
         self.gameCount = gameCount
         self.installProgress = installProgress
+        self.isInstallPaused = isInstallPaused
         self._isInfoExpanded = isInfoExpanded
         self.onStepPrevious = onStepPrevious
         self.onStepNext = onStepNext
         self.onPlay = onPlay
         self.onTune = onTune
+        self.onTogglePauseInstall = onTogglePauseInstall
+        self.onCancelInstall = onCancelInstall
+    }
+
+    private var isActiveInstall: Bool {
+        !game.installed && installProgress != nil
     }
 
     private var stepState: CarouselStepButtonState {
@@ -63,7 +79,8 @@ public struct MinimalSymmetricHeroBarView: View {
     public var body: some View {
         let state = stepState
         let s = viewport.scale
-        let wingWidth = (MinimalSymmetricHeroBarSpec.wingWidth * s).rounded()
+        let baseWing = isActiveInstall ? MinimalSymmetricHeroBarSpec.installingWingWidth : MinimalSymmetricHeroBarSpec.wingWidth
+        let wingWidth = (baseWing * s).rounded()
         let wingSpacing = (MinimalSymmetricHeroBarSpec.wingSpacing * s).rounded()
         let rightWingGap = (MinimalSymmetricHeroBarSpec.rightWingInnerSpacing * s).rounded()
         let titleMaxWidth = min(viewport.contentMaxWidth, (980.0 * s).rounded())
@@ -78,12 +95,12 @@ public struct MinimalSymmetricHeroBarView: View {
                 slotHeight: titleSlotHeight
             )
 
-            // Grid-Locked Dead-Center Primary CTA (`x = 50%`):
-            // Left proportional wing (trailing): [<] when 2+ games
-            // Center: [ Play / Install ] primary pill
+            // Grid-Locked Dead-Center Primary CTA (`x = 50%`, 0.0pt shift across Play/Install/Pause/Resume):
+            // Left proportional wing (trailing): [<] + flat matte monochrome [Cancel] when installing
+            // Center: fixed-width [ Play / Install / Pause / Resume ] primary pill
             // Right proportional wing (leading): [Tune] + [>] when 2+ games
             HStack(spacing: wingSpacing) {
-                HStack(spacing: 0) {
+                HStack(spacing: rightWingGap) {
                     if state.showStepButtons {
                         stepCircleButton(
                             pointsRight: false,
@@ -93,6 +110,11 @@ public struct MinimalSymmetricHeroBarView: View {
                             action: onStepPrevious
                         )
                         .transition(.opacity.combined(with: .scale(scale: 0.72)))
+                    }
+
+                    if isActiveInstall {
+                        cancelInstallPillButton(scale: s)
+                            .transition(.opacity.combined(with: .scale(scale: 0.92)))
                     }
                 }
                 .frame(width: wingWidth, alignment: .trailing)
@@ -116,6 +138,8 @@ public struct MinimalSymmetricHeroBarView: View {
                 .frame(width: wingWidth, alignment: .leading)
             }
             .animation(isSnapshot ? nil : SteaMetalTheme.Motion.glide, value: state)
+            .animation(isSnapshot ? nil : SteaMetalTheme.Motion.glide, value: isActiveInstall)
+            .animation(isSnapshot ? nil : SteaMetalTheme.Motion.glide, value: isInstallPaused)
         }
         .id(game.id)
         .transition(.opacity)
@@ -141,13 +165,15 @@ public struct MinimalSymmetricHeroBarView: View {
                     maxHeight: slotHeight,
                     targetArea: 17_500.0 * s * s
                 )
+                let invertForLight = !theme.isDark && SteamImageCache.shared.isPredominantlyLightLogo(for: logoURL)
                 Image(nsImage: nsImage)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
+                    .modifier(ConditionalColorInvertModifier(active: invertForLight))
                     .frame(width: displaySize.width, height: displaySize.height, alignment: .center)
                     .shadow(
-                        color: Color.black.opacity(theme.isDark ? 0.45 : 0.42),
-                        radius: theme.isDark ? 10 : 6,
+                        color: Color.black.opacity(theme.isDark ? 0.45 : (invertForLight ? 0.0 : 0.22)),
+                        radius: theme.isDark ? 10 : 4,
                         x: 0,
                         y: theme.isDark ? 3 : 1
                     )
@@ -213,60 +239,96 @@ public struct MinimalSymmetricHeroBarView: View {
         .help("Check & Tune (I)")
     }
 
+    /// Locked flat matte monochrome Cancel pill (no X icon, no red tint).
+    private func cancelInstallPillButton(scale s: CGFloat) -> some View {
+        let height = (42.0 * s).rounded()
+        return Button {
+            onCancelInstall?()
+        } label: {
+            Text("Cancel")
+                .font(.system(size: 13.5 * s, weight: .medium))
+                .foregroundStyle(theme.primaryInk)
+                .padding(.horizontal, (18.0 * s).rounded())
+                .frame(height: height)
+                .background(
+                    Capsule()
+                        .fill(theme.softActionFill)
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(theme.pillSurfaceBorder, lineWidth: 1)
+                        )
+                )
+        }
+        .buttonStyle(FlatTactileButtonStyle(pressedScale: 0.95))
+        .accessibilityLabel("Cancel install")
+    }
+
     private func playPillButton(scale s: CGFloat) -> some View {
         let playGlyph = (13.0 * s).rounded()
         let downloadGlyph = (15.0 * s).rounded()
-        let clampedInstall = installProgress.map { max(0.0, min(1.0, $0)) }
-        let isInstalling = !game.installed && clampedInstall != nil
-        let installPct = Int(((clampedInstall ?? 0.0) * 100.0).rounded())
+        let isInstalling = isActiveInstall
+        let useMattePauseSurface = isInstalling && !isInstallPaused
+        let labelColor = useMattePauseSurface ? theme.primaryInk : theme.ctaForeground
+        let pillLabel: String = {
+            if isInstalling {
+                return isInstallPaused ? "Resume" : "Pause"
+            }
+            return game.primaryActionLabel
+        }()
 
         return Button {
-            if !isInstalling {
+            if isInstalling {
+                onTogglePauseInstall?()
+            } else {
                 onPlay?()
             }
         } label: {
             HStack(spacing: (10.0 * s).rounded()) {
-                if game.installed {
+                if isInstalling {
+                    if isInstallPaused {
+                        StripPlayTriangleGlyph()
+                            .fill(labelColor)
+                            .frame(width: (11.0 * s).rounded(), height: (11.0 * s).rounded())
+                    } else {
+                        StripPauseBarsGlyph()
+                            .fill(labelColor)
+                            .frame(width: (11.0 * s).rounded(), height: (11.0 * s).rounded())
+                    }
+                } else if game.installed {
                     HeroPlayTriangleGlyph()
-                        .fill(theme.ctaForeground)
+                        .fill(labelColor)
                         .frame(width: playGlyph, height: playGlyph)
                 } else {
                     HeroDownloadGlyph()
                         .stroke(
-                            isInstalling ? theme.primaryInk : theme.ctaForeground,
+                            labelColor,
                             style: StrokeStyle(lineWidth: 2.0 * min(1.15, max(0.92, s)), lineCap: .round, lineJoin: .round)
                         )
                         .frame(width: downloadGlyph, height: downloadGlyph)
                 }
-                Text(isInstalling ? "Installing \(installPct)%" : game.primaryActionLabel)
+                Text(pillLabel)
                     .font(.system(size: 15.0 * s, weight: .semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(isInstalling ? theme.primaryInk : theme.ctaForeground)
+                    .foregroundStyle(labelColor)
             }
-            .padding(.horizontal, (36.0 * s).rounded())
-            .padding(.vertical, (12.0 * s).rounded())
+            .frame(
+                width: (MinimalSymmetricHeroBarSpec.primaryPillWidth * s).rounded(),
+                height: (MinimalSymmetricHeroBarSpec.primaryPillHeight * s).rounded()
+            )
             .background {
-                if let progress = clampedInstall, isInstalling {
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(theme.softActionFill)
-                            Rectangle()
-                                .fill(Color(hex: 0x3B82F6).opacity(theme.isDark ? 0.42 : 0.28))
-                                .frame(width: max(8, geo.size.width * CGFloat(progress)))
-                                .animation(isSnapshot ? nil : .easeOut(duration: 0.24), value: progress)
-                        }
-                        .clipShape(Capsule())
+                if useMattePauseSurface {
+                    Capsule()
+                        .fill(theme.softActionFill)
                         .overlay(
-                            Capsule().strokeBorder(theme.primaryInk.opacity(0.16), lineWidth: 1)
+                            Capsule()
+                                .strokeBorder(theme.pillSurfaceBorder, lineWidth: 1)
                         )
-                    }
                 } else {
                     Capsule().fill(theme.ctaBackground)
                 }
             }
         }
         .buttonStyle(FlatTactileButtonStyle(pressedScale: 0.97))
-        .accessibilityLabel(isInstalling ? "Installing \(installPct) percent" : game.primaryActionLabel)
+        .accessibilityLabel(pillLabel)
     }
 }
 
@@ -328,6 +390,18 @@ private struct HeroChevronGlyph: Shape {
             path.addLine(to: CGPoint(x: 14.5 * sx, y: 18.0 * sy))
         }
         return path
+    }
+}
+
+private struct ConditionalColorInvertModifier: ViewModifier {
+    let active: Bool
+
+    func body(content: Content) -> some View {
+        if active {
+            content.colorInvert()
+        } else {
+            content
+        }
     }
 }
 

@@ -21,6 +21,8 @@ public struct CenterStageCarouselView: View {
     public var referenceViewportSize: CGSize?
     /// External 14pt damped spring rubber-band nudge applied when hitting bounded deck edges.
     public var boundaryBounceOffset: CGFloat
+    /// Active live install telemetry rendered directly on the matching focused hero card.
+    public var activeInstall: ActiveInstallSnapshot?
     public var onSelectActiveCard: ((GameLibraryItem) -> Void)?
 
     @State private var hoveredIndex: Int?
@@ -37,6 +39,7 @@ public struct CenterStageCarouselView: View {
         referenceWindowWidth: CGFloat? = nil,
         referenceViewportSize: CGSize? = nil,
         boundaryBounceOffset: CGFloat = 0,
+        activeInstall: ActiveInstallSnapshot? = nil,
         onSelectActiveCard: ((GameLibraryItem) -> Void)? = nil
     ) {
         self.games = games
@@ -44,6 +47,7 @@ public struct CenterStageCarouselView: View {
         self.referenceWindowWidth = referenceWindowWidth
         self.referenceViewportSize = referenceViewportSize
         self.boundaryBounceOffset = boundaryBounceOffset
+        self.activeInstall = activeInstall
         self.onSelectActiveCard = onSelectActiveCard
     }
 
@@ -101,12 +105,23 @@ public struct CenterStageCarouselView: View {
                     }()
 
                     if layout.absDistance <= 3 || !isSnapshot {
+                        let cardInstall: ActiveInstallSnapshot? = {
+                            guard layout.isActive,
+                                  let activeInstall,
+                                  activeInstall.game.id == game.id,
+                                  !activeInstall.isCompleted else {
+                                return nil
+                            }
+                            return activeInstall
+                        }()
+
                         CenterStageCarouselCard(
                             game: game,
                             cardSize: cardSize,
                             layout: layout,
                             isHovered: hoveredIndex == idx && !layout.isActive,
                             isDark: theme.isDark,
+                            activeInstall: cardInstall,
                             onTap: {
                                 if layout.isActive {
                                     onSelectActiveCard?(game)
@@ -213,6 +228,7 @@ private struct CenterStageCarouselCard: View {
     let layout: CarouselCardLayout
     let isHovered: Bool
     let isDark: Bool
+    let activeInstall: ActiveInstallSnapshot?
     let onTap: () -> Void
 
     private var cardShape: RoundedRectangle {
@@ -231,13 +247,21 @@ private struct CenterStageCarouselCard: View {
                 .allowsHitTesting(false)
             }
 
-            // Clipped 16:9 artwork + Soft Focus + Directional Cast-Shadow Recession Veil
+            // Clipped 16:9 artwork + Soft Focus + Directional Cast-Shadow Recession Veil + Locked 01 Frosted Signal Bars
             ZStack {
                 GameCoverArtView(game: game)
                     .frame(width: cardSize.width, height: cardSize.height)
                     .blur(radius: layout.blurRadius, opaque: true)
                     .colorMultiply(Color(white: layout.brightnessMultiplier))
                     .saturation(layout.saturation)
+
+                if let activeInstall, layout.isActive {
+                    DesktopHeroInstallOverlayView(
+                        snapshot: activeInstall,
+                        cardScale: max(0.78, min(1.18, cardSize.height / CarouselLayoutEngine.maxCardHeight))
+                    )
+                    .transition(.opacity)
+                }
 
                 if !layout.isActive {
                     DirectionalCastVeil(isLeftFlank: layout.isLeftFlank, isDark: isDark)
