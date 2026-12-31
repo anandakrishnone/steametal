@@ -240,7 +240,7 @@ public struct GameLibraryItem: Sendable, Identifiable, Equatable {
 public enum GameLibraryFilter: String, CaseIterable, Sendable, Identifiable {
     case all = "All"
     case installed = "Installed"
-    case cloud = "Owned"
+    case cloud = "Not Installed"
 
     public var id: String { rawValue }
 }
@@ -312,7 +312,7 @@ public enum GameLibrarySearchEngine {
         switch filter {
         case .cloud:
             return EmptyStateCopy(
-                message: "No uninstalled owned games in your library.",
+                message: "No uninstalled games in your library.",
                 resetButtonTitle: "Show all"
             )
         case .installed:
@@ -631,12 +631,16 @@ public final class SteamImageCache: @unchecked Sendable {
     public static let maxMemoryBudgetBytes = 128 * 1024 * 1024
 
     private let cache: NSCache<NSString, NSImage>
+    private let lightLogoCache: NSCache<NSString, NSNumber>
 
     private init() {
         let c = NSCache<NSString, NSImage>()
         c.countLimit = 192
         c.totalCostLimit = Self.maxMemoryBudgetBytes
         self.cache = c
+        let lc = NSCache<NSString, NSNumber>()
+        lc.countLimit = 192
+        self.lightLogoCache = lc
     }
 
     public func image(for url: URL) -> NSImage? {
@@ -660,6 +664,69 @@ public final class SteamImageCache: @unchecked Sendable {
         let trimmed = Self.trimTransparentMargins(from: raw)
         cache.setObject(trimmed, forKey: key, cost: Self.estimatedByteCost(of: trimmed))
         return trimmed
+    }
+
+    /// Returns `true` when visible opaque pixels of a Steam logo PNG are predominantly light monochrome
+    /// (e.g. white wordmarks designed for dark Steam hero banners) so Ceramic Light can invert them to crisp dark ink.
+    public func isPredominantlyLightLogo(for url: URL) -> Bool {
+        let key = ("light-logo::" + url.path) as NSString
+        if let cached = lightLogoCache.object(forKey: key) {
+            return cached.boolValue
+        }
+        guard let img = trimmedLogoImage(for: url) else { return false }
+        let result = Self.detectPredominantlyLightMonochrome(img)
+        lightLogoCache.setObject(NSNumber(value: result), forKey: key)
+        return result
+    }
+
+    public static func detectPredominantlyLightMonochrome(_ image: NSImage) -> Bool {
+        var proposedRect = CGRect(origin: .zero, size: image.size)
+        guard let cgImage = image.cgImage(forProposedRect: &proposedRect, context: nil, hints: nil) else {
+            return false
+        }
+        let sampleW = min(64, max(4, cgImage.width))
+        let sampleH = min(64, max(4, cgImage.height))
+        let bytesPerRow = sampleW * 4
+        var buffer = [UInt8](repeating: 0, count: bytesPerRow * sampleH)
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+        guard let ctx = CGContext(
+            data: &buffer,
+            width: sampleW,
+            height: sampleH,
+            bitsPerComponent: 8,
+            bytesPerRow: bytesPerRow,
+            space: colorSpace,
+            bitmapInfo: bitmapInfo
+        ) else {
+            return false
+        }
+        ctx.interpolationQuality = .low
+        ctx.draw(cgImage, in: CGRect(x: 0, y: 0, width: sampleW, height: sampleH))
+
+        var lumSum = 0.0
+        var satSum = 0.0
+        var opaqueCount = 0
+
+        for idx in stride(from: 0, to: buffer.count, by: 4) {
+            let a = Double(buffer[idx + 3]) / 255.0
+            guard a > 0.25 else { continue }
+            let r = min(1.0, (Double(buffer[idx]) / 255.0) / a)
+            let g = min(1.0, (Double(buffer[idx + 1]) / 255.0) / a)
+            let b = min(1.0, (Double(buffer[idx + 2]) / 255.0) / a)
+            let lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+            let maxC = max(r, max(g, b))
+            let minC = min(r, min(g, b))
+            let sat = maxC > 0.001 ? (maxC - minC) / maxC : 0.0
+            lumSum += lum
+            satSum += sat
+            opaqueCount += 1
+        }
+
+        guard opaqueCount > 0 else { return false }
+        let avgLum = lumSum / Double(opaqueCount)
+        let avgSat = satSum / Double(opaqueCount)
+        return avgLum >= 0.76 && avgSat <= 0.22
     }
 
     public static func estimatedByteCost(of image: NSImage) -> Int {
