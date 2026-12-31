@@ -14,6 +14,8 @@ public enum HomeKeyAction: Sendable, Equatable {
     case toggleConsoleMode
     case previousConsoleTab
     case nextConsoleTab
+    case previousFilter
+    case nextFilter
     case openAllGames
     case openCheck
     case openConsoleMenu
@@ -76,8 +78,10 @@ public enum HomeKeyAction: Sendable, Equatable {
         switch lowerUnmodified {
         case "[": return .previousConsoleTab
         case "]": return .nextConsoleTab
+        case "q": return .previousFilter
+        case "e": return .nextFilter
         case "/": return .openAllGames
-        case "i": return .openCheck
+        case "i", "x": return .openCheck
         case "m": return .openConsoleMenu
         case "c": return .toggleControllers
         case "n": return .toggleNotifications
@@ -110,6 +114,8 @@ public struct HomeStageView: View {
     public let isLibrarySyncing: Bool
     public let installingGameID: String?
     public let installingGameProgress: Double
+    public let activeInstall: ActiveInstallSnapshot?
+    public let showInstallCompletionBanner: Bool
     public let notificationActivities: [NotificationActivityItem]
     public let hasNotificationBadge: Bool
     public let isUpdateReadyBadge: Bool
@@ -138,6 +144,10 @@ public struct HomeStageView: View {
     public let controllerPromptStyle: ControllerPromptStyle
     public var onPlayGame: ((GameLibraryItem) -> Void)?
     public var onTuneGame: ((GameLibraryItem) -> Void)?
+    public var onTogglePauseInstall: (() -> Void)?
+    public var onCancelInstall: (() -> Void)?
+    public var onPlayCompletedInstall: (() -> Void)?
+    public var onDismissInstallCompletionBanner: (() -> Void)?
     public var onBrowseSteam: (() -> Void)?
     public var onSyncLibrary: (() -> Void)?
     public var onOpenBluetoothSettings: (() -> Void)?
@@ -194,6 +204,8 @@ public struct HomeStageView: View {
         isLibrarySyncing: Bool = false,
         installingGameID: String? = nil,
         installingGameProgress: Double = 0.0,
+        activeInstall: ActiveInstallSnapshot? = nil,
+        showInstallCompletionBanner: Bool = false,
         toastCenter: PopupToastCenter? = nil,
         activeTab: Binding<HomeNavTab>? = nil,
         consoleMode: Binding<ConsoleModeState>? = nil,
@@ -221,6 +233,10 @@ public struct HomeStageView: View {
         controllerPromptStyle: ControllerPromptStyle = .xbox,
         onPlayGame: ((GameLibraryItem) -> Void)? = nil,
         onTuneGame: ((GameLibraryItem) -> Void)? = nil,
+        onTogglePauseInstall: (() -> Void)? = nil,
+        onCancelInstall: (() -> Void)? = nil,
+        onPlayCompletedInstall: (() -> Void)? = nil,
+        onDismissInstallCompletionBanner: (() -> Void)? = nil,
         onBrowseSteam: (() -> Void)? = nil,
         onSyncLibrary: (() -> Void)? = nil,
         onOpenBluetoothSettings: (() -> Void)? = nil,
@@ -266,6 +282,8 @@ public struct HomeStageView: View {
         self.isLibrarySyncing = isLibrarySyncing
         self.installingGameID = installingGameID
         self.installingGameProgress = installingGameProgress
+        self.activeInstall = activeInstall
+        self.showInstallCompletionBanner = showInstallCompletionBanner
         self.toastCenter = toastCenter
         self.externalTabBinding = activeTab
         self.externalConsoleModeBinding = consoleMode
@@ -293,6 +311,10 @@ public struct HomeStageView: View {
         self.controllerPromptStyle = controllerPromptStyle
         self.onPlayGame = onPlayGame
         self.onTuneGame = onTuneGame
+        self.onTogglePauseInstall = onTogglePauseInstall
+        self.onCancelInstall = onCancelInstall
+        self.onPlayCompletedInstall = onPlayCompletedInstall
+        self.onDismissInstallCompletionBanner = onDismissInstallCompletionBanner
         self.onBrowseSteam = onBrowseSteam
         self.onSyncLibrary = onSyncLibrary
         self.onOpenBluetoothSettings = onOpenBluetoothSettings
@@ -359,6 +381,24 @@ public struct HomeStageView: View {
         return games[clampedActiveIndex]
     }
 
+    private var resolvedActiveInstall: ActiveInstallSnapshot? {
+        if let activeInstall { return activeInstall }
+        if let id = installingGameID, let match = games.first(where: { $0.id == id }) {
+            return ActiveInstallSnapshot(
+                game: match,
+                progress: installingGameProgress,
+                isPaused: false,
+                isCompleted: false
+            )
+        }
+        return nil
+    }
+
+    private var bellInstallProgress: Double? {
+        guard let inst = resolvedActiveInstall, !inst.isCompleted else { return nil }
+        return inst.progress
+    }
+
     private var effectiveAllGamesOpen: Bool {
         isAllGamesOpen && !games.isEmpty
     }
@@ -373,7 +413,7 @@ public struct HomeStageView: View {
             let isAnyDrawerOpen = isControllersPanelOpen || isNotificationsPanelOpen
             let isDesktopDrawerOpen = isAnyDrawerOpen && !isConsoleModeActive
             let hasModalOverlay = testerDevice != nil || playabilitySheetGame != nil
-            let hasConsoleOverlay = hasModalOverlay || isAnyDrawerOpen || effectiveAllGamesOpen
+            let hasConsoleOverlay = hasModalOverlay || isAnyDrawerOpen
             let hasDesktopOverlay = isDesktopDrawerOpen || hasModalOverlay
             let isDrawerOnlyOverlay = isDesktopDrawerOpen && !hasModalOverlay
             let headerEdgePadding = max(28, min(44, viewport.horizontalPadding))
@@ -391,6 +431,7 @@ public struct HomeStageView: View {
                         viewport: viewport,
                         hideRightHeaderActions: isDrawerOnlyOverlay
                     )
+                    .environment(\.steametalAnimationsSuspended, hasDesktopOverlay)
                     .blur(radius: hasDesktopOverlay ? 18 : 0)
                     .allowsHitTesting(!hasDesktopOverlay)
                     .animation(isSnapshot ? nil : SteaMetalTheme.Motion.glide, value: hasDesktopOverlay)
@@ -414,8 +455,20 @@ public struct HomeStageView: View {
                         isGpuGuardEnabled: isGpuGuardEnabled,
                         signedInAccountName: signedInAccountName,
                         isLibrarySyncing: isLibrarySyncing,
+                        activeInstall: resolvedActiveInstall,
+                        showInstallCompletionBanner: showInstallCompletionBanner,
                         onPlayGame: { game in onPlayGame?(game) },
                         onCheckGame: { game in onTuneGame?(game) },
+                        onTogglePauseInstall: { onTogglePauseInstall?() },
+                        onCancelInstall: { onCancelInstall?() },
+                        onPlayCompletedInstall: {
+                            if let onPlayCompletedInstall {
+                                onPlayCompletedInstall()
+                            } else if let doneGame = resolvedActiveInstall?.game {
+                                onPlayGame?(doneGame)
+                            }
+                        },
+                        onDismissInstallCompletionBanner: { onDismissInstallCompletionBanner?() },
                         onOpenControllerTune: {
                             if let dev = connectedDevices.first {
                                 onConfigureController?(dev)
@@ -444,6 +497,7 @@ public struct HomeStageView: View {
                             setConsoleModeActive(false)
                         }
                     )
+                    .environment(\.steametalAnimationsSuspended, hasConsoleOverlay)
                     .blur(radius: hasConsoleOverlay ? 18 : 0)
                     .allowsHitTesting(!hasConsoleOverlay)
                     .animation(isSnapshot ? nil : SteaMetalTheme.Motion.glide, value: hasConsoleOverlay)
@@ -451,27 +505,30 @@ public struct HomeStageView: View {
                     .zIndex(40)
                 }
 
-                if isConsoleModeActive && effectiveAllGamesOpen {
-                    ZStack {
-                        Color(hex: 0x050609, opacity: 0.90)
-                            .ignoresSafeArea()
-                        AllGamesLibraryView(
-                            games: games,
-                            activeGameIndex: clampedActiveIndex,
-                            filter: $libraryFilter,
-                            searchQuery: $librarySearchQuery,
-                            onBack: {
-                                setAllGamesOpen(false)
-                            },
-                            onPickGame: { idx in
-                                pickGameFromLibrary(idx)
+                if !isConsoleModeActive,
+                   showInstallCompletionBanner,
+                   !hasDesktopOverlay,
+                   let completed = resolvedActiveInstall,
+                   completed.isCompleted {
+                    InstallCompletionBannerView(
+                        game: completed.game,
+                        forceDark: false,
+                        onPlay: {
+                            if let onPlayCompletedInstall {
+                                onPlayCompletedInstall()
+                            } else {
+                                onPlayGame?(completed.game)
                             }
-                        )
-                        .padding(.top, 24)
-                    }
-                    .environment(\.steametalTheme, SteaMetalTheme(appearance: .dark))
-                    .transition(.opacity)
-                    .zIndex(54)
+                        },
+                        onDismiss: {
+                            onDismissInstallCompletionBanner?()
+                        }
+                    )
+                    .padding(.top, NotificationsDrawerSpec.topInset)
+                    .padding(.trailing, headerEdgePadding)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .zIndex(48)
                 }
 
                 if isNotificationsPanelOpen {
@@ -487,6 +544,7 @@ public struct HomeStageView: View {
                         drawerWidth: viewport.drawerWidth,
                         updateChecker: updateChecker ?? AutoUpdateChecker(),
                         activities: notificationActivities,
+                        activeInstall: resolvedActiveInstall,
                         consolePromptInputMode: isConsoleModeActive ? consoleInputMode : nil,
                         onClose: {
                             setNotificationsPanelOpen(false)
@@ -501,6 +559,20 @@ public struct HomeStageView: View {
                                 onActivateConsoleSystemRow(.updates)
                             } else {
                                 onCheckUpdatesNow?()
+                            }
+                        },
+                        onTogglePauseInstall: {
+                            onTogglePauseInstall?()
+                        },
+                        onCancelInstall: {
+                            onCancelInstall?()
+                        },
+                        onPlayInstalledGame: {
+                            setNotificationsPanelOpen(false)
+                            if let onPlayCompletedInstall {
+                                onPlayCompletedInstall()
+                            } else if let doneGame = resolvedActiveInstall?.game {
+                                onPlayGame?(doneGame)
                             }
                         }
                     )
@@ -556,6 +628,7 @@ public struct HomeStageView: View {
                         isNotificationsPanelOpen: isNotificationsPanelOpen,
                         hasNotificationBadge: hasNotificationBadge,
                         isUpdateReadyBadge: isUpdateReadyBadge,
+                        activeInstallProgress: bellInstallProgress,
                         isControllersPanelOpen: isControllersPanelOpen,
                         gameCount: currentTab == .library ? games.count : 0,
                         isControllerConnected: !connectedDevices.isEmpty,
@@ -718,6 +791,7 @@ public struct HomeStageView: View {
                 isNotificationsPanelOpen: isNotificationsPanelOpen,
                 hasNotificationBadge: hasNotificationBadge,
                 isUpdateReadyBadge: isUpdateReadyBadge,
+                activeInstallProgress: bellInstallProgress,
                 isControllersPanelOpen: isControllersPanelOpen,
                 gameCount: currentTab == .library ? games.count : 0,
                 isControllerConnected: !connectedDevices.isEmpty,
@@ -1039,7 +1113,11 @@ public struct HomeStageView: View {
             return true
         case .returnKey:
             if let game = activeGame {
-                onPlayGame?(game)
+                if let inst = resolvedActiveInstall, !inst.isCompleted, inst.game.id == game.id {
+                    onTogglePauseInstall?()
+                } else {
+                    onPlayGame?(game)
+                }
             }
             return true
         case .openAllGames:
@@ -1062,11 +1140,14 @@ public struct HomeStageView: View {
                 setNotificationsPanelOpen(false)
             } else if isControllersPanelOpen {
                 setControllersPanelOpen(false)
-            } else if effectiveAllGamesOpen {
-                setAllGamesOpen(false)
             } else if cur.isMenuOpen {
                 cur.isMenuOpen = false
                 consoleModeBinding.wrappedValue = cur
+            } else if cur.isAllGamesOpen {
+                withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                    cur.closeAllGames()
+                    consoleModeBinding.wrappedValue = cur
+                }
             } else if cur.activeTab == .performance && cur.performanceSubTab != .live {
                 cur.performanceSubTab = .live
                 consoleModeBinding.wrappedValue = cur
@@ -1079,14 +1160,14 @@ public struct HomeStageView: View {
             return true
         }
 
-        if action == .toggleNotifications && !effectiveAllGamesOpen {
+        if action == .toggleNotifications {
             cur.isMenuOpen = false
             consoleModeBinding.wrappedValue = cur
             toggleNotificationsPanel()
             return true
         }
 
-        if action == .toggleControllers && !effectiveAllGamesOpen {
+        if action == .toggleControllers {
             cur.isMenuOpen = false
             consoleModeBinding.wrappedValue = cur
             toggleControllersPanel()
@@ -1119,11 +1200,8 @@ public struct HomeStageView: View {
             return false
         }
 
-        if effectiveAllGamesOpen {
-            return false
-        }
-
         if cur.isMenuOpen {
+            let hasDownloadRow = resolvedActiveInstall != nil
             switch action {
             case .openConsoleMenu:
                 withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
@@ -1133,13 +1211,13 @@ public struct HomeStageView: View {
                 return true
             case .upArrow:
                 withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
-                    cur.moveMenuFocus(delta: -1)
+                    cur.moveMenuFocus(delta: -1, includeDownload: hasDownloadRow)
                     consoleModeBinding.wrappedValue = cur
                 }
                 return true
             case .downArrow:
                 withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
-                    cur.moveMenuFocus(delta: 1)
+                    cur.moveMenuFocus(delta: 1, includeDownload: hasDownloadRow)
                     consoleModeBinding.wrappedValue = cur
                 }
                 return true
@@ -1165,12 +1243,35 @@ public struct HomeStageView: View {
                     }
                 }
                 return true
+            case .openCheck:
+                if cur.focusedRow == .download, let inst = resolvedActiveInstall, !inst.isCompleted {
+                    onCancelInstall?()
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                        cur.menuFocusIndex = ConsoleMenuRow.controller.rawValue
+                        consoleModeBinding.wrappedValue = cur
+                    }
+                    return true
+                }
+                return false
             case .returnKey:
                 let outcome = cur.activateFocusedMenuRow()
                 withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
                     consoleModeBinding.wrappedValue = cur
                 }
-                if outcome == .openControllerTune {
+                if outcome == .toggleDownload, let inst = resolvedActiveInstall {
+                    if inst.isCompleted {
+                        cur.isMenuOpen = false
+                        cur.menuFocusIndex = ConsoleMenuRow.controller.rawValue
+                        consoleModeBinding.wrappedValue = cur
+                        if let onPlayCompletedInstall {
+                            onPlayCompletedInstall()
+                        } else {
+                            onPlayGame?(inst.game)
+                        }
+                    } else {
+                        onTogglePauseInstall?()
+                    }
+                } else if outcome == .openControllerTune {
                     if let dev = connectedDevices.first {
                         onConfigureController?(dev)
                     } else {
@@ -1183,8 +1284,96 @@ public struct HomeStageView: View {
             }
         }
 
+        // Locked 01 Shelf-Down Grid: Full 2D keyboard navigation inside Console Mode All Games
+        if cur.activeTab == .library && cur.isAllGamesOpen {
+            let filtered = GameLibrarySearchEngine.filter(
+                games: games,
+                filter: cur.allGamesFilter,
+                query: cur.allGamesSearchQuery
+            )
+            let cols = max(1, cur.allGamesColumns)
+            switch action {
+            case .openConsoleMenu:
+                withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+                    cur.isMenuOpen = true
+                    consoleModeBinding.wrappedValue = cur
+                }
+                return true
+            case .openAllGames:
+                cur.allGamesSearchRequestID += 1
+                consoleModeBinding.wrappedValue = cur
+                return true
+            case .previousFilter:
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                    cur.cycleAllGamesFilter(delta: -1)
+                    consoleModeBinding.wrappedValue = cur
+                }
+                return true
+            case .nextFilter:
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                    cur.cycleAllGamesFilter(delta: 1)
+                    consoleModeBinding.wrappedValue = cur
+                }
+                return true
+            case .previousConsoleTab:
+                withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+                    cur.closeAllGames()
+                    cur.switchTab(delta: -1)
+                    consoleModeBinding.wrappedValue = cur
+                }
+                return true
+            case .nextConsoleTab:
+                withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+                    cur.closeAllGames()
+                    cur.switchTab(delta: 1)
+                    consoleModeBinding.wrappedValue = cur
+                }
+                return true
+            case .leftArrow:
+                withAnimation(.easeOut(duration: 0.16)) {
+                    _ = cur.moveAllGamesFocus(deltaRow: 0, deltaCol: -1, columns: cols, itemCount: filtered.count)
+                    consoleModeBinding.wrappedValue = cur
+                }
+                return true
+            case .rightArrow:
+                withAnimation(.easeOut(duration: 0.16)) {
+                    _ = cur.moveAllGamesFocus(deltaRow: 0, deltaCol: 1, columns: cols, itemCount: filtered.count)
+                    consoleModeBinding.wrappedValue = cur
+                }
+                return true
+            case .upArrow:
+                withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                    _ = cur.moveAllGamesFocus(deltaRow: -1, deltaCol: 0, columns: cols, itemCount: filtered.count)
+                    consoleModeBinding.wrappedValue = cur
+                }
+                return true
+            case .downArrow:
+                withAnimation(.easeOut(duration: 0.16)) {
+                    _ = cur.moveAllGamesFocus(deltaRow: 1, deltaCol: 0, columns: cols, itemCount: filtered.count)
+                    consoleModeBinding.wrappedValue = cur
+                }
+                return true
+            case .returnKey:
+                let clamped = filtered.isEmpty ? 0 : max(0, min(filtered.count - 1, cur.allGamesFocusIndex))
+                if filtered.indices.contains(clamped) {
+                    let chosen = filtered[clamped].index
+                    withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
+                        activeGameIndex = chosen
+                        cur.closeAllGames()
+                        consoleModeBinding.wrappedValue = cur
+                    }
+                }
+                return true
+            default:
+                return false
+            }
+        }
+
         if action == .openAllGames && !games.isEmpty {
-            setAllGamesOpen(true)
+            withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
+                cur.openAllGames(focusedIndex: clampedActiveIndex)
+                consoleModeBinding.wrappedValue = cur
+            }
             return true
         }
 
@@ -1277,6 +1466,13 @@ public struct HomeStageView: View {
         }
 
         if cur.activeTab == .library {
+            if action == .downArrow && !games.isEmpty {
+                withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
+                    cur.openAllGames(focusedIndex: clampedActiveIndex)
+                    consoleModeBinding.wrappedValue = cur
+                }
+                return true
+            }
             if action == .leftArrow {
                 let count = games.count
                 guard count > 0 else { return true }
@@ -1299,13 +1495,21 @@ public struct HomeStageView: View {
             }
             if action == .returnKey {
                 if let game = activeGame {
-                    onPlayGame?(game)
+                    if let inst = resolvedActiveInstall, !inst.isCompleted, inst.game.id == game.id {
+                        onTogglePauseInstall?()
+                    } else {
+                        onPlayGame?(game)
+                    }
                 }
                 return true
             }
             if action == .openCheck {
                 if let game = activeGame {
-                    onTuneGame?(game)
+                    if let inst = resolvedActiveInstall, !inst.isCompleted, inst.game.id == game.id {
+                        onCancelInstall?()
+                    } else {
+                        onTuneGame?(game)
+                    }
                 }
                 return true
             }
@@ -1333,8 +1537,13 @@ public struct HomeStageView: View {
                         referenceWindowWidth: viewport.size.width,
                         referenceViewportSize: viewport.size,
                         boundaryBounceOffset: stageBounceOffset,
+                        activeInstall: resolvedActiveInstall,
                         onSelectActiveCard: { selected in
-                            onPlayGame?(selected)
+                            if let inst = resolvedActiveInstall, !inst.isCompleted, inst.game.id == selected.id {
+                                onTogglePauseInstall?()
+                            } else {
+                                onPlayGame?(selected)
+                            }
                         }
                     )
                     .padding(.horizontal, viewport.horizontalPadding)
@@ -1344,12 +1553,17 @@ public struct HomeStageView: View {
                         game: game,
                         activeIndex: clampedActiveIndex,
                         gameCount: games.count,
-                        installProgress: installingGameID == game.id ? installingGameProgress : nil,
+                        installProgress: (resolvedActiveInstall?.game.id == game.id && resolvedActiveInstall?.isCompleted != true)
+                            ? resolvedActiveInstall?.progress
+                            : nil,
+                        isInstallPaused: resolvedActiveInstall?.isPaused ?? false,
                         isInfoExpanded: $isInfoExpanded,
                         onStepPrevious: { stepGame(-1) },
                         onStepNext: { stepGame(1) },
                         onPlay: { onPlayGame?(game) },
-                        onTune: { onTuneGame?(game) }
+                        onTune: { onTuneGame?(game) },
+                        onTogglePauseInstall: { onTogglePauseInstall?() },
+                        onCancelInstall: { onCancelInstall?() }
                     )
                     .padding(.top, -8)
                 }

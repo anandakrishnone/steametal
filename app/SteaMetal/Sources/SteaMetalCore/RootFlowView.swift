@@ -42,6 +42,10 @@ public final class AppFlowModel {
     public var isLibrarySyncing: Bool = false
     public var installingGameID: String? = nil
     public var installingGameProgress: Double = 0.0
+    public var isInstallPaused: Bool = false
+    public var installingSpeedMBs: Int = 118
+    public var completedInstallGame: GameLibraryItem? = nil
+    public var showInstallCompletionBanner: Bool = false
     public var libraryFilter: GameLibraryFilter = .all
     public var librarySearchQuery: String = ""
     public var activeTab: HomeNavTab = .library
@@ -89,6 +93,10 @@ public final class AppFlowModel {
     @ObservationIgnored private var qrPollTask: Task<Void, Never>?
     @ObservationIgnored private var activeLaunchTask: Task<Void, Never>?
     @ObservationIgnored private var activeInstallTask: Task<Void, Never>?
+    @ObservationIgnored private var pausedInstallGame: GameLibraryItem?
+    @ObservationIgnored private var lastInstallSampleAt: Date?
+    @ObservationIgnored private var lastInstallSampleProgress: Double = 0.0
+    @ObservationIgnored private var installBannerDismissTask: Task<Void, Never>?
     @ObservationIgnored private var artworkCacheTask: Task<Void, Never>?
     @ObservationIgnored private var specPrefetchTask: Task<Void, Never>?
     @ObservationIgnored private var playabilityEnrichTask: Task<Void, Never>?
@@ -126,6 +134,29 @@ public final class AppFlowModel {
         if case .staged = updateChecker.status { return true }
         if case .installed = consoleMode.systemUpdateStage { return true }
         return false
+    }
+
+    public var activeInstallSnapshot: ActiveInstallSnapshot? {
+        if let id = installingGameID,
+           let match = games.first(where: { $0.id == id }) ?? pausedInstallGame {
+            return ActiveInstallSnapshot(
+                game: match,
+                progress: installingGameProgress,
+                isPaused: isInstallPaused,
+                isCompleted: false,
+                speedMBs: installingSpeedMBs
+            )
+        }
+        if let doneGame = completedInstallGame {
+            return ActiveInstallSnapshot(
+                game: doneGame,
+                progress: 1.0,
+                isPaused: false,
+                isCompleted: true,
+                speedMBs: 0
+            )
+        }
+        return nil
     }
 
     public init(
@@ -393,12 +424,12 @@ public final class AppFlowModel {
             withAnimation(.spring(response: 0.30, dampingFraction: 0.78)) {
                 isGpuGuardEnabled.toggle()
             }
-            showConsoleToast("GPU Guard · \(isGpuGuardEnabled ? "On" : "Off")")
+            showConsoleToast("GPU Guard \(isGpuGuardEnabled ? "On" : "Off")")
         case .graphicsEngine:
             withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
                 consoleMode.cycleGraphicsEngine(delta: 1)
             }
-            showConsoleToast("Graphics Engine · \(consoleMode.graphicsEngine.rawValue)")
+            showConsoleToast("Graphics Engine \(consoleMode.graphicsEngine.rawValue)")
         case .shaderCache:
             consoleMode.toggleShaderCacheCleared()
             let msg = consoleMode.shaderCacheCleared
@@ -461,7 +492,7 @@ public final class AppFlowModel {
                     guard !Task.isCancelled else { return }
                     if let record {
                         self.consoleMode.systemUpdateStage = .installed(version: record.release.version.description)
-                        self.showConsoleToast("SteaMetal v\(record.release.version) ready · restart to apply")
+                        self.showConsoleToast("SteaMetal v\(record.release.version) ready, restart to apply")
                         if self.canInterruptWithDesktopNotifications {
                             self.notifyProgress(id: toastID, task: .update, subject: "SteaMetal \(record.release.version)", progress: 1.0) { [weak self] in
                                 _ = self?.updateChecker.applyStagedUpdateOnQuit(relaunch: true, terminateApp: true)
@@ -469,7 +500,7 @@ public final class AppFlowModel {
                         }
                     } else {
                         self.consoleMode.systemUpdateStage = .available(version: version)
-                        self.showConsoleToast("Update download failed · try again later")
+                        self.showConsoleToast("Update download failed, try again later")
                     }
                 }
             } else {
@@ -492,7 +523,7 @@ public final class AppFlowModel {
             if updateChecker.applyStagedUpdateOnQuit(relaunch: true, terminateApp: true) {
                 return
             }
-            showConsoleToast("v\(version) staged · applies automatically on relaunch")
+            showConsoleToast("v\(version) staged, applies automatically on relaunch")
 
         case .checking, .installing:
             break
@@ -775,155 +806,256 @@ public final class AppFlowModel {
             return
         }
 
-        // Full Console Mode (Cinema Shelf + [M]enu 03 Split Header) Gamepad Routing
-        if consoleMode.isActive {
-            if consoleMode.isMenuOpen {
-                switch command {
-                case .moveUp:
-                    withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
-                        consoleMode.moveMenuFocus(delta: -1)
-                    }
-                    syncControllerHubInputModes()
-                case .moveDown:
-                    withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
-                        consoleMode.moveMenuFocus(delta: 1)
-                    }
-                    syncControllerHubInputModes()
-                case .moveLeft:
-                    if consoleMode.focusedRow == .volume {
-                        consoleMode.nudgeVolumeContinuous(delta: -0.025)
-                    } else {
-                        consoleMode.stepFocusedMenuSetting(delta: -1)
-                    }
-                case .moveRight:
-                    if consoleMode.focusedRow == .volume {
-                        consoleMode.nudgeVolumeContinuous(delta: 0.025)
-                    } else {
-                        consoleMode.stepFocusedMenuSetting(delta: 1)
-                    }
-                case .confirm:
-                    let outcome = consoleMode.activateFocusedMenuRow()
-                    if outcome == .openControllerTune {
-                        if let dev = controllerHub.activeDevice {
-                            activeTesterTab = .test
-                            controllerHub.openConfigureTester(for: dev.id)
+            if consoleMode.isActive {
+                // Full Console Mode (Cinema Shelf + Shelf-Down Grid + [M]enu 03 Split Header) Gamepad Routing
+                if consoleMode.isMenuOpen {
+                    let hasDownloadRow = activeInstallSnapshot != nil
+                    switch command {
+                    case .moveUp:
+                        withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                            consoleMode.moveMenuFocus(delta: -1, includeDownload: hasDownloadRow)
+                        }
+                        syncControllerHubInputModes()
+                    case .moveDown:
+                        withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                            consoleMode.moveMenuFocus(delta: 1, includeDownload: hasDownloadRow)
+                        }
+                        syncControllerHubInputModes()
+                    case .moveLeft:
+                        if consoleMode.focusedRow == .volume {
+                            consoleMode.nudgeVolumeContinuous(delta: -0.025)
                         } else {
-                            withAnimation(SteaMetalTheme.Motion.glide) {
-                                isControllersPanelOpen = true
+                            consoleMode.stepFocusedMenuSetting(delta: -1)
+                        }
+                    case .moveRight:
+                        if consoleMode.focusedRow == .volume {
+                            consoleMode.nudgeVolumeContinuous(delta: 0.025)
+                        } else {
+                            consoleMode.stepFocusedMenuSetting(delta: 1)
+                        }
+                    case .tune:
+                        if consoleMode.focusedRow == .download, let inst = activeInstallSnapshot, !inst.isCompleted {
+                            cancelInstall()
+                            withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                                consoleMode.menuFocusIndex = ConsoleMenuRow.controller.rawValue
+                            }
+                            syncControllerHubInputModes()
+                        }
+                    case .confirm:
+                        let outcome = consoleMode.activateFocusedMenuRow()
+                        if outcome == .toggleDownload, let inst = activeInstallSnapshot {
+                            if inst.isCompleted {
+                                withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                                    consoleMode.isMenuOpen = false
+                                    consoleMode.menuFocusIndex = ConsoleMenuRow.controller.rawValue
+                                }
+                                playCompletedInstall()
+                            } else {
+                                togglePauseInstall()
+                            }
+                        } else if outcome == .openControllerTune {
+                            if let dev = controllerHub.activeDevice {
+                                activeTesterTab = .test
+                                controllerHub.openConfigureTester(for: dev.id)
+                            } else {
+                                withAnimation(SteaMetalTheme.Motion.glide) {
+                                    isControllersPanelOpen = true
+                                }
                             }
                         }
+                        syncControllerHubInputModes()
+                    case .back, .controllers, .info:
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                            consoleMode.isMenuOpen = false
+                        }
+                        syncControllerHubInputModes()
+                    default:
+                        break
+                    }
+                    return
+                }
+
+                if consoleMode.activeTab == .library && consoleMode.isAllGamesOpen {
+                    let filtered = GameLibrarySearchEngine.filter(
+                        games: games,
+                        filter: consoleMode.allGamesFilter,
+                        query: consoleMode.allGamesSearchQuery
+                    )
+                    let cols = max(1, consoleMode.allGamesColumns)
+                    switch command {
+                    case .previousFilter:
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                            consoleMode.cycleAllGamesFilter(delta: -1)
+                        }
+                    case .nextFilter:
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                            consoleMode.cycleAllGamesFilter(delta: 1)
+                        }
+                    case .previousTab:
+                        withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+                            consoleMode.closeAllGames()
+                            consoleMode.switchTab(delta: -1)
+                        }
+                    case .nextTab:
+                        withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+                            consoleMode.closeAllGames()
+                            consoleMode.switchTab(delta: 1)
+                        }
+                    case .moveLeft:
+                        withAnimation(.easeOut(duration: 0.16)) {
+                            _ = consoleMode.moveAllGamesFocus(deltaRow: 0, deltaCol: -1, columns: cols, itemCount: filtered.count)
+                        }
+                    case .moveRight:
+                        withAnimation(.easeOut(duration: 0.16)) {
+                            _ = consoleMode.moveAllGamesFocus(deltaRow: 0, deltaCol: 1, columns: cols, itemCount: filtered.count)
+                        }
+                    case .moveUp:
+                        withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                            _ = consoleMode.moveAllGamesFocus(deltaRow: -1, deltaCol: 0, columns: cols, itemCount: filtered.count)
+                        }
+                    case .moveDown:
+                        withAnimation(.easeOut(duration: 0.16)) {
+                            _ = consoleMode.moveAllGamesFocus(deltaRow: 1, deltaCol: 0, columns: cols, itemCount: filtered.count)
+                        }
+                    case .confirm:
+                        let idx = filtered.isEmpty ? 0 : max(0, min(filtered.count - 1, consoleMode.allGamesFocusIndex))
+                        if filtered.indices.contains(idx) {
+                            withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
+                                activeGameIndex = filtered[idx].index
+                                consoleMode.closeAllGames()
+                            }
+                        }
+                    case .back:
+                        withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                            consoleMode.closeAllGames()
+                        }
+                    case .controllers:
+                        // (Y) / Triangle in All Games focuses the live Search bar cleanly
+                        consoleMode.allGamesSearchRequestID += 1
+                    case .info:
+                        withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+                            consoleMode.isMenuOpen = true
+                        }
+                        syncControllerHubInputModes()
+                    default:
+                        break
+                    }
+                    return
+                }
+
+                switch command {
+                case .previousTab:
+                    withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+                        consoleMode.switchTab(delta: -1)
+                    }
+                case .nextTab:
+                    withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+                        consoleMode.switchTab(delta: 1)
+                    }
+                case .moveUp:
+                    if consoleMode.activeTab == .system {
+                        withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                            consoleMode.moveSystemFocus(delta: -1)
+                        }
+                    }
+                case .moveDown:
+                    if consoleMode.activeTab == .system {
+                        withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                            consoleMode.moveSystemFocus(delta: 1)
+                        }
+                    } else if consoleMode.activeTab == .library && !games.isEmpty {
+                        withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
+                            consoleMode.openAllGames(focusedIndex: activeGameIndex)
+                        }
+                    }
+                case .moveLeft:
+                    if consoleMode.activeTab == .performance {
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                            consoleMode.stepPerformanceSubTab(delta: -1)
+                        }
+                        return
+                    }
+                    if consoleMode.activeTab == .system {
+                        if consoleMode.focusedSystemRow == .gpuGuard {
+                            activateConsoleSystemRow(.gpuGuard)
+                        } else if consoleMode.focusedSystemRow == .graphicsEngine {
+                            consoleMode.cycleGraphicsEngine(delta: -1)
+                            showConsoleToast("Graphics Engine \(consoleMode.graphicsEngine.rawValue)")
+                        }
+                        return
+                    }
+                    let shelfCount = games.count
+                    guard consoleMode.activeTab == .library, shelfCount > 0 else { return }
+                    consoleMode.heroDirection = -1
+                    withAnimation(.easeOut(duration: 0.22)) {
+                        activeGameIndex = (activeGameIndex - 1 + shelfCount) % shelfCount
+                    }
+                case .moveRight:
+                    if consoleMode.activeTab == .performance {
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                            consoleMode.stepPerformanceSubTab(delta: 1)
+                        }
+                        return
+                    }
+                    if consoleMode.activeTab == .system {
+                        if consoleMode.focusedSystemRow == .gpuGuard {
+                            activateConsoleSystemRow(.gpuGuard)
+                        } else if consoleMode.focusedSystemRow == .graphicsEngine {
+                            withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
+                                consoleMode.cycleGraphicsEngine(delta: 1)
+                            }
+                            showConsoleToast("Graphics Engine \(consoleMode.graphicsEngine.rawValue)")
+                        }
+                        return
+                    }
+                    let shelfCount = games.count
+                    guard consoleMode.activeTab == .library, shelfCount > 0 else { return }
+                    consoleMode.heroDirection = 1
+                    withAnimation(.easeOut(duration: 0.22)) {
+                        activeGameIndex = (activeGameIndex + 1) % shelfCount
+                    }
+                case .confirm:
+                    if consoleMode.activeTab == .system {
+                        activateConsoleSystemRow(consoleMode.focusedSystemRow)
+                    } else if consoleMode.activeTab == .library, games.indices.contains(activeGameIndex) {
+                        let focused = games[activeGameIndex]
+                        if installingGameID == focused.id {
+                            togglePauseInstall()
+                        } else {
+                            launchGame(focused)
+                        }
+                    }
+                case .tune:
+                    if consoleMode.activeTab == .library, games.indices.contains(activeGameIndex) {
+                        let focused = games[activeGameIndex]
+                        if installingGameID == focused.id {
+                            cancelInstall()
+                        } else {
+                            openPlayabilityReport(for: focused)
+                        }
+                    } else if consoleMode.activeTab == .system {
+                        triggerLibrarySync()
+                    }
+                case .controllers, .info:
+                    withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+                        consoleMode.isMenuOpen = true
                     }
                     syncControllerHubInputModes()
-                case .back, .controllers, .info:
-                    withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
-                        consoleMode.isMenuOpen = false
+                case .back:
+                    if consoleMode.activeTab == .performance && consoleMode.performanceSubTab != .live {
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                            consoleMode.performanceSubTab = .live
+                        }
+                    } else if consoleMode.activeTab != .library {
+                        withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+                            consoleMode.activeTab = .library
+                        }
                     }
-                    syncControllerHubInputModes()
-                default:
+                case .previousFilter, .nextFilter, .toggleConsoleMode, .testerToggleTab, .testerClose, .testerResetCircularity:
                     break
                 }
                 return
             }
-
-            switch command {
-            case .previousTab:
-                withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
-                    consoleMode.switchTab(delta: -1)
-                }
-            case .nextTab:
-                withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
-                    consoleMode.switchTab(delta: 1)
-                }
-            case .moveUp:
-                if consoleMode.activeTab == .system {
-                    withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
-                        consoleMode.moveSystemFocus(delta: -1)
-                    }
-                }
-            case .moveDown:
-                if consoleMode.activeTab == .system {
-                    withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
-                        consoleMode.moveSystemFocus(delta: 1)
-                    }
-                }
-            case .moveLeft:
-                if consoleMode.activeTab == .performance {
-                    withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
-                        consoleMode.stepPerformanceSubTab(delta: -1)
-                    }
-                    return
-                }
-                if consoleMode.activeTab == .system {
-                    if consoleMode.focusedSystemRow == .gpuGuard {
-                        activateConsoleSystemRow(.gpuGuard)
-                    } else if consoleMode.focusedSystemRow == .graphicsEngine {
-                        consoleMode.cycleGraphicsEngine(delta: -1)
-                        showConsoleToast("Graphics Engine · \(consoleMode.graphicsEngine.rawValue)")
-                    }
-                    return
-                }
-                let shelfCount = games.count
-                guard consoleMode.activeTab == .library, shelfCount > 0 else { return }
-                consoleMode.heroDirection = -1
-                withAnimation(.easeOut(duration: 0.22)) {
-                    activeGameIndex = (activeGameIndex - 1 + shelfCount) % shelfCount
-                }
-            case .moveRight:
-                if consoleMode.activeTab == .performance {
-                    withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
-                        consoleMode.stepPerformanceSubTab(delta: 1)
-                    }
-                    return
-                }
-                if consoleMode.activeTab == .system {
-                    if consoleMode.focusedSystemRow == .gpuGuard {
-                        activateConsoleSystemRow(.gpuGuard)
-                    } else if consoleMode.focusedSystemRow == .graphicsEngine {
-                        withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
-                            consoleMode.cycleGraphicsEngine(delta: 1)
-                        }
-                        showConsoleToast("Graphics Engine · \(consoleMode.graphicsEngine.rawValue)")
-                    }
-                    return
-                }
-                let shelfCount = games.count
-                guard consoleMode.activeTab == .library, shelfCount > 0 else { return }
-                consoleMode.heroDirection = 1
-                withAnimation(.easeOut(duration: 0.22)) {
-                    activeGameIndex = (activeGameIndex + 1) % shelfCount
-                }
-            case .confirm:
-                if consoleMode.activeTab == .system {
-                    activateConsoleSystemRow(consoleMode.focusedSystemRow)
-                } else if consoleMode.activeTab == .library, games.indices.contains(activeGameIndex) {
-                    launchGame(games[activeGameIndex])
-                }
-            case .tune:
-                if consoleMode.activeTab == .library, games.indices.contains(activeGameIndex) {
-                    openPlayabilityReport(for: games[activeGameIndex])
-                } else if consoleMode.activeTab == .system {
-                    triggerLibrarySync()
-                }
-            case .controllers, .info:
-                withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
-                    consoleMode.isMenuOpen = true
-                }
-                syncControllerHubInputModes()
-            case .back:
-                if consoleMode.activeTab == .performance && consoleMode.performanceSubTab != .live {
-                    withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
-                        consoleMode.performanceSubTab = .live
-                    }
-                } else if consoleMode.activeTab != .library {
-                    withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
-                        consoleMode.activeTab = .library
-                    }
-                }
-            case .toggleConsoleMode, .testerToggleTab, .testerClose, .testerResetCircularity:
-                break
-            }
-            return
-        }
 
         if isNotificationsPanelOpen {
             if command == .back {
@@ -994,7 +1126,7 @@ public final class AppFlowModel {
             toggleHeroInfo()
         case .toggleConsoleMode:
             toggleConsoleMode()
-        case .testerToggleTab, .testerClose, .testerResetCircularity:
+        case .previousFilter, .nextFilter, .testerToggleTab, .testerClose, .testerResetCircularity:
             break
         }
     }
@@ -1333,7 +1465,7 @@ public final class AppFlowModel {
         separator: ControllerMetaSeparator = .besideTitle
     ) {
         let meta = connection == .bluetooth
-            ? (batteryPercent.map { "Bluetooth · \($0)%" } ?? "Bluetooth")
+            ? (batteryPercent.map { "Bluetooth \($0)%" } ?? "Bluetooth")
             : "USB-C"
         recordNotificationActivity(
             kind: .controller,
@@ -1533,6 +1665,11 @@ public final class AppFlowModel {
     }
 
     public func launchGame(_ game: GameLibraryItem) {
+        if completedInstallGame?.id == game.id {
+            dismissInstallCompletionBanner()
+            completedInstallGame = nil
+        }
+
         if gameLauncher is PreviewGameLauncherService {
             if game.installed {
                 notifyGameLaunching(game: game, phase: .starting)
@@ -1582,7 +1719,7 @@ public final class AppFlowModel {
                             self.recordNotificationActivity(
                                 kind: .game,
                                 title: "\(game.title) benchmark saved",
-                                subtitle: "\(benchmark.averageFPS) FPS avg · \(benchmark.stutterLabel)",
+                                subtitle: "\(benchmark.averageFPS) FPS avg, \(benchmark.stutterLabel)",
                                 markUnread: true
                             )
                             self.logStore.append(
@@ -1610,12 +1747,18 @@ public final class AppFlowModel {
         gameLauncher.stopActiveGame()
     }
 
-    public func installGame(_ game: GameLibraryItem) {
+    public func installGame(_ game: GameLibraryItem, initialProgress: Double = 0.01) {
         activeInstallTask?.cancel()
+        installBannerDismissTask?.cancel()
+        completedInstallGame = nil
+        showInstallCompletionBanner = false
+        pausedInstallGame = game
+        isInstallPaused = false
         installingGameID = game.id
-        installingGameProgress = 0.01
+        installingGameProgress = max(0.01, min(0.99, initialProgress))
+        lastInstallSampleAt = Date()
+        lastInstallSampleProgress = installingGameProgress
         let installToastID = UUID()
-        notifyProgress(id: installToastID, task: .install, game: game, progress: 0.01)
 
         activeInstallTask = gameLauncher.installGame(
             game,
@@ -1626,24 +1769,86 @@ public final class AppFlowModel {
                 guard let self else { return }
                 switch event {
                 case .progress(let fraction):
+                    guard !self.isInstallPaused else { return }
+                    let now = Date()
+                    if let prevAt = self.lastInstallSampleAt {
+                        let dt = now.timeIntervalSince(prevAt)
+                        let dp = fraction - self.lastInstallSampleProgress
+                        if dt >= 0.4 && dp > 0.0005 {
+                            let totalGB = ActiveInstallSnapshot.parseTotalGB(from: game.sizeLabel) ?? 48.0
+                            let mbPerSec = Int(((dp * totalGB * 1024.0) / dt).rounded())
+                            if mbPerSec >= 1 {
+                                self.installingSpeedMBs = min(999, mbPerSec)
+                            }
+                            self.lastInstallSampleAt = now
+                            self.lastInstallSampleProgress = fraction
+                        }
+                    }
                     self.installingGameID = game.id
-                    self.installingGameProgress = fraction
-                    self.notifyProgress(id: installToastID, task: .install, game: game, progress: fraction)
+                    self.installingGameProgress = max(self.installingGameProgress, min(0.995, fraction))
                 case .completed:
                     self.installingGameID = nil
                     self.installingGameProgress = 0.0
-                    self.notifyProgress(id: installToastID, task: .install, game: game, progress: 1.0)
+                    self.isInstallPaused = false
+                    self.pausedInstallGame = nil
+                    self.lastInstallSampleAt = nil
+
+                    let installedVersion = GameLibraryItem(
+                        id: game.id,
+                        title: game.title,
+                        installed: true,
+                        tag: game.tag,
+                        fpsLabel: game.fpsLabel,
+                        engineLabel: game.engineLabel,
+                        resolutionLabel: game.resolutionLabel,
+                        sizeLabel: game.sizeLabel,
+                        playedDetail: "Installed just now",
+                        metaSummary: "\(game.engineLabel) \(game.fpsLabel)",
+                        cover: game.cover,
+                        localArtworkURL: game.localArtworkURL,
+                        localLogoURL: game.localLogoURL,
+                        localHeaderURL: game.localHeaderURL,
+                        installPlatform: game.installPlatform == .cloudOnly ? .windowsMetal : game.installPlatform,
+                        installDirName: game.installDirName,
+                        installLibraryPath: game.installLibraryPath,
+                        lastPlayedEpoch: game.lastPlayedEpoch,
+                        playtimeMinutes: game.playtimeMinutes
+                    )
+                    if let idx = self.games.firstIndex(where: { $0.id == game.id }) {
+                        self.games[idx] = installedVersion
+                    }
+                    self.completedInstallGame = installedVersion
+
+                    let viewingInstalledCard: Bool = {
+                        guard self.games.indices.contains(self.activeGameIndex),
+                              self.games[self.activeGameIndex].id == game.id else {
+                            return false
+                        }
+                        if self.consoleMode.isActive {
+                            return self.consoleMode.activeTab == .library
+                                && !self.consoleMode.isAllGamesOpen
+                                && !self.consoleMode.isMenuOpen
+                        }
+                        return self.activeTab == .library && !self.isAllGamesOpen
+                    }()
+
+                    if !viewingInstalledCard {
+                        self.presentInstallCompletionBanner()
+                    }
                     self.recordNotificationActivity(
                         kind: .game,
                         title: "\(game.title) installed",
                         subtitle: "Ready with \(self.hardwareSpec.chipName) preset",
-                        markUnread: true
+                        markUnread: !viewingInstalledCard
                     )
                     self.logStore.append(level: .notice, category: .engine, message: "Installed \(game.title) with optimal Apple Silicon preset.")
-                    self.triggerLibrarySync(durationMs: 0)
+                    self.triggerLibrarySync(durationMs: 0, showToast: false)
                 case .failed(let msg):
                     self.installingGameID = nil
                     self.installingGameProgress = 0.0
+                    self.isInstallPaused = false
+                    self.pausedInstallGame = nil
+                    self.lastInstallSampleAt = nil
                     self.toastCenter.dismiss(id: installToastID)
                     self.logStore.append(level: .warning, category: .engine, message: msg)
                     if self.canInterruptWithDesktopNotifications {
@@ -1653,10 +1858,87 @@ public final class AppFlowModel {
                             subtitle: msg
                         )
                     } else {
-                        self.showConsoleToast("Install failed · \(msg)")
+                        self.showConsoleToast("Install failed \(msg)")
                     }
                 }
             }
+        }
+    }
+
+    public func togglePauseInstall() {
+        guard let id = installingGameID else { return }
+        if isInstallPaused {
+            let resumeGame = games.first(where: { $0.id == id }) ?? pausedInstallGame
+            guard let resumeGame else { return }
+            let savedProgress = installingGameProgress
+            logStore.append(level: .info, category: .engine, message: "Resumed install for \(resumeGame.title).")
+            installGame(resumeGame, initialProgress: savedProgress)
+        } else {
+            activeInstallTask?.cancel()
+            activeInstallTask = nil
+            withAnimation(.easeInOut(duration: 0.18)) {
+                isInstallPaused = true
+            }
+            if let g = games.first(where: { $0.id == id }) ?? pausedInstallGame {
+                logStore.append(level: .info, category: .engine, message: "Paused install for \(g.title).")
+            }
+        }
+    }
+
+    public func cancelInstall() {
+        let cancelledTitle = installingGameID.flatMap { id in
+            games.first(where: { $0.id == id })?.title ?? pausedInstallGame?.title
+        }
+        activeInstallTask?.cancel()
+        activeInstallTask = nil
+        installBannerDismissTask?.cancel()
+        withAnimation(SteaMetalTheme.Motion.glide) {
+            installingGameID = nil
+            installingGameProgress = 0.0
+            isInstallPaused = false
+            pausedInstallGame = nil
+            completedInstallGame = nil
+            showInstallCompletionBanner = false
+            lastInstallSampleAt = nil
+        }
+        if let cancelledTitle {
+            logStore.append(level: .info, category: .engine, message: "Cancelled install for \(cancelledTitle).")
+        }
+    }
+
+    public func presentInstallCompletionBanner(autoDismissMs: Int = 6500) {
+        installBannerDismissTask?.cancel()
+        withAnimation(SteaMetalTheme.Motion.glide) {
+            showInstallCompletionBanner = true
+        }
+        guard autoDismissMs > 0 else { return }
+        installBannerDismissTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(autoDismissMs))
+            guard let self, !Task.isCancelled else { return }
+            withAnimation(SteaMetalTheme.Motion.glide) {
+                self.showInstallCompletionBanner = false
+            }
+        }
+    }
+
+    public func dismissInstallCompletionBanner() {
+        installBannerDismissTask?.cancel()
+        withAnimation(SteaMetalTheme.Motion.glide) {
+            showInstallCompletionBanner = false
+        }
+    }
+
+    public func playCompletedInstall() {
+        guard let doneGame = completedInstallGame else { return }
+        dismissInstallCompletionBanner()
+        if let idx = games.firstIndex(where: { $0.id == doneGame.id }) {
+            activeGameIndex = idx
+            let target = games[idx]
+            completedInstallGame = nil
+            launchGame(target)
+        } else {
+            completedInstallGame = nil
+            launchGame(doneGame)
         }
     }
 
@@ -2213,6 +2495,8 @@ public struct RootFlowView: View {
                         isLibrarySyncing: model.isLibrarySyncing,
                         installingGameID: model.installingGameID,
                         installingGameProgress: model.installingGameProgress,
+                        activeInstall: model.activeInstallSnapshot,
+                        showInstallCompletionBanner: model.showInstallCompletionBanner,
                         toastCenter: model.toastCenter,
                         activeTab: $model.activeTab,
                         consoleMode: $model.consoleMode,
@@ -2237,6 +2521,10 @@ public struct RootFlowView: View {
                         controllerPromptStyle: model.controllerHub.activePromptStyle,
                         onPlayGame: { game in model.launchGame(game) },
                         onTuneGame: { game in model.openPlayabilityReport(for: game) },
+                        onTogglePauseInstall: { model.togglePauseInstall() },
+                        onCancelInstall: { model.cancelInstall() },
+                        onPlayCompletedInstall: { model.playCompletedInstall() },
+                        onDismissInstallCompletionBanner: { model.dismissInstallCompletionBanner() },
                         onBrowseSteam: { model.browseSteamStore() },
                         onSyncLibrary: { model.triggerLibrarySync() },
                         onOpenBluetoothSettings: { model.openBluetoothSettings() },
