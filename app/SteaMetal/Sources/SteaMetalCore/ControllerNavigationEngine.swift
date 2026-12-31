@@ -381,6 +381,8 @@ public enum ControllerNavCommand: String, Sendable, Equatable {
     case moveDown
     case previousTab
     case nextTab
+    case previousFilter
+    case nextFilter
     case confirm
     case back
     case tune
@@ -427,6 +429,8 @@ public final class ControllerHubModel {
     @ObservationIgnored private var activeControllers: [String: GCController] = [:]
     @ObservationIgnored private var hapticEngines: [String: CHHapticEngine] = [:]
     @ObservationIgnored private var lastPressedButtons: Set<GamepadButtonID> = []
+    @ObservationIgnored private var leftTriggerLatched: Bool = false
+    @ObservationIgnored private var rightTriggerLatched: Bool = false
     @ObservationIgnored private var lastEventNs: UInt64 = 0
     @ObservationIgnored private var smoothedIntervalMs: Double = 0
     @ObservationIgnored private var stickRepeatTask: Task<Void, Never>?
@@ -932,6 +936,21 @@ public final class ControllerHubModel {
         if newlyPressed.contains(.dpadDown) { dispatchNav(.moveDown) }
         if newlyPressed.contains(.leftShoulder) { dispatchNav(.previousTab) }
         if newlyPressed.contains(.rightShoulder) { dispatchNav(.nextTab) }
+
+        // Edge-triggered analog trigger hysteresis (LT/RT, L2/R2, ZL/ZR) for filter cycling
+        if leftTrigger >= 0.55 && !leftTriggerLatched {
+            leftTriggerLatched = true
+            dispatchNav(.previousFilter)
+        } else if leftTrigger < 0.30 {
+            leftTriggerLatched = false
+        }
+        if rightTrigger >= 0.55 && !rightTriggerLatched {
+            rightTriggerLatched = true
+            dispatchNav(.nextFilter)
+        } else if rightTrigger < 0.30 {
+            rightTriggerLatched = false
+        }
+
         if newlyPressed.contains(.south) { dispatchNav(.confirm) }
         if newlyPressed.contains(.east) { dispatchNav(.back) }
         if newlyPressed.contains(.west) { dispatchNav(.tune) }
