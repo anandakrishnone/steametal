@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - Locked Notifications Bell & 02 Steam Navy Hero Drawer (372pt, Manual Update Only)
+// MARK: - Locked Notifications Bell & 03 Full-Height Bell Drawer (372pt, Manual Update Footer)
 
 public enum NotificationActivityKind: String, Sendable, Equatable {
     case sync
@@ -50,10 +50,9 @@ public enum NotificationsDrawerSpec {
     public static let bottomInset: CGFloat = ControllersDrawerSpec.bottomInset
     public static let cornerRadius: CGFloat = ControllersDrawerSpec.cornerRadius
 
-    public static let steamNavyHex: UInt32 = 0x162A45
     public static let headerTitle: String = "Notifications"
     public static let emptyTitle: String = "No recent notifications"
-    public static let emptySubtitle: String = "You're all caught up"
+    public static let emptySubtitle: String = "You are all caught up"
     public static let maxStoredItems: Int = 24
 }
 
@@ -79,7 +78,6 @@ public struct NotificationBellIconView: View {
                 CGPoint(x: ox + x * sx, y: oy + y * sy)
             }
 
-            // Bell dome & flared brim
             var dome = Path()
             dome.move(to: pt(18.0, 8.2))
             dome.addCurve(to: pt(12.0, 2.5), control1: pt(18.0, 4.9), control2: pt(15.3, 2.5))
@@ -95,7 +93,6 @@ public struct NotificationBellIconView: View {
                 style: StrokeStyle(lineWidth: strokeW, lineCap: .round, lineJoin: .round)
             )
 
-            // Subtle clapper arc beneath brim
             var clapper = Path()
             clapper.move(to: pt(10.1, 20.1))
             clapper.addQuadCurve(to: pt(13.9, 20.1), control: pt(12.0, 21.8))
@@ -109,7 +106,7 @@ public struct NotificationBellIconView: View {
     }
 }
 
-// MARK: - Locked Floating Right Notifications Drawer (02 Steam Navy Hero + Status Continuity)
+// MARK: - Locked Floating Right Notifications Drawer (03 Full-Height Bell Drawer)
 
 public struct NotificationsSideDrawerView: View {
     @Environment(\.steametalTheme) private var theme
@@ -118,10 +115,14 @@ public struct NotificationsSideDrawerView: View {
     public let drawerWidth: CGFloat
     public let updateChecker: AutoUpdateChecker
     public let activities: [NotificationActivityItem]
+    public let activeInstall: ActiveInstallSnapshot?
     public let consolePromptInputMode: ConsolePromptInputMode?
     public let onClose: () -> Void
     public let onClearActivities: () -> Void
     public let onUpdateAction: () -> Void
+    public let onTogglePauseInstall: () -> Void
+    public let onCancelInstall: () -> Void
+    public let onPlayInstalledGame: () -> Void
 
     private enum CheckChoreoPhase {
         case idle
@@ -141,18 +142,26 @@ public struct NotificationsSideDrawerView: View {
         drawerWidth: CGFloat = NotificationsDrawerSpec.width,
         updateChecker: AutoUpdateChecker,
         activities: [NotificationActivityItem] = [],
+        activeInstall: ActiveInstallSnapshot? = nil,
         consolePromptInputMode: ConsolePromptInputMode? = nil,
         onClose: @escaping () -> Void,
         onClearActivities: @escaping () -> Void = {},
-        onUpdateAction: @escaping () -> Void = {}
+        onUpdateAction: @escaping () -> Void = {},
+        onTogglePauseInstall: @escaping () -> Void = {},
+        onCancelInstall: @escaping () -> Void = {},
+        onPlayInstalledGame: @escaping () -> Void = {}
     ) {
         self.drawerWidth = drawerWidth
         self.updateChecker = updateChecker
         self.activities = activities
+        self.activeInstall = activeInstall
         self.consolePromptInputMode = consolePromptInputMode
         self.onClose = onClose
         self.onClearActivities = onClearActivities
         self.onUpdateAction = onUpdateAction
+        self.onTogglePauseInstall = onTogglePauseInstall
+        self.onCancelInstall = onCancelInstall
+        self.onPlayInstalledGame = onPlayInstalledGame
     }
 
     private var isDark: Bool { theme.isDark }
@@ -171,16 +180,32 @@ public struct NotificationsSideDrawerView: View {
                 .fill(hairline)
                 .frame(height: 1)
 
-            // Pinned Steam Navy (#162A45) manual update card (seamless across Up to date -> Available -> Downloading -> Ready)
-            pinnedSteamNavyUpdateCard
-                .padding(.horizontal, 24)
-                .padding(.top, 18)
+            // Top Art-Bleed Frosted Signal Bars download strip when an install is active or completed
+            if let activeInstall {
+                ArtBleedDownloadStripView(
+                    snapshot: activeInstall,
+                    onTogglePause: onTogglePauseInstall,
+                    onCancel: onCancelInstall,
+                    onPlay: onPlayInstalledGame
+                )
+                .padding(.horizontal, 16)
+                .padding(.top, 14)
+                .padding(.bottom, 6)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
 
             if activities.isEmpty {
                 emptyStillnessBody
             } else {
                 recentActivityFeed
             }
+
+            Rectangle()
+                .fill(hairline)
+                .frame(height: 1)
+
+            // Bottom-pinned monochrome manual update footer (zero Steam Navy card, zero loud green Up to date)
+            bottomManualUpdateFooter
 
             if let inputMode = consolePromptInputMode {
                 Rectangle()
@@ -203,7 +228,7 @@ public struct NotificationsSideDrawerView: View {
                 }
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(mutedInk)
-                .padding(.horizontal, 24)
+                .padding(.horizontal, 22)
                 .padding(.vertical, 12)
             }
         }
@@ -212,6 +237,7 @@ public struct NotificationsSideDrawerView: View {
         .background(shape.fill(ControllersDrawerSpec.surfaceFill(isDark: isDark)))
         .overlay(shape.strokeBorder(ControllersDrawerSpec.borderStroke(isDark: isDark), lineWidth: 1))
         .clipShape(shape)
+        .animation(isSnapshot ? nil : SteaMetalTheme.Motion.glide, value: activeInstall?.game.id)
         .onDisappear {
             checkAnimationTask?.cancel()
             checkAnimationTask = nil
@@ -266,7 +292,7 @@ public struct NotificationsSideDrawerView: View {
         .padding(.bottom, ControllersDrawerSpec.headerDividerSpacing)
     }
 
-    // MARK: - Pinned #162A45 Steam Navy Manual Update Card
+    // MARK: - Bottom-Pinned Monochrome Manual Update Footer (Perimeter Pill Trace)
 
     private var isVisuallyTracingCheck: Bool {
         if checkPhase == .tracing { return true }
@@ -296,7 +322,7 @@ public struct NotificationsSideDrawerView: View {
         guard checkPhase == .idle else { return }
         checkAnimationTask?.cancel()
         checkAnimationTask = Task { @MainActor in
-            // Beat 1 (140ms): Fade subtitle cleanly out before starting orbit + perimeter trace
+            // Beat 1 (140ms): Subtitle fades out completely before Perimeter Pill Trace begins
             checkPhase = .fadingOutSubtitle
             withAnimation(.easeOut(duration: 0.14)) {
                 isSubtitleVisible = false
@@ -304,7 +330,7 @@ public struct NotificationsSideDrawerView: View {
             try? await Task.sleep(for: .milliseconds(140))
             guard !Task.isCancelled else { return }
 
-            // Beat 2 (minimum 950ms + real network duration): Smooth orbiting ring + perimeter trace pill
+            // Beat 2 (minimum 950ms + real network duration): Crisp Perimeter Pill Trace
             withAnimation(.easeInOut(duration: 0.20)) {
                 checkPhase = .tracing
             }
@@ -320,7 +346,7 @@ public struct NotificationsSideDrawerView: View {
             }
             guard !Task.isCancelled else { return }
 
-            // Beat 3: Settle ring & pill cleanly, then fade updated subtitle smoothly in
+            // Beat 3: Settle trace cleanly, then fade updated subtitle smoothly in
             withAnimation(.easeInOut(duration: 0.20)) {
                 checkPhase = .settlingSubtitle
             }
@@ -333,84 +359,52 @@ public struct NotificationsSideDrawerView: View {
         }
     }
 
-    private var pinnedSteamNavyUpdateCard: some View {
-        let state = resolvedCardState
-        let cardShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+    private var bottomManualUpdateFooter: some View {
+        let state = resolvedFooterState
 
         return HStack(spacing: 12) {
-            // 38x38 circular BrandIcon ring vessel (smooth orbit during check, continuous progress during download)
             ZStack {
-                Circle()
-                    .stroke(Color.white.opacity(0.16), lineWidth: 1.85)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(softBg)
                     .frame(width: 34, height: 34)
-
-                if state.isOrbiting && !isSnapshot {
-                    TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
-                        let degrees = (timeline.date.timeIntervalSinceReferenceDate * 270.0)
-                            .truncatingRemainder(dividingBy: 360.0)
-                        Circle()
-                            .trim(from: 0, to: 0.34)
-                            .stroke(
-                                state.ringColor,
-                                style: StrokeStyle(lineWidth: 1.85, lineCap: .round)
-                            )
-                            .rotationEffect(.degrees(degrees - 90))
-                            .frame(width: 34, height: 34)
-                    }
-                    .transition(.opacity)
-                } else {
-                    Circle()
-                        .trim(from: 0, to: CGFloat(max(0.0, min(1.0, state.ringProgress))))
-                        .stroke(
-                            state.ringColor,
-                            style: StrokeStyle(lineWidth: 1.85, lineCap: .round)
-                        )
-                        .rotationEffect(.degrees(-90))
-                        .frame(width: 34, height: 34)
-                        .animation(isSnapshot ? nil : .easeInOut(duration: 0.28), value: state.ringProgress)
-                        .animation(isSnapshot ? nil : .easeInOut(duration: 0.24), value: state.ringColor)
-                }
-
-                BrandIconView(size: 24)
+                BrandIconView(size: 20)
             }
-            .frame(width: 38, height: 38)
+            .frame(width: 34, height: 34)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(state.title)
-                    .font(.system(size: 13.5, weight: .semibold, design: .rounded))
-                    .tracking(-0.2)
-                    .foregroundStyle(Color(hex: 0xF5F7FB))
+                    .font(.system(size: 13.0, weight: .semibold, design: .rounded))
+                    .tracking(-0.18)
+                    .foregroundStyle(primaryInk)
                     .lineLimit(1)
 
                 Text(state.subtitle)
-                    .font(.system(size: 11.5, weight: state.subtitleIsEmerald ? .medium : .regular).monospacedDigit())
+                    .font(.system(size: 11.5, weight: .regular).monospacedDigit())
                     .foregroundStyle(state.subtitleColor)
                     .lineLimit(1)
                     .opacity(isSubtitleVisible && !state.hideSubtitle ? 1.0 : 0.0)
-                    .animation(isSnapshot ? nil : .easeInOut(duration: 0.18), value: isSubtitleVisible)
+                    .animation(isSnapshot ? nil : .easeInOut(duration: 0.16), value: isSubtitleVisible)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
             if let buttonTitle = state.buttonTitle {
                 Button(action: handleUpdateCardButtonTap) {
                     Text(buttonTitle)
-                        .font(.system(size: 11.5, weight: state.isPrimaryButton ? .semibold : .medium))
+                        .font(.system(size: 12.0, weight: state.isPrimaryButton ? .semibold : .medium))
                         .foregroundStyle(
                             state.isPrimaryButton
-                                ? Color(hex: 0x0D1829)
-                                : Color(hex: 0xF5F7FB).opacity(state.isTracingPill ? 0.88 : 1.0)
+                                ? theme.ctaForeground
+                                : primaryInk.opacity(state.isTracingPill ? 0.88 : 1.0)
                         )
                         .lineLimit(1)
-                        .padding(.horizontal, 12)
-                        .frame(minWidth: 78)
-                        .frame(height: 28)
+                        .frame(width: 86, height: 30)
                         .background(
                             Capsule()
-                                .fill(state.isPrimaryButton ? Color(hex: 0xF5F7FB) : Color.white.opacity(0.10))
+                                .fill(state.isPrimaryButton ? theme.ctaBackground : softBg)
                                 .overlay(
                                     Capsule()
                                         .strokeBorder(
-                                            state.isPrimaryButton ? Color.clear : Color.white.opacity(0.18),
+                                            state.isPrimaryButton ? Color.clear : theme.pillSurfaceBorder,
                                             lineWidth: 1
                                         )
                                 )
@@ -426,10 +420,8 @@ public struct NotificationsSideDrawerView: View {
                 .disabled(state.isTracingPill)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 13)
-        .background(cardShape.fill(Color(hex: NotificationsDrawerSpec.steamNavyHex)))
-        .overlay(cardShape.strokeBorder(Color.white.opacity(0.10), lineWidth: 1))
+        .padding(.horizontal, 20)
+        .padding(.vertical, 14)
     }
 
     @ViewBuilder
@@ -446,7 +438,7 @@ public struct NotificationsSideDrawerView: View {
     }
 
     private func notificationCometCapsule(angleDegrees: Double) -> some View {
-        let glow = Color(hex: 0xF5F7FB).opacity(0.92)
+        let glow = primaryInk.opacity(0.92)
         return Capsule()
             .strokeBorder(
                 AngularGradient(
@@ -464,35 +456,25 @@ public struct NotificationsSideDrawerView: View {
             )
     }
 
-    private struct UpdateCardState {
+    private struct UpdateFooterState {
         let title: String
         let subtitle: String
         let subtitleColor: Color
-        let subtitleIsEmerald: Bool
         let hideSubtitle: Bool
-        let ringProgress: Double
-        let ringColor: Color
-        let isOrbiting: Bool
         let isTracingPill: Bool
         let buttonTitle: String?
         let isPrimaryButton: Bool
     }
 
-    private var resolvedCardState: UpdateCardState {
-        let emerald = Color(hex: 0x34D399)
-        let coral = Color(hex: 0xF26D78)
-        let mutedWhite = Color(hex: 0xF5F7FB).opacity(0.66)
+    private var resolvedFooterState: UpdateFooterState {
+        let muted = mutedInk
 
         if isVisuallyTracingCheck {
-            return UpdateCardState(
+            return UpdateFooterState(
                 title: "SteaMetal \(updateChecker.currentVersion)",
                 subtitle: "Up to date",
-                subtitleColor: mutedWhite,
-                subtitleIsEmerald: false,
+                subtitleColor: muted,
                 hideSubtitle: true,
-                ringProgress: 0.34,
-                ringColor: Color(hex: 0xF5F7FB).opacity(0.84),
-                isOrbiting: true,
                 isTracingPill: true,
                 buttonTitle: "Checking",
                 isPrimaryButton: false
@@ -501,30 +483,22 @@ public struct NotificationsSideDrawerView: View {
 
         switch updateChecker.status {
         case .checking:
-            return UpdateCardState(
+            return UpdateFooterState(
                 title: "SteaMetal \(updateChecker.currentVersion)",
                 subtitle: "Up to date",
-                subtitleColor: mutedWhite,
-                subtitleIsEmerald: false,
+                subtitleColor: muted,
                 hideSubtitle: true,
-                ringProgress: 0.34,
-                ringColor: Color(hex: 0xF5F7FB).opacity(0.84),
-                isOrbiting: true,
                 isTracingPill: true,
                 buttonTitle: "Checking",
                 isPrimaryButton: false
             )
 
         case .updateAvailable(let info):
-            return UpdateCardState(
+            return UpdateFooterState(
                 title: "SteaMetal \(info.version)",
-                subtitle: "Update available",
-                subtitleColor: mutedWhite,
-                subtitleIsEmerald: false,
+                subtitle: "New version ready",
+                subtitleColor: muted,
                 hideSubtitle: false,
-                ringProgress: 1.0,
-                ringColor: Color(hex: 0xF5F7FB),
-                isOrbiting: false,
                 isTracingPill: false,
                 buttonTitle: "Update",
                 isPrimaryButton: true
@@ -532,75 +506,55 @@ public struct NotificationsSideDrawerView: View {
 
         case .downloading(let info, let progress):
             let pct = Int((max(0.0, min(1.0, progress)) * 100.0).rounded())
-            return UpdateCardState(
+            return UpdateFooterState(
                 title: "SteaMetal \(info.version)",
-                subtitle: "Downloading · \(pct)%",
-                subtitleColor: mutedWhite,
-                subtitleIsEmerald: false,
+                subtitle: "Downloading \(pct)%",
+                subtitleColor: muted,
                 hideSubtitle: false,
-                ringProgress: max(0.06, progress),
-                ringColor: Color(hex: 0xF5F7FB),
-                isOrbiting: false,
-                isTracingPill: false,
-                buttonTitle: nil,
+                isTracingPill: true,
+                buttonTitle: "Updating",
                 isPrimaryButton: false
             )
 
         case .verifying(let info):
-            return UpdateCardState(
+            return UpdateFooterState(
                 title: "SteaMetal \(info.version)",
-                subtitle: "Verifying SHA-256...",
-                subtitleColor: mutedWhite,
-                subtitleIsEmerald: false,
+                subtitle: "Verifying",
+                subtitleColor: muted,
                 hideSubtitle: false,
-                ringProgress: 1.0,
-                ringColor: Color(hex: 0x4EA1FF),
-                isOrbiting: true,
-                isTracingPill: false,
-                buttonTitle: nil,
+                isTracingPill: true,
+                buttonTitle: "Updating",
                 isPrimaryButton: false
             )
 
         case .staged(let info, _):
-            return UpdateCardState(
+            return UpdateFooterState(
                 title: "SteaMetal \(info.version)",
-                subtitle: "Ready to install",
-                subtitleColor: emerald,
-                subtitleIsEmerald: true,
+                subtitle: "Installed",
+                subtitleColor: primaryInk.opacity(0.76),
                 hideSubtitle: false,
-                ringProgress: 1.0,
-                ringColor: emerald,
-                isOrbiting: false,
                 isTracingPill: false,
                 buttonTitle: "Restart",
                 isPrimaryButton: true
             )
 
         case .failed(let message):
-            return UpdateCardState(
+            return UpdateFooterState(
                 title: "SteaMetal \(updateChecker.currentVersion)",
                 subtitle: message,
-                subtitleColor: coral,
-                subtitleIsEmerald: false,
+                subtitleColor: muted,
                 hideSubtitle: false,
-                ringProgress: 1.0,
-                ringColor: coral.opacity(0.82),
-                isOrbiting: false,
                 isTracingPill: false,
                 buttonTitle: "Retry",
                 isPrimaryButton: false
             )
 
         case .idle, .upToDate, .offlineSilent:
-            return UpdateCardState(
+            return UpdateFooterState(
                 title: "SteaMetal \(updateChecker.currentVersion)",
                 subtitle: "Up to date",
-                subtitleColor: emerald,
-                subtitleIsEmerald: true,
+                subtitleColor: muted,
                 hideSubtitle: false,
-                ringProgress: 1.0,
-                ringColor: emerald.opacity(0.78),
-                isOrbiting: false,
                 isTracingPill: false,
                 buttonTitle: "Check",
                 isPrimaryButton: false
@@ -608,16 +562,16 @@ public struct NotificationsSideDrawerView: View {
         }
     }
 
-    // MARK: - Quiet Empty Stillness Below Steam Navy Card
+    // MARK: - Optically Centered Empty Stillness
 
     private var emptyStillnessBody: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 6) {
             Spacer(minLength: 24)
 
             Capsule()
                 .fill(hairline)
                 .frame(width: 24, height: 1.5)
-                .padding(.bottom, 4)
+                .padding(.bottom, 6)
 
             Text(NotificationsDrawerSpec.emptyTitle)
                 .font(.system(size: 13.5, weight: .medium))
@@ -627,24 +581,16 @@ public struct NotificationsSideDrawerView: View {
                 .font(.system(size: 11.5, weight: .regular))
                 .foregroundStyle(primaryInk.opacity(0.36))
 
-            Spacer(minLength: 40)
+            Spacer(minLength: 28)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.horizontal, 24)
     }
 
-    // MARK: - Recent Hairline Activity Feed
+    // MARK: - Bare-Icon Monochrome Recent Hairline Activity Feed
 
     private var recentActivityFeed: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("RECENT")
-                .font(.system(size: 10.5, weight: .semibold))
-                .tracking(0.84)
-                .foregroundStyle(primaryInk.opacity(0.36))
-                .padding(.horizontal, 24)
-                .padding(.top, 18)
-                .padding(.bottom, 6)
-
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 0) {
                     ForEach(Array(activities.enumerated()), id: \.element.id) { idx, item in
@@ -656,8 +602,9 @@ public struct NotificationsSideDrawerView: View {
                         activityRow(item)
                     }
                 }
-                .padding(.horizontal, 24)
-                .padding(.bottom, 20)
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .padding(.bottom, 16)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -665,42 +612,38 @@ public struct NotificationsSideDrawerView: View {
 
     private func activityRow(_ item: NotificationActivityItem) -> some View {
         HStack(spacing: 12) {
-            ZStack {
-                Circle()
-                    .fill(softBg)
-                    .frame(width: 34, height: 34)
-                activityGlyph(for: item.kind)
-                    .foregroundStyle(primaryInk.opacity(0.88))
-            }
+            activityGlyph(for: item.kind)
+                .foregroundStyle(mutedInk)
+                .frame(width: 22, height: 22, alignment: .center)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title)
-                    .font(.system(size: 13.5, weight: .semibold, design: .rounded))
+                    .font(.system(size: 13.0, weight: .semibold, design: .rounded))
                     .tracking(-0.18)
                     .foregroundStyle(primaryInk)
                     .lineLimit(1)
 
                 Text(item.subtitle)
-                    .font(.system(size: 12, weight: .regular))
+                    .font(.system(size: 11.5, weight: .regular))
                     .foregroundStyle(mutedInk)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            Text(isSnapshot ? "Just now" : item.relativeTimeLabel())
+            Text(isSnapshot ? "2m" : item.relativeTimeLabel())
                 .font(.system(size: 11, weight: .regular).monospacedDigit())
                 .foregroundStyle(primaryInk.opacity(0.36))
                 .lineLimit(1)
         }
-        .padding(.vertical, 14)
+        .padding(.vertical, 12)
     }
 
     @ViewBuilder
     private func activityGlyph(for kind: NotificationActivityKind) -> some View {
         switch kind {
         case .sync:
-            NotificationCheckGlyph()
-                .stroke(style: StrokeStyle(lineWidth: 2.0, lineCap: .round, lineJoin: .round))
+            NotificationSyncArrowsGlyph()
+                .stroke(style: StrokeStyle(lineWidth: 1.85, lineCap: .round, lineJoin: .round))
                 .frame(width: 14, height: 14)
         case .controller:
             BootstrapControllerIconView(size: 16)
@@ -726,14 +669,21 @@ private struct DrawerBareCloseCross: Shape {
     }
 }
 
-private struct NotificationCheckGlyph: Shape {
+private struct NotificationSyncArrowsGlyph: Shape {
     func path(in rect: CGRect) -> Path {
         let sx = rect.width / 24.0
         let sy = rect.height / 24.0
         var path = Path()
-        path.move(to: CGPoint(x: 4.5 * sx, y: 12.5 * sy))
-        path.addLine(to: CGPoint(x: 9.5 * sx, y: 17.5 * sy))
-        path.addLine(to: CGPoint(x: 19.5 * sx, y: 6.5 * sy))
+        path.addArc(
+            center: CGPoint(x: 12.0 * sx, y: 12.0 * sy),
+            radius: 7.8 * min(sx, sy),
+            startAngle: .degrees(-42),
+            endAngle: .degrees(265),
+            clockwise: false
+        )
+        path.move(to: CGPoint(x: 19.6 * sx, y: 4.5 * sy))
+        path.addLine(to: CGPoint(x: 19.6 * sx, y: 9.2 * sy))
+        path.addLine(to: CGPoint(x: 14.9 * sx, y: 9.2 * sy))
         return path
     }
 }

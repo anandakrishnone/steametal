@@ -21,6 +21,7 @@ public struct HomeHeaderRightActionsView: View {
     public let isNotificationsPanelOpen: Bool
     public let hasNotificationBadge: Bool
     public let isUpdateReadyBadge: Bool
+    public let activeInstallProgress: Double?
     public let isControllersPanelOpen: Bool
     public let gameCount: Int
     public let isControllerConnected: Bool
@@ -35,6 +36,7 @@ public struct HomeHeaderRightActionsView: View {
         isNotificationsPanelOpen: Bool = false,
         hasNotificationBadge: Bool = false,
         isUpdateReadyBadge: Bool = false,
+        activeInstallProgress: Double? = nil,
         isControllersPanelOpen: Bool = false,
         gameCount: Int = 1,
         isControllerConnected: Bool = false,
@@ -48,6 +50,7 @@ public struct HomeHeaderRightActionsView: View {
         self.isNotificationsPanelOpen = isNotificationsPanelOpen
         self.hasNotificationBadge = hasNotificationBadge
         self.isUpdateReadyBadge = isUpdateReadyBadge
+        self.activeInstallProgress = activeInstallProgress
         self.isControllersPanelOpen = isControllersPanelOpen
         self.gameCount = gameCount
         self.isControllerConnected = isControllerConnected
@@ -141,39 +144,53 @@ public struct HomeHeaderRightActionsView: View {
     }
 
     private var notificationsIconCircleButton: some View {
-        let badgeColor: Color = {
-            if isUpdateReadyBadge {
-                return theme.isDark ? Color(hex: 0x34D399) : Color(hex: 0x0F7A4D)
+        let clampedRing = activeInstallProgress.map { max(0.0, min(1.0, $0)) }
+        let useHighContrastOpenLight = isNotificationsPanelOpen && !theme.isDark
+        let bellFill: Color = {
+            if useHighContrastOpenLight {
+                return clampedRing == nil ? theme.primaryInk : theme.primaryInk.opacity(0.11)
             }
-            return theme.isDark ? Color(hex: 0x4EA1FF) : Color(hex: 0x1C72E2)
+            return isNotificationsPanelOpen ? theme.heroIconActiveFill : theme.pillSurfaceFill
         }()
+        let bellInk: Color = {
+            if useHighContrastOpenLight && clampedRing == nil {
+                return Color.white
+            }
+            return isNotificationsPanelOpen ? theme.heroIconActiveInk : theme.primaryInk
+        }()
+        let ringStroke = isNotificationsPanelOpen ? (useHighContrastOpenLight ? theme.primaryInk : theme.heroIconActiveInk) : theme.primaryInk
+        let ringTrack = ringStroke.opacity(0.20)
 
         return Button(action: onToggleNotifications) {
-            ZStack(alignment: .topTrailing) {
+            ZStack {
                 NotificationBellIconView(size: 16.5)
-                    .foregroundStyle(isNotificationsPanelOpen ? theme.heroIconActiveInk : theme.primaryInk)
+                    .foregroundStyle(bellInk)
                     .frame(width: 36, height: 36)
                     .background(
                         Circle()
-                            .fill(isNotificationsPanelOpen ? theme.heroIconActiveFill : theme.pillSurfaceFill)
+                            .fill(bellFill)
                             .overlay(
                                 Circle()
-                                    .strokeBorder(theme.pillSurfaceBorder, lineWidth: 1)
+                                    .strokeBorder(
+                                        (hasNotificationBadge && clampedRing == nil)
+                                            ? theme.primaryInk.opacity(0.45)
+                                            : (useHighContrastOpenLight ? theme.primaryInk.opacity(0.32) : theme.pillSurfaceBorder),
+                                        lineWidth: (hasNotificationBadge && clampedRing == nil) ? 1.4 : 1
+                                    )
                             )
                     )
 
-                if hasNotificationBadge {
+                // Locked monochrome circular progress ring directly around the Bell while downloading
+                if let progress = clampedRing {
                     Circle()
-                        .fill(badgeColor)
-                        .frame(width: 7, height: 7)
-                        .overlay(
-                            Circle()
-                                .strokeBorder(
-                                    isNotificationsPanelOpen ? theme.heroIconActiveFill : theme.canvasBackground,
-                                    lineWidth: 1.5
-                                )
-                        )
-                        .offset(x: -5, y: 5)
+                        .stroke(ringTrack, lineWidth: 1.8)
+                        .frame(width: 36, height: 36)
+                    Circle()
+                        .trim(from: 0, to: CGFloat(progress))
+                        .stroke(ringStroke, style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .frame(width: 36, height: 36)
+                        .animation(isSnapshot ? nil : .easeOut(duration: 0.22), value: progress)
                 }
             }
         }
@@ -221,6 +238,7 @@ public struct HomeHeaderView: View {
     public let isNotificationsPanelOpen: Bool
     public let hasNotificationBadge: Bool
     public let isUpdateReadyBadge: Bool
+    public let activeInstallProgress: Double?
     public let isControllersPanelOpen: Bool
     public let gameCount: Int
     public let isControllerConnected: Bool
@@ -241,6 +259,7 @@ public struct HomeHeaderView: View {
         isNotificationsPanelOpen: Bool = false,
         hasNotificationBadge: Bool = false,
         isUpdateReadyBadge: Bool = false,
+        activeInstallProgress: Double? = nil,
         isControllersPanelOpen: Bool = false,
         gameCount: Int = 1,
         isControllerConnected: Bool = false,
@@ -257,6 +276,7 @@ public struct HomeHeaderView: View {
         self.isNotificationsPanelOpen = isNotificationsPanelOpen
         self.hasNotificationBadge = hasNotificationBadge
         self.isUpdateReadyBadge = isUpdateReadyBadge
+        self.activeInstallProgress = activeInstallProgress
         self.isControllersPanelOpen = isControllersPanelOpen
         self.gameCount = gameCount
         self.isControllerConnected = isControllerConnected
@@ -280,6 +300,7 @@ public struct HomeHeaderView: View {
                     isNotificationsPanelOpen: isNotificationsPanelOpen,
                     hasNotificationBadge: hasNotificationBadge,
                     isUpdateReadyBadge: isUpdateReadyBadge,
+                    activeInstallProgress: activeInstallProgress,
                     isControllersPanelOpen: isControllersPanelOpen,
                     gameCount: gameCount,
                     isControllerConnected: isControllerConnected,
