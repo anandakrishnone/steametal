@@ -1776,6 +1776,635 @@ private struct SnapshotRunner {
         print("Live audit rendered 17 screens (\(liveGames.count) real local games) -> \(outputDir.path)")
     }
 
+    /// Renders all 4 newly locked native SwiftUI surfaces at 2x Retina for visual verification & Ananda Judge audit:
+    /// Desktop `01 Frosted Signal Bars`, Desktop `03 Full-Height Bell Drawer` (Dark + Light) & Completion Banner,
+    /// Console `02 Hero Lockup & Unified Menu` (+ Hairline Split `Install | 64.5 GB`), and Console `01 Shelf-Down Grid`.
+    func renderLockedInstallAudit() throws {
+        try FileManager.default.createDirectory(at: outputDir, withIntermediateDirectories: true)
+
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let hw = MacHardwareSpec.detectCurrent()
+        let identity = MacDeviceIdentity.detectCurrent(hardware: hw)
+        let paths = SteaMetalRuntimePaths.discover(homeDirectory: home)
+        let macSteamapps = home.appendingPathComponent("Library/Application Support/Steam/steamapps")
+
+        let winManifests = SteamVDFParser.scanManifests(in: paths.sharedSteamapps)
+        let macManifests = SteamVDFParser.scanManifests(in: macSteamapps)
+        var liveGames = LiveSteamLibrarySyncService.mergeAndSort(
+            windowsManifests: winManifests,
+            macManifests: macManifests,
+            cloudGames: [],
+            hardware: hw,
+            homeDirectory: home
+        )
+        let catalogGames = GameLibraryCatalog.defaultGames(resolveLocalArt: true)
+        if liveGames.count < 8 {
+            let existingIDs = Set(liveGames.map(\.id))
+            liveGames.append(contentsOf: catalogGames.filter { !existingIDs.contains($0.id) })
+        }
+
+        // Ensure an uninstalled hero title with real local Steam hero/logo art (Death Stranding if cached, else first uninstalled)
+        let deathStrandingHero = GameLibraryCatalog.discoverLocalArtworkURL(appId: "1850570", homeDirectory: home)
+        let deathStrandingLogo = GameLibraryCatalog.discoverLocalLogoURL(appId: "1850570", homeDirectory: home)
+        let deathStrandingHeader = GameLibraryCatalog.discoverLocalHeaderURL(appId: "1850570", homeDirectory: home)
+        let heroUninstalled = GameLibraryItem(
+            id: "1850570",
+            title: "Death Stranding",
+            installed: false,
+            tag: "Action",
+            fpsLabel: "60 FPS",
+            engineLabel: "Native Metal",
+            resolutionLabel: "1440p",
+            sizeLabel: "64.5 GB",
+            playedDetail: "Not installed",
+            metaSummary: "64.5 GB",
+            cover: GameCoverSpec(
+                bgTopHex: 0x1A1814,
+                bgBottomHex: 0x0B0C10,
+                accentPrimaryHex: 0xE5C07B,
+                accentSecondaryHex: 0xD89B4F,
+                motif: .ring
+            ),
+            localArtworkURL: deathStrandingHero ?? catalogGames[8].localArtworkURL,
+            localLogoURL: deathStrandingLogo ?? catalogGames[8].localLogoURL,
+            localHeaderURL: deathStrandingHeader ?? catalogGames[8].localHeaderURL,
+            installPlatform: .cloudOnly
+        )
+        let deck: [GameLibraryItem] = [heroUninstalled] + liveGames.filter { $0.id != heroUninstalled.id }
+
+        let activeInstall = ActiveInstallSnapshot(
+            game: heroUninstalled,
+            progress: 0.54,
+            isPaused: false,
+            isCompleted: false,
+            speedMBs: 118
+        )
+        let pausedInstall = ActiveInstallSnapshot(
+            game: heroUninstalled,
+            progress: 0.54,
+            isPaused: true,
+            isCompleted: false,
+            speedMBs: 0
+        )
+        let completedInstall = ActiveInstallSnapshot(
+            game: heroUninstalled,
+            progress: 1.0,
+            isPaused: false,
+            isCompleted: true,
+            speedMBs: 0
+        )
+
+        let xboxCtrl = ConnectedControllerDevice(
+            id: "audit-evofox",
+            kind: .xbox,
+            name: "EvoFox",
+            connection: .bluetooth,
+            batteryPercent: 86
+        )
+        let logs = SteaMetalLogStore()
+        logs.seedInitialRuntimeEntries(chipName: hw.chipName, memoryGB: hw.unifiedMemoryGB)
+
+        let upToDateChecker = AutoUpdateChecker(
+            currentVersion: SteaMetalVersion(major: 0, minor: 4, patch: 0, prerelease: "beta")
+        )
+        upToDateChecker.status = .upToDate(
+            current: SteaMetalVersion(major: 0, minor: 4, patch: 0, prerelease: "beta"),
+            checkedAt: Date()
+        )
+
+        // 01 & 02: Desktop Hero 01 Frosted Signal Bars (Dark & Light)
+        try renderLiveWindow(
+            HomeStageView(
+                games: deck,
+                activeGameIndex: .constant(0),
+                activeInstall: activeInstall,
+                connectedDevices: [xboxCtrl],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                updateChecker: upToDateChecker,
+                signedInAccountName: "anandakrishnone"
+            ),
+            theme: .dark,
+            size: CGSize(width: 1280, height: 820),
+            filename: "01_desktop_hero_install_dark.png"
+        )
+        try renderLiveWindow(
+            HomeStageView(
+                games: deck,
+                activeGameIndex: .constant(0),
+                activeInstall: activeInstall,
+                connectedDevices: [xboxCtrl],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                updateChecker: upToDateChecker,
+                signedInAccountName: "anandakrishnone"
+            ),
+            theme: .light,
+            size: CGSize(width: 1280, height: 820),
+            filename: "02_desktop_hero_install_light.png"
+        )
+
+        // 03: Desktop Hero Paused State (Flat bars, Resume CTA, flat monochrome Cancel)
+        try renderLiveWindow(
+            HomeStageView(
+                games: deck,
+                activeGameIndex: .constant(0),
+                activeInstall: pausedInstall,
+                connectedDevices: [xboxCtrl],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                updateChecker: upToDateChecker,
+                signedInAccountName: "anandakrishnone"
+            ),
+            theme: .dark,
+            size: CGSize(width: 1280, height: 820),
+            filename: "03_desktop_hero_paused_dark.png"
+        )
+
+        // 04 & 05: Desktop 03 Full-Height Bell Drawer with Top Art-Bleed Strip + Monochrome Update Footer (Dark & Light)
+        try renderLiveWindow(
+            HomeStageView(
+                games: deck,
+                activeGameIndex: .constant(1),
+                isNotificationsPanelOpen: .constant(true),
+                notificationActivities: [],
+                activeInstall: activeInstall,
+                connectedDevices: [xboxCtrl],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                updateChecker: upToDateChecker,
+                signedInAccountName: "anandakrishnone"
+            ),
+            theme: .dark,
+            size: CGSize(width: 1280, height: 820),
+            filename: "04_desktop_bell_drawer_dark.png"
+        )
+        try renderLiveWindow(
+            HomeStageView(
+                games: deck,
+                activeGameIndex: .constant(1),
+                isNotificationsPanelOpen: .constant(true),
+                notificationActivities: [],
+                activeInstall: activeInstall,
+                connectedDevices: [xboxCtrl],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                updateChecker: upToDateChecker,
+                signedInAccountName: "anandakrishnone"
+            ),
+            theme: .light,
+            size: CGSize(width: 1280, height: 820),
+            filename: "05_desktop_bell_drawer_light.png"
+        )
+
+        // 06: Desktop Off-Game Matte Obsidian Completion Banner under Bell
+        try renderLiveWindow(
+            HomeStageView(
+                games: deck,
+                activeGameIndex: .constant(1),
+                activeInstall: completedInstall,
+                showInstallCompletionBanner: true,
+                connectedDevices: [xboxCtrl],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                updateChecker: upToDateChecker,
+                signedInAccountName: "anandakrishnone"
+            ),
+            theme: .dark,
+            size: CGSize(width: 1280, height: 820),
+            filename: "06_desktop_completion_banner_dark.png"
+        )
+
+        // 07: Console Mode Cinema Shelf Hairline Split [A] Install | 64.5 GB (Pure Logo, Zero 1/20 Counter)
+        try renderLiveWindow(
+            HomeStageView(
+                games: deck,
+                activeGameIndex: .constant(0),
+                consoleMode: .constant(ConsoleModeState(isActive: true, activeTab: .library, isMenuOpen: false)),
+                connectedDevices: [xboxCtrl],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                updateChecker: upToDateChecker,
+                controllerPromptStyle: .xbox
+            ),
+            theme: .dark,
+            size: CGSize(width: 1440, height: 900),
+            filename: "07_console_hairline_install_idle.png"
+        )
+
+        // 08: Console Mode 02 Hero Lockup Active Installing under Pure Logo
+        try renderLiveWindow(
+            HomeStageView(
+                games: deck,
+                activeGameIndex: .constant(0),
+                activeInstall: activeInstall,
+                consoleMode: .constant(ConsoleModeState(isActive: true, activeTab: .library, isMenuOpen: false)),
+                connectedDevices: [xboxCtrl],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                updateChecker: upToDateChecker,
+                controllerPromptStyle: .xbox
+            ),
+            theme: .dark,
+            size: CGSize(width: 1440, height: 900),
+            filename: "08_console_hero_installing.png"
+        )
+
+        // 09: Console Mode Unified [M]enu with Embedded Art-Bleed Download Strip + Off-Game [Bell 54%] Capsule
+        try renderLiveWindow(
+            HomeStageView(
+                games: deck,
+                activeGameIndex: .constant(1),
+                activeInstall: activeInstall,
+                consoleMode: .constant(ConsoleModeState(isActive: true, activeTab: .library, isMenuOpen: true)),
+                connectedDevices: [xboxCtrl],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                updateChecker: upToDateChecker,
+                controllerPromptStyle: .xbox
+            ),
+            theme: .dark,
+            size: CGSize(width: 1440, height: 900),
+            filename: "09_console_unified_menu.png"
+        )
+
+        // 10: Console Mode 01 Shelf-Down All Games 4-Column OLED Grid (All | Installed | Not Installed, Live % Card)
+        try renderLiveWindow(
+            HomeStageView(
+                games: deck,
+                activeGameIndex: .constant(0),
+                activeInstall: activeInstall,
+                consoleMode: .constant(
+                    ConsoleModeState(
+                        isActive: true,
+                        activeTab: .library,
+                        isAllGamesOpen: true,
+                        allGamesFilter: .all,
+                        allGamesFocusIndex: 0
+                    )
+                ),
+                connectedDevices: [xboxCtrl],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                updateChecker: upToDateChecker,
+                controllerPromptStyle: .xbox
+            ),
+            theme: .dark,
+            size: CGSize(width: 1440, height: 900),
+            filename: "10_console_all_games_shelf_down.png"
+        )
+
+        // 11: Console Mode Off-Game Shelf Browsing with Gliding [Bell 54%] Capsule & Frosted Shelf Tile
+        try renderLiveWindow(
+            HomeStageView(
+                games: deck,
+                activeGameIndex: .constant(1),
+                activeInstall: activeInstall,
+                consoleMode: .constant(ConsoleModeState(isActive: true, activeTab: .library, isMenuOpen: false)),
+                connectedDevices: [xboxCtrl],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                updateChecker: upToDateChecker,
+                controllerPromptStyle: .xbox
+            ),
+            theme: .dark,
+            size: CGSize(width: 1440, height: 900),
+            filename: "11_console_off_game_pill.png"
+        )
+
+        // 12: Console Mode Off-Game Matte Obsidian Completion Banner
+        try renderLiveWindow(
+            HomeStageView(
+                games: deck,
+                activeGameIndex: .constant(1),
+                activeInstall: completedInstall,
+                showInstallCompletionBanner: true,
+                consoleMode: .constant(ConsoleModeState(isActive: true, activeTab: .library, isMenuOpen: false)),
+                connectedDevices: [xboxCtrl],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                updateChecker: upToDateChecker,
+                controllerPromptStyle: .xbox
+            ),
+            theme: .dark,
+            size: CGSize(width: 1440, height: 900),
+            filename: "12_console_completion_banner.png"
+        )
+
+        // 13: Desktop Bell Drawer Populated Bare-Icon Monochrome Feed + Checking Perimeter Pill Trace
+        let checkingChecker = AutoUpdateChecker(
+            currentVersion: SteaMetalVersion(major: 0, minor: 4, patch: 0, prerelease: "beta")
+        )
+        checkingChecker.status = .checking
+        let populatedActivities: [NotificationActivityItem] = [
+            NotificationActivityItem(
+                kind: .sync,
+                title: "Library synced",
+                subtitle: "\(deck.count) games ready on \(hw.chipName)",
+                timestamp: Date().addingTimeInterval(-30)
+            ),
+            NotificationActivityItem(
+                kind: .controller,
+                title: "EvoFox connected",
+                subtitle: "Bluetooth 86%",
+                timestamp: Date().addingTimeInterval(-360)
+            ),
+            NotificationActivityItem(
+                kind: .game,
+                title: "Hollow Knight benchmark saved",
+                subtitle: "120 FPS avg, 0 hitches",
+                timestamp: Date().addingTimeInterval(-1800)
+            )
+        ]
+        try renderLiveWindow(
+            HomeStageView(
+                games: deck,
+                activeGameIndex: .constant(1),
+                isNotificationsPanelOpen: .constant(true),
+                notificationActivities: populatedActivities,
+                connectedDevices: [xboxCtrl],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                updateChecker: checkingChecker,
+                signedInAccountName: "anandakrishnone"
+            ),
+            theme: .dark,
+            size: CGSize(width: 1280, height: 820),
+            filename: "13_desktop_bell_drawer_populated_checking.png"
+        )
+
+        // 14 & 15: Desktop Bell Drawer Finished Art-Bleed Strip (Installed + Solid Play, Dark & Light)
+        try renderLiveWindow(
+            HomeStageView(
+                games: deck,
+                activeGameIndex: .constant(1),
+                isNotificationsPanelOpen: .constant(true),
+                notificationActivities: populatedActivities,
+                activeInstall: completedInstall,
+                connectedDevices: [xboxCtrl],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                updateChecker: upToDateChecker,
+                signedInAccountName: "anandakrishnone"
+            ),
+            theme: .dark,
+            size: CGSize(width: 1280, height: 820),
+            filename: "14_desktop_bell_drawer_completed_dark.png"
+        )
+        try renderLiveWindow(
+            HomeStageView(
+                games: deck,
+                activeGameIndex: .constant(1),
+                isNotificationsPanelOpen: .constant(true),
+                notificationActivities: [],
+                activeInstall: completedInstall,
+                connectedDevices: [xboxCtrl],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                updateChecker: upToDateChecker,
+                signedInAccountName: "anandakrishnone"
+            ),
+            theme: .light,
+            size: CGSize(width: 1280, height: 820),
+            filename: "15_desktop_bell_drawer_completed_light.png"
+        )
+
+        // 16: Console Mode Unified [M]enu with .download Row Focused (Silk Border + Pause/Cancel Hints + Monochrome HUD)
+        try renderLiveWindow(
+            HomeStageView(
+                games: deck,
+                activeGameIndex: .constant(1),
+                activeInstall: activeInstall,
+                consoleMode: .constant(
+                    ConsoleModeState(
+                        isActive: true,
+                        activeTab: .library,
+                        isMenuOpen: true,
+                        menuFocusIndex: ConsoleMenuRow.download.rawValue
+                    )
+                ),
+                connectedDevices: [xboxCtrl],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                updateChecker: upToDateChecker,
+                controllerPromptStyle: .xbox
+            ),
+            theme: .dark,
+            size: CGSize(width: 1440, height: 900),
+            filename: "16_console_unified_menu_download_focused.png"
+        )
+
+        // 17: Console Mode 01 Shelf-Down All Games in Keyboard Mode ([ ] Filter Triggers + / Search + Arrow Prompts)
+        try renderLiveWindow(
+            HomeStageView(
+                games: deck,
+                activeGameIndex: .constant(0),
+                activeInstall: activeInstall,
+                consoleMode: .constant(
+                    ConsoleModeState(
+                        isActive: true,
+                        activeTab: .library,
+                        isAllGamesOpen: true,
+                        allGamesFilter: .all,
+                        allGamesFocusIndex: 0
+                    )
+                ),
+                connectedDevices: [],
+                hardwareSpec: hw,
+                deviceIdentity: identity,
+                logStore: logs,
+                updateChecker: upToDateChecker,
+                controllerPromptStyle: .xbox
+            ),
+            theme: .dark,
+            size: CGSize(width: 1440, height: 900),
+            filename: "17_console_all_games_keyboard.png"
+        )
+
+        print("Locked install audit rendered 17 Retina screens (\(deck.count) games) -> \(outputDir.path)")
+    }
+
+    /// Runs an executable runtime assertion suite against compiled `SteaMetalCore`
+    /// covering all 4 locked surfaces, install pause/resume/cancel/banner lifecycle,
+    /// Console Shelf-Down All Games 2D focus/filter routing, and strict source hygiene.
+    func runVerifySuite() throws {
+        var passed = 0
+        func check(_ cond: Bool, _ msg: String) throws {
+            if !cond {
+                throw NSError(domain: "SteaMetalVerify", code: 1, userInfo: [NSLocalizedDescriptionKey: "ASSERT FAILED: \(msg)"])
+            }
+            passed += 1
+        }
+
+        let games = GameLibraryCatalog.defaultGames(resolveLocalArt: false)
+        let uninstalled = games[8]
+        try check(!uninstalled.installed, "games[8] should be uninstalled")
+        try check(GameLibraryFilter.cloud.rawValue == "Not Installed", "cloud filter must be Not Installed, not Owned")
+        try check(GameLibrarySearchEngine.emptyStateCopy(filter: .cloud, query: "").message == "No uninstalled games in your library.", "cloud empty state copy")
+        try check(NotificationsDrawerSpec.width == 372, "drawer width 372")
+        try check(NotificationsDrawerSpec.cornerRadius == 28, "drawer radius 28")
+        try check(NotificationsDrawerSpec.emptyTitle == "No recent notifications", "empty title")
+        try check(NotificationsDrawerSpec.emptySubtitle == "You are all caught up", "empty subtitle")
+        try check(NotificationsSideDrawerView.minimumCheckAnimationMs >= 800, "check animation >= 800ms")
+
+        let activeSnap = ActiveInstallSnapshot(game: uninstalled, progress: 0.54, isPaused: false, isCompleted: false, speedMBs: 118)
+        try check(activeSnap.roundedPercent == 54, "roundedPercent 54")
+        try check(abs(activeSnap.totalGB - 70.1) < 0.05, "totalGB 70.1")
+        try check(activeSnap.downloadedOfTotalLabel.contains("of 70.1 GB"), "downloadedOfTotalLabel")
+        try check(activeSnap.etaLabel.hasSuffix("left"), "etaLabel suffix")
+        try check(activeSnap.speedLabel == "118 MB/s", "speedLabel 118 MB/s")
+        try check(ActiveInstallSnapshot(game: uninstalled, progress: 0.54, isPaused: true, speedMBs: 0).etaLabel == "Paused", "paused ETA")
+        try check(ActiveInstallSnapshot(game: uninstalled, progress: 1.0, isCompleted: true, speedMBs: 0).etaLabel == "Installed", "completed ETA")
+        try check(abs((ActiveInstallSnapshot.parseTotalGB(from: "512 MB") ?? 0) - 0.5) < 0.01, "MB parsing")
+        try check(ActiveInstallSnapshot.parseTotalGB(from: "Steam Library") == nil, "non-numeric size nil")
+
+        let model = AppFlowModel(games: games, initialBeat: .home)
+        model.activeGameIndex = 8
+        model.installGame(uninstalled, initialProgress: 0.42)
+        try check(model.installingGameID == uninstalled.id, "installingGameID set")
+        try check(abs(model.installingGameProgress - 0.42) < 0.001, "installingGameProgress 0.42")
+        try check(!model.isInstallPaused, "not paused initially")
+        try check(model.activeInstallSnapshot?.roundedPercent == 42, "snapshot 42%")
+
+        model.togglePauseInstall()
+        try check(model.isInstallPaused, "paused after toggle")
+        try check(model.activeInstallSnapshot?.etaLabel == "Paused", "snapshot paused ETA")
+
+        model.togglePauseInstall()
+        try check(!model.isInstallPaused, "resumed after second toggle")
+        try check(model.installingGameID == uninstalled.id, "installingGameID retained on resume")
+
+        model.cancelInstall()
+        try check(model.installingGameID == nil, "installingGameID cleared on cancel")
+        try check(model.activeInstallSnapshot == nil, "snapshot cleared on cancel")
+        try check(!model.isInstallPaused, "pause flag cleared on cancel")
+
+        var cs = ConsoleModeState(isActive: true, activeTab: .library)
+        cs.openAllGames(focusedIndex: 1)
+        try check(cs.isAllGamesOpen && cs.allGamesFocusIndex == 1, "openAllGames")
+        try check(cs.moveAllGamesFocus(deltaRow: 0, deltaCol: 1, columns: 4, itemCount: 12) && cs.allGamesFocusIndex == 2, "moveRight in grid")
+        try check(cs.moveAllGamesFocus(deltaRow: 1, deltaCol: 0, columns: 4, itemCount: 12) && cs.allGamesFocusIndex == 6, "moveDown in grid")
+        try check(cs.moveAllGamesFocus(deltaRow: -1, deltaCol: 0, columns: 4, itemCount: 12) && cs.allGamesFocusIndex == 2, "moveUp in grid")
+        try check(!cs.moveAllGamesFocus(deltaRow: -1, deltaCol: 0, columns: 4, itemCount: 12) && !cs.isAllGamesOpen, "moveUp top row returns to shelf")
+
+        cs.openAllGames(focusedIndex: 0)
+        cs.cycleAllGamesFilter(delta: 1)
+        try check(cs.allGamesFilter == .installed, "filter cycle -> installed")
+        cs.cycleAllGamesFilter(delta: 1)
+        try check(cs.allGamesFilter == .cloud && cs.allGamesFilter.rawValue == "Not Installed", "filter cycle -> Not Installed")
+        cs.cycleAllGamesFilter(delta: 1)
+        try check(cs.allGamesFilter == .all, "filter cycle -> all")
+
+        model.enterConsoleMode()
+        model.handleControllerCommand(.moveDown)
+        try check(model.consoleMode.isAllGamesOpen, "controller moveDown opens Shelf-Down All Games")
+        model.handleControllerCommand(.nextFilter)
+        try check(model.consoleMode.allGamesFilter == .installed, "controller RT/nextFilter cycles filter")
+        model.handleControllerCommand(.previousFilter)
+        try check(model.consoleMode.allGamesFilter == .all, "controller LT/previousFilter cycles filter")
+
+        let prevSearchReq = model.consoleMode.allGamesSearchRequestID
+        model.handleControllerCommand(.controllers)
+        try check(model.consoleMode.allGamesSearchRequestID == prevSearchReq + 1, "controller Y focuses Search in All Games")
+        try check(!model.consoleMode.isMenuOpen, "controller Y in All Games must not hijack to Menu")
+
+        model.consoleMode.allGamesColumns = 3
+        model.consoleMode.allGamesFocusIndex = 0
+        model.handleControllerCommand(.moveDown)
+        try check(model.consoleMode.allGamesFocusIndex == 3, "dynamic 3-column Down moves by 3")
+
+        model.handleControllerCommand(.confirm)
+        try check(!model.consoleMode.isAllGamesOpen, "controller confirm picks game and closes All Games")
+
+        // Hardware LT/RT trigger hysteresis verification
+        var triggerCmds: [ControllerNavCommand] = []
+        let hub = ControllerHubModel()
+        hub.onNavCommand = { cmd in triggerCmds.append(cmd) }
+        hub.ingestLiveFrame(deviceID: "pad", timestampNs: 1_000_000, pressed: [], leftStick: .init(), rightStick: .init(), leftTrigger: 0.65, rightTrigger: 0.0)
+        hub.ingestLiveFrame(deviceID: "pad", timestampNs: 2_000_000, pressed: [], leftStick: .init(), rightStick: .init(), leftTrigger: 0.80, rightTrigger: 0.0)
+        hub.ingestLiveFrame(deviceID: "pad", timestampNs: 3_000_000, pressed: [], leftStick: .init(), rightStick: .init(), leftTrigger: 0.10, rightTrigger: 0.72)
+        try check(triggerCmds == [.previousFilter, .nextFilter], "LT/RT trigger hysteresis emits single edges")
+
+        // Keyboard X binding + zero-shift Hero Bar constants
+        try check(
+            HomeKeyAction.from(keyCode: 7, characters: "x", charactersIgnoringModifiers: "x", modifierFlags: [], isEditingText: false) == .openCheck,
+            "keyboard x maps to secondary Check/Cancel"
+        )
+        try check(
+            HomeKeyAction.from(keyCode: 12, characters: "q", charactersIgnoringModifiers: "q", modifierFlags: [], isEditingText: false) == .previousFilter,
+            "keyboard q maps to previousFilter"
+        )
+        try check(
+            HomeKeyAction.from(keyCode: 14, characters: "e", charactersIgnoringModifiers: "e", modifierFlags: [], isEditingText: false) == .nextFilter,
+            "keyboard e maps to nextFilter"
+        )
+        try check(abs(MinimalSymmetricHeroBarSpec.primaryPillWidth - 188.0) < 0.01, "fixed primary CTA width 188pt")
+        try check(abs(MinimalSymmetricHeroBarSpec.installingWingWidth - 168.0) < 0.01, "symmetric installing wing width 168pt")
+
+        // Unified [M]enu .download row focus -> Pause -> Cancel -> focus returns to .controller
+        model.installGame(uninstalled, initialProgress: 0.54)
+        model.consoleMode.isMenuOpen = true
+        model.consoleMode.menuFocusIndex = ConsoleMenuRow.controller.rawValue
+        model.handleControllerCommand(.moveUp)
+        try check(model.consoleMode.focusedRow == .download, "menu Up reaches .download strip when active")
+        model.handleControllerCommand(.confirm)
+        try check(model.isInstallPaused, "menu A pauses focused .download strip")
+        model.handleControllerCommand(.tune)
+        try check(model.installingGameID == nil, "menu X cancels focused .download strip")
+        try check(model.consoleMode.focusedRow == .controller, "cancel shifts focus back to .controller")
+        model.consoleMode.isMenuOpen = false
+
+        // Launching a completed game clears stale completedInstallGame & completion banner
+        model.completedInstallGame = games[0]
+        model.showInstallCompletionBanner = true
+        model.launchGame(games[0])
+        try check(model.completedInstallGame == nil, "launchGame clears completedInstallGame")
+        try check(!model.showInstallCompletionBanner, "launchGame dismisses completion banner")
+
+        // Source hygiene scan across all modified/new core files
+        let coreDir = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("SteaMetalCore")
+        for filename in [
+            "InstallTelemetryViews.swift",
+            "CenterStageCarouselView.swift",
+            "MinimalSymmetricHeroBarView.swift",
+            "NotificationsSideDrawerView.swift",
+            "HomeHeaderView.swift",
+            "ConsoleModeView.swift",
+            "HomeStageView.swift",
+            "RootFlowView.swift",
+            "GameLibraryItem.swift"
+        ] {
+            let src = try String(contentsOf: coreDir.appendingPathComponent(filename), encoding: .utf8)
+            try check(!src.contains("\u{2014}"), "\(filename) contains em-dash")
+            try check(!src.contains("\u{2013}"), "\(filename) contains en-dash")
+        }
+        let notifSrc = try String(contentsOf: coreDir.appendingPathComponent("NotificationsSideDrawerView.swift"), encoding: .utf8)
+        try check(!notifSrc.contains("0x162A45"), "NotificationsSideDrawerView still contains Steam Navy 0x162A45")
+        try check(!notifSrc.contains("0x34D399"), "NotificationsSideDrawerView still contains loud green 0x34D399")
+        try check(!notifSrc.contains("SHA-256"), "NotificationsSideDrawerView still exposes SHA-256 jargon")
+
+        print("VERIFY_SUITE_PASS: \(passed)/\(passed) assertions passed.")
+    }
+
     /// Renders multi-monitor responsive scaling audit screens (compact split, 13" Air, 27"/Ultrawide,
     /// full-edge header + background overlay blur, and compact modal fit) using real local Steam artwork.
     func renderScaleAudit() throws {
@@ -2604,7 +3233,11 @@ struct SteaMetalSnapshotsMain {
             let outDir = parseOutputDirectory(from: CommandLine.arguments)
             let runner = SnapshotRunner(outputDir: outDir)
             do {
-                if CommandLine.arguments.contains("--scale-audit") {
+                if CommandLine.arguments.contains("--verify-suite") {
+                    try runner.runVerifySuite()
+                } else if CommandLine.arguments.contains("--locked-install-audit") {
+                    try runner.renderLockedInstallAudit()
+                } else if CommandLine.arguments.contains("--scale-audit") {
                     try runner.renderScaleAudit()
                 } else if CommandLine.arguments.contains("--live-audit") {
                     try runner.renderLiveAudit()

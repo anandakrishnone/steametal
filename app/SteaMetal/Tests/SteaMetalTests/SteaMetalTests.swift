@@ -346,7 +346,7 @@ final class SteaMetalTests: XCTestCase {
             "15.4 GB · DXMT + MSync · 120 FPS"
         )
         XCTAssertEqual(games[8].gridEyebrowLine, "70.1 GB")
-        XCTAssertEqual(GameLibraryFilter.cloud.rawValue, "Owned")
+        XCTAssertEqual(GameLibraryFilter.cloud.rawValue, "Not Installed")
 
         // Uninstalled owned game without concrete size omits placeholder in infoSummary & eyebrow
         let uncachedOwned = GameLibraryItem(
@@ -634,7 +634,7 @@ final class SteaMetalTests: XCTestCase {
         XCTAssertEqual(queryEmpty.resetButtonTitle, "Clear search")
 
         let cloudEmpty = GameLibrarySearchEngine.emptyStateCopy(filter: .cloud, query: "")
-        XCTAssertEqual(cloudEmpty.message, "No uninstalled owned games in your library.")
+        XCTAssertEqual(cloudEmpty.message, "No uninstalled games in your library.")
         XCTAssertEqual(cloudEmpty.resetButtonTitle, "Show all")
 
         let installedEmpty = GameLibrarySearchEngine.emptyStateCopy(filter: .installed, query: "")
@@ -3178,12 +3178,11 @@ final class SteaMetalTests: XCTestCase {
 
     @MainActor
     func testNotificationsDrawerStateBadgesMutualExclusionManualOnlyUpdatesAndHygiene() throws {
-        // 1. Locked geometry & copy tokens
+        // 1. Locked 03 Full-Height Bell Drawer geometry & copy tokens (zero Steam Navy card)
         XCTAssertEqual(NotificationsDrawerSpec.width, 372)
         XCTAssertEqual(NotificationsDrawerSpec.cornerRadius, 28)
-        XCTAssertEqual(NotificationsDrawerSpec.steamNavyHex, 0x162A45)
         XCTAssertEqual(NotificationsDrawerSpec.emptyTitle, "No recent notifications")
-        XCTAssertEqual(NotificationsDrawerSpec.emptySubtitle, "You're all caught up")
+        XCTAssertEqual(NotificationsDrawerSpec.emptySubtitle, "You are all caught up")
 
         // 2. Relative timestamps
         let now = Date(timeIntervalSince1970: 1_800_000_000)
@@ -5001,5 +5000,189 @@ final class SteaMetalTests: XCTestCase {
             installPlatform: .macOSNative, installDirName: "Hollow Knight", installLibraryPath: tmpSteamapps
         )
         XCTAssertEqual(LiveGameLauncherService.locateMacOSAppBundle(for: hkItem)?.lastPathComponent, "hollow_knight.app")
+    }
+
+    // MARK: - 55. Locked Install Telemetry, Full-Height Bell Drawer, Console Hero Lockup & Shelf-Down All Games
+
+    @MainActor
+    func testLockedInstallTelemetryNotificationsAndConsoleShelfDownAllGames() throws {
+        let games = GameLibraryCatalog.defaultGames(resolveLocalArt: false)
+        let uninstalled = games[8] // Cyberpunk 2077, 70.1 GB
+        XCTAssertFalse(uninstalled.installed)
+
+        // 1. ActiveInstallSnapshot math, ETA, speed, and paused/completed states
+        let activeSnap = ActiveInstallSnapshot(
+            game: uninstalled,
+            progress: 0.54,
+            isPaused: false,
+            isCompleted: false,
+            speedMBs: 118
+        )
+        XCTAssertEqual(activeSnap.roundedPercent, 54)
+        XCTAssertEqual(activeSnap.totalGB, 70.1, accuracy: 0.01)
+        XCTAssertTrue(activeSnap.downloadedOfTotalLabel.contains("of 70.1 GB"))
+        XCTAssertTrue(activeSnap.etaLabel.hasSuffix("left"))
+        XCTAssertEqual(activeSnap.speedLabel, "118 MB/s")
+
+        let pausedSnap = ActiveInstallSnapshot(game: uninstalled, progress: 0.54, isPaused: true, speedMBs: 0)
+        XCTAssertEqual(pausedSnap.etaLabel, "Paused")
+
+        let completedSnap = ActiveInstallSnapshot(game: uninstalled, progress: 1.0, isPaused: false, isCompleted: true, speedMBs: 0)
+        XCTAssertEqual(completedSnap.etaLabel, "Installed")
+
+        XCTAssertEqual(ActiveInstallSnapshot.parseTotalGB(from: "512 MB") ?? 0, 0.5, accuracy: 0.01)
+        XCTAssertNil(ActiveInstallSnapshot.parseTotalGB(from: "Steam Library"))
+
+        // 2. AppFlowModel install -> pause -> resume -> cancel lifecycle
+        let model = AppFlowModel(games: games, initialBeat: .home)
+        model.activeGameIndex = 8
+        model.installGame(uninstalled, initialProgress: 0.42)
+        XCTAssertEqual(model.installingGameID, uninstalled.id)
+        XCTAssertEqual(model.installingGameProgress, 0.42, accuracy: 0.001)
+        XCTAssertFalse(model.isInstallPaused)
+        XCTAssertEqual(model.activeInstallSnapshot?.roundedPercent, 42)
+        XCTAssertEqual(model.activeInstallSnapshot?.isPaused, false)
+
+        model.togglePauseInstall()
+        XCTAssertTrue(model.isInstallPaused)
+        XCTAssertEqual(model.installingGameID, uninstalled.id)
+        XCTAssertEqual(model.activeInstallSnapshot?.isPaused, true)
+        XCTAssertEqual(model.activeInstallSnapshot?.etaLabel, "Paused")
+
+        model.togglePauseInstall()
+        XCTAssertFalse(model.isInstallPaused)
+        XCTAssertEqual(model.installingGameID, uninstalled.id)
+
+        model.cancelInstall()
+        XCTAssertNil(model.installingGameID)
+        XCTAssertNil(model.activeInstallSnapshot)
+        XCTAssertFalse(model.isInstallPaused)
+
+        // 3. ConsoleModeState 01 Shelf-Down All Games 2D navigation, filter cycle, and top-row return to shelf
+        var consoleState = ConsoleModeState(isActive: true, activeTab: .library)
+        XCTAssertFalse(consoleState.isAllGamesOpen)
+        XCTAssertEqual(consoleState.allGamesFilter, .all)
+
+        consoleState.openAllGames(focusedIndex: 1)
+        XCTAssertTrue(consoleState.isAllGamesOpen)
+        XCTAssertEqual(consoleState.allGamesFocusIndex, 1)
+
+        // Move right -> index 2, move down -> index 6
+        XCTAssertTrue(consoleState.moveAllGamesFocus(deltaRow: 0, deltaCol: 1, columns: 4, itemCount: 12))
+        XCTAssertEqual(consoleState.allGamesFocusIndex, 2)
+        XCTAssertTrue(consoleState.moveAllGamesFocus(deltaRow: 1, deltaCol: 0, columns: 4, itemCount: 12))
+        XCTAssertEqual(consoleState.allGamesFocusIndex, 6)
+
+        // Move up -> index 2 (still row 0)
+        XCTAssertTrue(consoleState.moveAllGamesFocus(deltaRow: -1, deltaCol: 0, columns: 4, itemCount: 12))
+        XCTAssertEqual(consoleState.allGamesFocusIndex, 2)
+
+        // Move up from row 0 glides seamlessly back to Cinema Shelf
+        XCTAssertFalse(consoleState.moveAllGamesFocus(deltaRow: -1, deltaCol: 0, columns: 4, itemCount: 12))
+        XCTAssertFalse(consoleState.isAllGamesOpen)
+
+        // Filter tube cycles All -> Installed -> Not Installed -> All (never "Owned")
+        consoleState.openAllGames(focusedIndex: 0)
+        consoleState.cycleAllGamesFilter(delta: 1)
+        XCTAssertEqual(consoleState.allGamesFilter, .installed)
+        consoleState.cycleAllGamesFilter(delta: 1)
+        XCTAssertEqual(consoleState.allGamesFilter, .cloud)
+        XCTAssertEqual(consoleState.allGamesFilter.rawValue, "Not Installed")
+        consoleState.cycleAllGamesFilter(delta: 1)
+        XCTAssertEqual(consoleState.allGamesFilter, .all)
+
+        // 4. Controller Shelf-Down flow end-to-end on AppFlowModel (LT/RT filters, Y search focus, LB/RB tabs, dynamic cols)
+        model.enterConsoleMode()
+        XCTAssertTrue(model.consoleMode.isActive)
+        XCTAssertFalse(model.consoleMode.isAllGamesOpen)
+
+        model.handleControllerCommand(.moveDown)
+        XCTAssertTrue(model.consoleMode.isAllGamesOpen)
+        model.handleControllerCommand(.nextFilter)
+        XCTAssertEqual(model.consoleMode.allGamesFilter, .installed)
+        model.handleControllerCommand(.previousFilter)
+        XCTAssertEqual(model.consoleMode.allGamesFilter, .all)
+
+        let beforeSearchReq = model.consoleMode.allGamesSearchRequestID
+        model.handleControllerCommand(.controllers)
+        XCTAssertEqual(model.consoleMode.allGamesSearchRequestID, beforeSearchReq + 1)
+        XCTAssertFalse(model.consoleMode.isMenuOpen, "Y in All Games must focus Search, not open Menu")
+
+        model.consoleMode.allGamesColumns = 3
+        model.consoleMode.allGamesFocusIndex = 0
+        model.handleControllerCommand(.moveDown)
+        XCTAssertEqual(model.consoleMode.allGamesFocusIndex, 3, "Vertical move must honor live 3-column viewport width")
+
+        model.handleControllerCommand(.confirm)
+        XCTAssertFalse(model.consoleMode.isAllGamesOpen)
+
+        // 4b. Hardware LT/RT analog trigger hysteresis on ControllerHubModel
+        var emittedCommands: [ControllerNavCommand] = []
+        let hub = ControllerHubModel()
+        hub.onNavCommand = { cmd in emittedCommands.append(cmd) }
+        hub.ingestLiveFrame(deviceID: "pad", timestampNs: 1_000_000, pressed: [], leftStick: .init(), rightStick: .init(), leftTrigger: 0.65, rightTrigger: 0.0)
+        hub.ingestLiveFrame(deviceID: "pad", timestampNs: 2_000_000, pressed: [], leftStick: .init(), rightStick: .init(), leftTrigger: 0.80, rightTrigger: 0.0)
+        hub.ingestLiveFrame(deviceID: "pad", timestampNs: 3_000_000, pressed: [], leftStick: .init(), rightStick: .init(), leftTrigger: 0.10, rightTrigger: 0.72)
+        XCTAssertEqual(emittedCommands, [.previousFilter, .nextFilter])
+
+        // 4c. Keyboard X binding + Unified [M]enu .download row focus/pause/cancel + launchGame stale banner clear
+        XCTAssertEqual(
+            HomeKeyAction.from(keyCode: 7, characters: "x", charactersIgnoringModifiers: "x", modifierFlags: [], isEditingText: false),
+            .openCheck
+        )
+        XCTAssertEqual(
+            HomeKeyAction.from(keyCode: 12, characters: "q", charactersIgnoringModifiers: "q", modifierFlags: [], isEditingText: false),
+            .previousFilter
+        )
+        XCTAssertEqual(
+            HomeKeyAction.from(keyCode: 14, characters: "e", charactersIgnoringModifiers: "e", modifierFlags: [], isEditingText: false),
+            .nextFilter
+        )
+        XCTAssertEqual(MinimalSymmetricHeroBarSpec.primaryPillWidth, 188.0, accuracy: 1e-6)
+        XCTAssertEqual(MinimalSymmetricHeroBarSpec.installingWingWidth, 168.0, accuracy: 1e-6)
+
+        model.installGame(uninstalled, initialProgress: 0.54)
+        model.consoleMode.isMenuOpen = true
+        model.consoleMode.menuFocusIndex = ConsoleMenuRow.controller.rawValue
+        model.handleControllerCommand(.moveUp)
+        XCTAssertEqual(model.consoleMode.focusedRow, .download)
+        model.handleControllerCommand(.confirm)
+        XCTAssertTrue(model.isInstallPaused)
+        model.handleControllerCommand(.tune)
+        XCTAssertNil(model.installingGameID)
+        XCTAssertEqual(model.consoleMode.focusedRow, .controller)
+        model.consoleMode.isMenuOpen = false
+
+        model.completedInstallGame = games[0]
+        model.showInstallCompletionBanner = true
+        model.launchGame(games[0])
+        XCTAssertNil(model.completedInstallGame)
+        XCTAssertFalse(model.showInstallCompletionBanner)
+
+        // 5. Strict hygiene: zero em-dashes, zero Steam Navy 0x162A45 card in NotificationsSideDrawerView, zero banned "Owned" filter
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Sources/SteaMetalCore")
+        for filename in [
+            "InstallTelemetryViews.swift",
+            "CenterStageCarouselView.swift",
+            "MinimalSymmetricHeroBarView.swift",
+            "NotificationsSideDrawerView.swift",
+            "HomeHeaderView.swift",
+            "ConsoleModeView.swift",
+            "HomeStageView.swift",
+            "RootFlowView.swift",
+            "GameLibraryItem.swift"
+        ] {
+            let src = try String(contentsOf: root.appendingPathComponent(filename), encoding: .utf8)
+            XCTAssertFalse(src.contains("\u{2014}"), "\(filename) must not contain em-dash characters")
+            XCTAssertFalse(src.contains("\u{2013}"), "\(filename) must not contain en-dash characters")
+        }
+        let notifSrc = try String(contentsOf: root.appendingPathComponent("NotificationsSideDrawerView.swift"), encoding: .utf8)
+        XCTAssertFalse(notifSrc.contains("0x162A45"), "NotificationsSideDrawerView must use monochrome bottom-pinned footer, not Steam Navy card")
+        XCTAssertFalse(notifSrc.contains("0x34D399"), "NotificationsSideDrawerView must not use loud green Up to date copy")
+        XCTAssertFalse(notifSrc.contains("SHA-256"), "NotificationsSideDrawerView must not expose SHA-256 jargon")
     }
 }
